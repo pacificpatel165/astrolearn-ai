@@ -9,6 +9,7 @@ import sys
 from scripts.verify_config import verify as verify_config
 from scripts.verify_logging import verify as verify_logging
 from scripts.verify_persistence import verify as verify_persistence
+from scripts.verify_application import verify as verify_application
 
 
 def run_command(title: str, command: list[str]) -> bool:
@@ -78,6 +79,15 @@ def main() -> None:
         (
             "Persistence Verification",
             run_python_verification("Verifying Persistence...", verify_persistence),
+        )
+    )
+
+    results.append(
+        (
+            "Application Bootstrap",
+            run_python_verification(
+                "Verifying Application Bootstrap...", verify_application
+            ),
         )
     )
 
