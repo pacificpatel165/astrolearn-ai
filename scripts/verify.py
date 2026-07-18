@@ -10,6 +10,7 @@ from scripts.verify_config import verify as verify_config
 from scripts.verify_logging import verify as verify_logging
 from scripts.verify_persistence import verify as verify_persistence
 from scripts.verify_application import verify as verify_application
+from scripts.verify_exceptions import verify as verify_exceptions
 
 
 def run_command(title: str, command: list[str]) -> bool:
@@ -87,6 +88,15 @@ def main() -> None:
             "Application Bootstrap",
             run_python_verification(
                 "Verifying Application Bootstrap...", verify_application
+            ),
+        )
+    )
+
+    results.append(
+        (
+            "Infrastructure Exceptions",
+            run_python_verification(
+                "Verifying Infrastructure Exceptions...", verify_exceptions
             ),
         )
     )

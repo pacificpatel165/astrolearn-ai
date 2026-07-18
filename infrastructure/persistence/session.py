@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session, sessionmaker
 
 from .engine import get_engine
-from .exceptions import SessionCreationError
+from infrastructure.exceptions import PersistenceException
 
 _session_factory: sessionmaker | None = None
 
@@ -22,6 +22,6 @@ def initialize_session_factory() -> None:
 
 def get_session() -> Session:
     if _session_factory is None:
-        raise SessionCreationError("Session factory has not been initialized.")
+        raise PersistenceException("Session factory has not been initialized.")
 
     return _session_factory()

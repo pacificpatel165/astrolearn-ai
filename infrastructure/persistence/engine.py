@@ -1,6 +1,6 @@
 from sqlalchemy import Engine, create_engine
 
-from .exceptions import DatabaseInitializationError
+from infrastructure.exceptions import PersistenceException
 
 _engine: Engine | None = None
 
@@ -21,7 +21,7 @@ def initialize_engine(database_url: str) -> None:
 
 def get_engine() -> Engine:
     if _engine is None:
-        raise DatabaseInitializationError("Database engine is not initialized.")
+        raise PersistenceException("Database engine is not initialized.")
 
     return _engine
 

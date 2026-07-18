@@ -3,10 +3,7 @@
 # uv run python main.py
 # -----------------------------------------------------------------------
 
-from infrastructure.bootstrap import (
-    initialize_application,
-    shutdown_application
-)
+from infrastructure.bootstrap import initialize_application, shutdown_application
 
 
 def main() -> None:
