@@ -3,7 +3,6 @@
 # uv run python -m scripts.verify_persistence
 # -----------------------------------------------------------------------
 
-
 from infrastructure.logging import initialize_logging
 from infrastructure.persistence import (
     get_session,
@@ -11,13 +10,19 @@ from infrastructure.persistence import (
     shutdown_persistence,
 )
 
-initialize_logging()
-initialize_persistence()
 
-session = get_session()
+def verify() -> None:
+    initialize_logging()
+    initialize_persistence()
 
-print(type(session))
+    session = get_session()
 
-session.close()
+    print(type(session))
 
-shutdown_persistence()
+    session.close()
+
+    shutdown_persistence()
+
+
+if __name__ == "__main__":
+    verify()

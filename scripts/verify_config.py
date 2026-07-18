@@ -5,8 +5,13 @@
 
 from infrastructure.config import get_settings
 
-settings1 = get_settings()
-settings2 = get_settings()
 
-print(settings1.model_dump())
-print(settings1 is settings2)
+def verify() -> None:
+    settings = get_settings()
+
+    print("Configuration loaded successfully.")
+    print(settings.model_dump())
+
+
+if __name__ == "__main__":
+    verify()
