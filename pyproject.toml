@@ -5,5 +5,35 @@ description = "Scalable AI Learning Platform built using Domain-Driven Design an
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "colorlog>=6.11.0",
     "pydantic-settings>=2.14.2",
 ]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.3.0",
+    "pytest>=9.1.1",
+    "ruff>=0.15.22",
+]
+
+# ---------------------------------------------------------------------------
+# mypy configuration
+#
+# The Pydantic plugin enables mypy to understand BaseModel and BaseSettings.
+# Without this plugin, mypy incorrectly reports missing constructor arguments
+# for BaseSettings classes because it cannot infer that values are populated
+# from environment variables at runtime.
+# ---------------------------------------------------------------------------
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+# Disallow unexpected constructor arguments during static analysis.
+init_forbid_extra = true
+
+# Require constructor arguments to match declared types instead of relying
+# on Pydantic's runtime type coercion.
+init_typed = true
+
+# Warn when dynamic aliases prevent mypy from determining required fields.
+warn_required_dynamic_aliases = true

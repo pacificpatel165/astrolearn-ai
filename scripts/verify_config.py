@@ -1,7 +1,7 @@
 # Run this script to verify that the configuration is valid and can be loaded correctly.
-#-----------------------------------------------------------------------
+# -----------------------------------------------------------------------
 # uv run python -m scripts.verify_config
-#-----------------------------------------------------------------------
+# -----------------------------------------------------------------------
 
 from platform.config import get_settings
 
