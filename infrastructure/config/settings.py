@@ -16,6 +16,14 @@ class PersistenceSettings(BaseModel):
     username: str
     password: str
 
+    @property
+    def database_url(self) -> str:
+        return (
+            f"postgresql+psycopg://"
+            f"{self.username}:{self.password}"
+            f"@{self.host}:{self.port}/{self.database}"
+        )
+
 
 class CacheSettings(BaseModel):
     host: str

@@ -3,7 +3,7 @@
 # uv run python -m scripts.verify_config
 # -----------------------------------------------------------------------
 
-from platform.config import get_settings
+from infrastructure.config import get_settings
 
 settings1 = get_settings()
 settings2 = get_settings()

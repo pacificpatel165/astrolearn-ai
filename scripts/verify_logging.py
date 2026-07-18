@@ -3,7 +3,7 @@
 # uv run python -m scripts.verify_logging
 # -----------------------------------------------------------------------
 
-from platform.logging import initialize_logging, get_logger
+from infrastructure.logging import initialize_logging, get_logger
 
 initialize_logging()
 
