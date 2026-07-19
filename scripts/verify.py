@@ -1,102 +1,110 @@
-# Run this script to verify that the entire system is working correctly.
-# -----------------------------------------------------------------------
-# uv run python -m scripts.verify
-# -----------------------------------------------------------------------
+"""
+Verify the AstroLearn AI development environment.
+
+This script executes all project quality gates including static analysis,
+unit tests, and infrastructure verification.
+
+Usage:
+    uv run python -m scripts.verify
+"""
+
+from __future__ import annotations
 
 import sys
 
+from scripts.common import (
+    has_failures,
+    print_header,
+    print_summary,
+    run_command,
+    run_verifier,
+)
+from scripts.constants import (
+    FAILURE_EXIT_CODE,
+    MYPY,
+    PYTEST,
+    RUFF_CHECK,
+    SUCCESS_EXIT_CODE,
+)
+from scripts.constants import SUCCESS_COLOR, PASS_ICON, RESET, ERROR_COLOR, FAIL_ICON
+
+from scripts.verify_application import verify as verify_application
 from scripts.verify_config import verify as verify_config
+from scripts.verify_exceptions import verify as verify_exceptions
 from scripts.verify_logging import verify as verify_logging
 from scripts.verify_persistence import verify as verify_persistence
-from scripts.verify_application import verify as verify_application
-from scripts.verify_exceptions import verify as verify_exceptions
-from scripts.common import print_header, print_result, run_command, run_verifier
 
+# ============================================================================
+# External Command Verifications
+# ============================================================================
 
-def run_python_verification(title: str, verifier) -> bool:
-    print(f"\n{title}")
+COMMAND_CHECKS = [
+    ("Ruff Check", "Running Ruff Check...", RUFF_CHECK),
+    ("MyPy", "Running MyPy...", MYPY),
+    ("Pytest", "Running Pytest...", PYTEST),
+]
 
-    try:
-        verifier()
-        return True
-    except Exception as ex:
-        print(ex)
-        return False
+# ============================================================================
+# Python Verifications
+# ============================================================================
+
+PYTHON_CHECKS = [
+    ("Configuration Verification", "Verifying Configuration...", verify_config),
+    ("Logging Verification", "Verifying Logging...", verify_logging),
+    ("Persistence Verification", "Verifying Persistence...", verify_persistence),
+    ("Application Bootstrap", "Verifying Application Bootstrap...", verify_application),
+    (
+        "Infrastructure Exceptions",
+        "Verifying Infrastructure Exceptions...",
+        verify_exceptions,
+    ),
+]
 
 
 def main() -> None:
-    print("=" * 70)
-    print("AstroLearn Verification Suite")
-    print("=" * 70)
+    """Execute all project verification steps."""
+
+    print_header("AstroLearn Verification Suite")
 
     results: list[tuple[str, bool]] = []
 
-    results.append(
-        (
-            "Ruff Check",
-            run_command("Running Ruff Check...", ["uv", "run", "ruff", "check", "."]),
-        )
-    )
+    # ---------------------------------------------------------------------------
+    # External tools
+    # ---------------------------------------------------------------------------
+    for name, title, command in COMMAND_CHECKS:
+        success = run_command(title=title, command=command)
+        results.append((name, success))
 
-    results.append(
-        (
-            "Ruff Format",
-            run_command("Running Ruff Format...", ["uv", "run", "ruff", "format", "."]),
-        )
-    )
+    # ---------------------------------------------------------------------------
+    # Python verifications
+    # ---------------------------------------------------------------------------
+    for name, title, verifier in PYTHON_CHECKS:
+        success = run_verifier(title=title, verifier=verifier)
+        results.append((name, success))
 
-    results.append(("Mypy", run_command("Running Mypy...", ["uv", "run", "mypy", "."])))
+    # ---------------------------------------------------------------------------
+    # Summary
+    # ---------------------------------------------------------------------------
+    print_summary(results)
 
-    results.append(
-        (
-            "Configuration Verification",
-            run_verifier("Verifying Configuration...", verify_config),
-        )
-    )
+    if has_failures(results):
+        failed = [name for name, success in results if not success]
 
-    results.append(
-        ("Logging Verification", run_verifier("Verifying Logging...", verify_logging))
-    )
+        print()
+        print("Failed Checks")
 
-    results.append(
-        (
-            "Persistence Verification",
-            run_verifier("Verifying Persistence...", verify_persistence),
-        )
-    )
+        for name in failed:
+            print(f"  • {name}")
 
-    results.append(
-        (
-            "Application Bootstrap",
-            run_verifier("Verifying Application Bootstrap...", verify_application),
-        )
-    )
+        print()
+        print(f"\n{ERROR_COLOR}{FAIL_ICON} Verification failed.{RESET}")
 
-    results.append(
-        (
-            "Infrastructure Exceptions",
-            run_verifier("Verifying Infrastructure Exceptions...", verify_exceptions),
-        )
-    )
+        sys.exit(FAILURE_EXIT_CODE)
 
-    print("\n")
-    print("=" * 70)
-    print("Summary")
-    print("=" * 70)
-    print_header("Verification Results")
-    for name, success in results:
-        print_result(name, success)
+    print()
+    print(f"\n{SUCCESS_COLOR}{PASS_ICON} All verifications passed successfully.{RESET}")
 
-    failed = [name for name, success in results if not success]
-
-    print("=" * 70)
-
-    if failed:
-        print(f"Verification failed ({len(failed)}).")
-        sys.exit(1)
-
-    print("All verifications passed.")
-    sys.exit(0)
+    sys.exit(SUCCESS_EXIT_CODE)
 
 
 if __name__ == "__main__":
