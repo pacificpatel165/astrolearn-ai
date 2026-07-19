@@ -232,11 +232,11 @@ The Identity Domain is documented using the following engineering guides.
 | 📄 Document | Purpose | Docs Link     |
 |------------|---------|----------------|
 | README.md | Domain overview | [README](README.md) |
-| Responsibilities.md | Business ownership and boundaries | [Responsibilities](Responsibilities.md) |
-| Domain Model.md | Aggregates, entities, value objects and relationships | [Domain Model](Domain%20Model.md) |
-| Use Cases.md | Business capabilities and workflows | [Use Cases](Use%20Cases.md) |
-| Public API.md | Public domain contract | [Public API](Public%20API.md) |
-| Architecture.md | Engineering Rules | [Architecture](Architecture.md) |
+| Responsibilities.md | Business ownership and boundaries | [Responsibilities](docs/RESPONSIBILITIES.md) |
+| Domain Model.md | Aggregates, entities, value objects and relationships | [Domain Model](docs/DOMAIN_MODEL.md) |
+| Use Cases.md | Business capabilities and workflows | [Use Cases](docs/USE_CASES.md) |
+| Public API.md | Public domain contract | [Public API](docs/PUBLIC_API.md) |
+| Architecture.md | Engineering Rules | [Architecture](docs/ARCHITECTURE.md) |
 
 ---
 
