@@ -62,14 +62,14 @@ def test_invalid_type():
 
 
 def test_max_length():
-    value = "A" * (Description.MAX_LENGTH + 1)
+    value = "A" * (Description.MAX_DESCRIPTION_LENGTH + 1)
 
     with pytest.raises(InvalidDescriptionError):
         Description.from_string(value)
 
 
 def test_max_length_boundary():
-    value = "A" * Description.MAX_LENGTH
+    value = "A" * Description.MAX_DESCRIPTION_LENGTH
 
     description = Description.from_string(value)
 
