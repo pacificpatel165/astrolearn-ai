@@ -10,8 +10,12 @@ Usage:
 
 from __future__ import annotations
 
-import sys
 import argparse
+import sys
+
+from dataclasses import dataclass
+from functools import partial
+from typing import Callable
 
 from scripts.common import (
     has_failures,
@@ -27,7 +31,7 @@ from scripts.constants import (
     RUFF_CHECK,
     SUCCESS_EXIT_CODE,
 )
-from scripts.constants import SUCCESS_COLOR, PASS_ICON, RESET, ERROR_COLOR, FAIL_ICON
+from scripts.constants import SUCCESS_COLOR, PASS_ICON, ERROR_COLOR, FAIL_ICON, RESET
 
 from scripts.verify_application import verify as verify_application
 from scripts.verify_config import verify as verify_config
@@ -36,85 +40,111 @@ from scripts.verify_logging import verify as verify_logging
 from scripts.verify_persistence import verify as verify_persistence
 
 # ============================================================================
-# External Command Verifications
+# Verification Definition
 # ============================================================================
 
-COMMAND_CHECKS = [
-    ("Ruff Check", "Running Ruff Check...", RUFF_CHECK),
-    ("MyPy", "Running MyPy...", MYPY),
-    ("Pytest", "Running Pytest...", PYTEST),
-]
+
+@dataclass(frozen=True)
+class Verification:
+    """Represents a single project verification."""
+
+    command: str
+    name: str
+    run: Callable[[], bool]
+
 
 # ============================================================================
-# Python Verifications
+# Verification Registry
 # ============================================================================
 
-PYTHON_CHECKS = [
-    ("Configuration Verification", "Verifying Configuration...", verify_config),
-    ("Logging Verification", "Verifying Logging...", verify_logging),
-    ("Persistence Verification", "Verifying Persistence...", verify_persistence),
-    ("Application Bootstrap", "Verifying Application Bootstrap...", verify_application),
-    (
-        "Infrastructure Exceptions",
-        "Verifying Infrastructure Exceptions...",
-        verify_exceptions,
+VERIFICATIONS: list[Verification] = [
+    Verification(
+        command="ruff",
+        name="Ruff Check",
+        run=partial(run_command, title="Running Ruff Check...", command=RUFF_CHECK),
+    ),
+    Verification(
+        command="mypy",
+        name="MyPy",
+        run=partial(run_command, title="Running MyPy...", command=MYPY),
+    ),
+    Verification(
+        command="pytest",
+        name="Pytest",
+        run=partial(run_command, title="Running Pytest...", command=PYTEST),
+    ),
+    Verification(
+        command="config",
+        name="Configuration Verification",
+        run=partial(
+            run_verifier, title="Verifying Configuration...", verifier=verify_config
+        ),
+    ),
+    Verification(
+        command="logging",
+        name="Logging Verification",
+        run=partial(
+            run_verifier, title="Verifying Logging...", verifier=verify_logging
+        ),
+    ),
+    Verification(
+        command="persistence",
+        name="Persistence Verification",
+        run=partial(
+            run_verifier, title="Verifying Persistence...", verifier=verify_persistence
+        ),
+    ),
+    Verification(
+        command="application",
+        name="Application Bootstrap",
+        run=partial(
+            run_verifier,
+            title="Verifying Application Bootstrap...",
+            verifier=verify_application,
+        ),
+    ),
+    Verification(
+        command="exceptions",
+        name="Infrastructure Exceptions",
+        run=partial(
+            run_verifier,
+            title="Verifying Infrastructure Exceptions...",
+            verifier=verify_exceptions,
+        ),
     ),
 ]
 
 # ============================================================================
-# Verification Commands
+# Verification Execution
 # ============================================================================
 
 
-def verify_all() -> list[tuple[str, bool]]:
-    """Execute all project verification steps.
+def execute(verification: Verification) -> tuple[str, bool]:
+    """Execute a single verification.
+
+    Args:
+        verification: Verification to execute.
+
+    Returns:
+        Verification result.
+    """
+    return (verification.name, verification.run())
+
+
+def execute_all() -> list[tuple[str, bool]]:
+    """Execute all project verifications.
 
     Returns:
         Verification results.
     """
-    results: list[tuple[str, bool]] = []
-
-    # -----------------------------------------------------------------------
-    # External tools
-    # -----------------------------------------------------------------------
-    for name, title, command in COMMAND_CHECKS:
-        success = run_command(title=title, command=command)
-        results.append((name, success))
-
-    # -----------------------------------------------------------------------
-    # Python verifications
-    # -----------------------------------------------------------------------
-    for name, title, verifier in PYTHON_CHECKS:
-        success = run_verifier(title=title, verifier=verifier)
-        results.append((name, success))
-
-    return results
+    return [execute(verification) for verification in VERIFICATIONS]
 
 
-def verify_command(command_name: str) -> list[tuple[str, bool]]:
-    """Execute a single external command verification.
+def execute_command(command: str) -> list[tuple[str, bool]]:
+    """Execute a single verification.
 
     Args:
-        command_name: Command verification name.
-
-    Returns:
-        Verification results.
-
-    Raises:
-        ValueError: If the command does not exist.
-    """
-    for name, title, command in COMMAND_CHECKS:
-        if name.lower().startswith(command_name.lower()):
-            success = run_command(title=title, command=command)
-            return [(name, success)]
-    raise ValueError(f"Unknown command verification: {command_name}")
-
-
-def verify_python(check_name: str) -> list[tuple[str, bool]]:
-    """Execute a single Python verification.
-
-    Args:
-        check_name: Python verification name.
+        command: Verification command.
 
     Returns:
         Verification results.
@@ -122,34 +152,24 @@ def verify_python(check_name: str) -> list[tuple[str, bool]]:
     Raises:
         ValueError: If the verification does not exist.
     """
-    lookup = {
-        "config": "Configuration",
-        "logging": "Logging",
-        "persistence": "Persistence",
-        "application": "Application",
-        "exceptions": "Infrastructure",
-    }
+    verification = next(
+        (
+            verification
+            for verification in VERIFICATIONS
+            if verification.command == command
+        ),
+        None,
+    )
 
-    prefix = lookup[check_name]
+    if verification is None:
+        raise ValueError(f"Unknown verification: {command}")
 
-    for name, title, verifier in PYTHON_CHECKS:
-        if name.startswith(prefix):
-            success = run_verifier(title=title, verifier=verifier)
-            return [(name, success)]
-    raise ValueError(f"Unknown verification: {check_name}")
+    return [execute(verification)]
 
 
-COMMANDS = {
-    "all": verify_all,
-    "ruff": lambda: verify_command("ruff"),
-    "mypy": lambda: verify_command("mypy"),
-    "pytest": lambda: verify_command("pytest"),
-    "config": lambda: verify_python("config"),
-    "logging": lambda: verify_python("logging"),
-    "persistence": lambda: verify_python("persistence"),
-    "application": lambda: verify_python("application"),
-    "exceptions": lambda: verify_python("exceptions"),
-}
+# ============================================================================
+# Argument Parsing
+# ============================================================================
 
 
 def parse_args() -> argparse.Namespace:
@@ -161,22 +181,34 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Verify the AstroLearn AI development environment.",
     )
+
     parser.add_argument(
         "command",
         nargs="?",
         default="all",
-        choices=COMMANDS.keys(),
+        choices=["all"] + [item.command for item in VERIFICATIONS],
         help="Verification command to execute.",
     )
+
     return parser.parse_args()
+
+
+# ============================================================================
+# Main
+# ============================================================================
 
 
 def main() -> None:
     """Execute project verification steps."""
 
     args = parse_args()
+
     print_header("AstroLearn Verification Suite")
-    results = COMMANDS[args.command]()
+
+    if args.command == "all":
+        results = execute_all()
+    else:
+        results = execute_command(args.command)
 
     # -----------------------------------------------------------------------
     # Summary
