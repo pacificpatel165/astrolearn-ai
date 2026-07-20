@@ -42,7 +42,7 @@ class TestPasswordHash:
         password_hash = PasswordHash.from_string(value)
 
         assert repr(password_hash) == (
-            "PasswordHash(" "value='$2b$12$abcdefghijklmnopqrstuv'" ")"
+            "PasswordHash(value='$2b$12$abcdefghijklmnopqrstuv')"
         )
 
     def test_equal_password_hashes(self) -> None:

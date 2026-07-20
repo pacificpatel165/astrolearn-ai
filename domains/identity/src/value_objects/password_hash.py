@@ -37,16 +37,12 @@ class PasswordHash:
                 If the hash is invalid.
         """
         if not isinstance(value, str):
-            raise InvalidPasswordHashError(
-                "Password hash must be a string."
-            )
+            raise InvalidPasswordHashError("Password hash must be a string.")
 
         password_hash = value.strip()
 
         if not password_hash:
-            raise InvalidPasswordHashError(
-                "Password hash cannot be empty."
-            )
+            raise InvalidPasswordHashError("Password hash cannot be empty.")
 
         return cls(password_hash)
 
@@ -56,7 +52,4 @@ class PasswordHash:
 
     def __repr__(self) -> str:
         """Return the developer representation."""
-        return (
-            f"{self.__class__.__name__}"
-            f"(value='{self.value}')"
-        )
+        return f"{self.__class__.__name__}(value='{self.value}')"
