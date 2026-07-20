@@ -12,9 +12,7 @@ from dataclasses import dataclass
 from domains.identity.src.exceptions import InvalidEmailError
 
 
-_EMAIL_PATTERN = re.compile(
-    r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
-)
+_EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,9 +55,7 @@ class Email:
             raise InvalidEmailError("Email cannot be empty.")
 
         if not _EMAIL_PATTERN.fullmatch(normalized):
-            raise InvalidEmailError(
-                f"'{value}' is not a valid email address."
-            )
+            raise InvalidEmailError(f"'{value}' is not a valid email address.")
 
         return cls(normalized)
 
