@@ -11,6 +11,7 @@ from .role_id import RoleId
 from .permission_id import PermissionId
 from .permission_name import PermissionName
 from .role_name import RoleName
+from .description import Description
 
 __all__ = [
     "IdentityId",
@@ -22,4 +23,5 @@ __all__ = [
     "PermissionId",
     "PermissionName",
     "RoleName",
+    "Description",
 ]

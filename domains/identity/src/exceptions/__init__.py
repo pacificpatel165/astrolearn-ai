@@ -9,6 +9,7 @@ from .invalid_role_id import InvalidRoleIdError
 from .invalid_permission_id import InvalidPermissionIdError
 from .invalid_permission_name import InvalidPermissionNameError
 from .invalid_role_name import InvalidRoleNameError
+from .invalid_description_error import InvalidDescriptionError
 
 
 __all__ = [
@@ -19,4 +20,5 @@ __all__ = [
     "InvalidPermissionIdError",
     "InvalidPermissionNameError",
     "InvalidRoleNameError",
+    "InvalidDescriptionError",
 ]
