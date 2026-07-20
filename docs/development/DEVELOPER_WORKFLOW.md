@@ -1,451 +1,383 @@
-# AstroLearn AI
-## Developer Workflow
+# Developer Workflow
 
-> **Purpose**
->
-> This document defines the standard development workflow for AstroLearn AI.
-> Every code change should follow this process to maintain code quality,
-> architectural consistency, and project stability.
+**Project:** AstroLearn AI  
+**Version:** 1.0  
+**Last Updated:** July 2026
 
 ---
 
-# Development Principles
+# 1. Purpose
 
-The AstroLearn AI project follows these engineering principles:
+This document describes the standard development workflow for AstroLearn AI.
 
-- Domain-Driven Design (DDD)
-- Clean Architecture
-- Test-Driven Mindset
-- Continuous Verification
-- Small, Atomic Commits
-- Production-Quality Code
-- Documentation as Code
+Its purpose is to ensure that every developer follows a consistent process while developing, testing, and maintaining the project. Following this workflow helps maintain high code quality, reduces integration issues, and ensures that every change meets the project's engineering standards.
+
+This document focuses on **how developers work on the project**, not how the application is implemented.
 
 ---
 
-# Daily Development Workflow
+# 2. Development Philosophy
 
-The recommended workflow for every development session is shown below.
+AstroLearn AI follows a quality-first development approach.
+
+Every code change should satisfy the following principles:
+
+- Keep changes small and focused.
+- Write readable and maintainable code.
+- Prefer clarity over cleverness.
+- Verify every change before committing.
+- Keep the repository in a clean and buildable state.
+- Fix issues immediately instead of postponing them.
+
+The goal is that the repository should always remain in a releasable state.
+
+---
+
+# 3. Prerequisites
+
+Before contributing, ensure the following software is installed.
+
+| Tool | Purpose |
+|-------|----------|
+| Python 3.13+ | Application Runtime |
+| uv | Package and Environment Management |
+| Git | Version Control |
+| Docker Desktop | Containerized Development |
+| Visual Studio Code (Recommended) | IDE |
+
+Refer to the project setup guide if any prerequisite is missing.
+
+---
+
+# 4. Project Structure
+
+The repository is organized to separate business logic from infrastructure and developer tooling.
 
 ```
-Pull Latest Changes
-        │
-        ▼
-Implement Feature
-        │
-        ▼
-Format Source Code
-        │
-        ▼
-Run Verification
-        │
-        ▼
-Review Changes
-        │
-        ▼
-Commit Changes
-        │
-        ▼
-Push to Repository
+astrolearn-ai/
+│
+├── apps/
+├── deployment/
+├── docs/
+├── domains/
+├── platform/
+├── scripts/
+├── tests/
+├── tools/
+├── pyproject.toml
+└── README.md
 ```
 
----
-
-
-# Each development session follows this sequence.
-
-1. Review IMPLEMENTATION_ROADMAP.md.
-2. Confirm the current milestone.
-3. Review previous Engineering Log entry.
-4. Discuss architecture before implementation.
-5. Implement one logical unit.
-6. Execute:
-   uv run python -m scripts.format
-   uv run python -m scripts.verify
-7. Update IMPLEMENTATION_ROADMAP.md.
-8. Append a new entry to ENGINEERING_LOG.md.
-9. Commit using Conventional Commits.
+The `scripts` directory contains developer utilities such as formatting, cleaning, and verification.
 
 ---
 
-# Project Setup
+# 5. First-Time Setup
 
 Clone the repository.
 
 ```bash
 git clone <repository-url>
-
 cd astrolearn-ai
 ```
 
-Install project dependencies.
+Synchronize the development environment.
 
 ```bash
 uv sync
 ```
 
----
-
-# Running the Application
-
-Run the application.
+Verify the installation.
 
 ```bash
-uv run python main.py
+uv run python -m scripts.verify all
 ```
+
+If verification completes successfully, the development environment is ready.
 
 ---
 
-# Developer Scripts
+# 6. Daily Development Workflow
 
-The project provides several helper scripts to automate common development tasks.
+The recommended daily workflow is shown below.
 
-## Clean Project
-
-Removes generated files and cache directories.
-
-```bash
-uv run python -m scripts.clean
+```
+Start Work
+      │
+      ▼
+Pull Latest Changes
+      │
+      ▼
+Sync Dependencies
+      │
+      ▼
+Create Feature Branch
+      │
+      ▼
+Implement Changes
+      │
+      ▼
+Format Code
+      │
+      ▼
+Verify Project
+      │
+      ▼
+Run Tests
+      │
+      ▼
+Review Changes
+      │
+      ▼
+Commit
+      │
+      ▼
+Push
 ```
 
-Removes:
+Following this sequence ensures that every commit meets the project's quality standards.
 
-- `__pycache__`
-- `.pytest_cache`
-- `.mypy_cache`
-- `.ruff_cache`
-- `build`
-- `dist`
-- `htmlcov`
+---
+
+# 7. Common Developer Commands
+
+## Synchronize Dependencies
+
+```bash
+uv sync
+```
 
 ---
 
 ## Format Source Code
 
-Automatically formats the project.
-
-```bash
-uv run python -m scripts.format
-```
-
-Runs:
-
-- Ruff auto-fix
-- Ruff formatter
-
----
-
-## Verify Project
-
-Runs all quality gates.
-
-```bash
-uv run python -m scripts.verify
-```
-
-Verifies:
-
-- Ruff
-- MyPy
-- Pytest
-- Configuration
-- Logging
-- Persistence
-- Application Bootstrap
-- Infrastructure Exceptions
-
----
-
-# Recommended Development Cycle
-
-Every feature should follow this cycle.
-
-## 1. Implement
-
-Write the smallest possible implementation.
-
----
-
-## 2. Format
-
 ```bash
 uv run python -m scripts.format
 ```
 
 ---
 
-## 3. Verify
+## Verify the Entire Project
 
 ```bash
-uv run python -m scripts.verify
+uv run python -m scripts.verify all
 ```
 
 ---
 
-## 4. Review
+## Run a Specific Verification
 
-Inspect the modified files.
+Examples:
 
 ```bash
-git diff
+uv run python -m scripts.verify ruff
+
+uv run python -m scripts.verify mypy
+
+uv run python -m scripts.verify pytest
+
+uv run python -m scripts.verify config
 ```
 
 ---
 
-## 5. Commit
+## Clean Temporary Files
 
 ```bash
+uv run python -m scripts.clean
+```
+
+---
+
+## Execute Unit Tests
+
+```bash
+uv run pytest -v
+```
+
+---
+
+# 8. Recommended Git Workflow
+
+Create a feature branch before starting development.
+
+```bash
+git checkout -b feature/<feature-name>
+```
+
+Example:
+
+```bash
+git checkout -b feature/user-authentication
+```
+
+After implementation:
+
+```bash
+git status
+
 git add .
 
-git commit -m "<message>"
+git commit -m "Add user authentication service"
+
+git push
 ```
+
+Small, focused commits are preferred over large commits containing unrelated changes.
 
 ---
 
-## 6. Push
+# 9. Pre-Commit Checklist
+
+Before every commit, verify the following checklist.
+
+- [ ] Code has been formatted.
+- [ ] Verification completed successfully.
+- [ ] Unit tests pass.
+- [ ] No debug code remains.
+- [ ] Documentation updated if required.
+- [ ] Commit message clearly describes the change.
+
+Never commit code that fails verification.
+
+---
+
+# 10. Typical Development Session
+
+A typical feature implementation session may look like this.
 
 ```bash
+git pull
+
+uv sync
+
+git checkout -b feature/example-feature
+
+# Implement feature
+
+uv run python -m scripts.format
+
+uv run python -m scripts.verify all
+
+uv run pytest -v
+
+git status
+
+git add .
+
+git commit -m "Implement example feature"
+
 git push
 ```
 
 ---
 
-# Quality Gates
+# 11. Troubleshooting
 
-Every commit should satisfy the following quality gates.
+## Verification Failed
 
-| Check | Required |
-|---------|----------|
-| Ruff | ✅ |
-| MyPy | ✅ |
-| Unit Tests | ✅ |
-| Documentation Updated | ✅ |
-| Architecture Preserved | ✅ |
-
-A commit should **never** be pushed if any verification fails.
-
----
-
-# Coding Standards
-
-The project follows the following standards.
-
-## Formatting
-
-- Ruff Formatter
-
----
-
-## Linting
-
-- Ruff
-
----
-
-## Static Type Checking
-
-- MyPy
-
----
-
-## Testing
-
-- Pytest
-
----
-
-## Documentation
-
-Google-style docstrings.
+Run the specific verification to identify the issue.
 
 Example:
 
-```python
-class Identity:
-    """Represents a system identity.
-
-    Attributes:
-        identity_id:
-            Unique identifier.
-    """
+```bash
+uv run python -m scripts.verify ruff
 ```
 
----
-
-# Project Structure
-
-```
-astrolearn-ai/
-
-├── docs/
-├── domains/
-├── infrastructure/
-├── platform/
-├── scripts/
-├── tests/
-├── main.py
-└── pyproject.toml
-```
-
----
-
-# Branch Strategy
-
-Main development branch:
-
-```
-main
-```
-
-Future feature branches:
-
-```
-feature/<feature-name>
-
-bugfix/<issue>
-
-refactor/<area>
-
-docs/<topic>
-```
-
-Examples:
-
-```
-feature/identity-domain
-
-feature/question-domain
-
-docs/developer-workflow
-```
-
----
-
-# Commit Convention
-
-The project follows Conventional Commits.
-
-Examples:
-
-```
-feat(identity): implement IdentityId value object
-
-feat(tooling): add developer verification scripts
-
-fix(logging): resolve duplicate console handler
-
-refactor(identity): simplify email validation
-
-docs(roadmap): update implementation roadmap
-
-test(identity): add value object unit tests
-```
-
----
-
-# Before Every Commit
-
-Run the following commands.
+Correct the reported issues and rerun:
 
 ```bash
-uv run python -m scripts.clean
-
-uv run python -m scripts.format
-
-uv run python -m scripts.verify
+uv run python -m scripts.verify all
 ```
 
-Only commit if all commands succeed.
+---
+
+## Formatting Issues
+
+Run:
+
+```bash
+uv run python -m scripts.format
+```
 
 ---
 
-# Pull Request Checklist
+## Dependency Issues
 
-Before opening a pull request, ensure:
-
-- [ ] Code formatted
-- [ ] Ruff passes
-- [ ] MyPy passes
-- [ ] Tests pass
-- [ ] Documentation updated
-- [ ] Roadmap updated
-- [ ] Architecture remains consistent
-
----
-
-# Definition of Done
-
-A task is complete only when:
-
-- Implementation finished
-- Tests written
-- Verification passes
-- Documentation updated
-- Roadmap updated
-- Code reviewed
-- Commit created
-
----
-
-# Useful Commands
-
-Synchronize dependencies.
+Synchronize the environment again.
 
 ```bash
 uv sync
 ```
 
-Run tests.
+---
+
+## Test Failures
+
+Execute the test suite.
 
 ```bash
-uv run pytest
+uv run pytest -v
 ```
 
-Run MyPy.
-
-```bash
-uv run mypy .
-```
-
-Run Ruff.
-
-```bash
-uv run ruff check .
-```
-
-Run Formatter.
-
-```bash
-uv run ruff format .
-```
-
-Verify everything.
-
-```bash
-uv run python -m scripts.verify
-```
+Resolve failures before committing.
 
 ---
 
-# Related Documentation
+# 12. Best Practices
 
-- `README.md`
-- `IMPLEMENTATION_ROADMAP.md`
-- Architecture Decision Records (ADR)
-- Architecture Documentation
+- Develop one feature at a time.
+- Keep functions small and focused.
+- Prefer descriptive variable names.
+- Avoid unnecessary complexity.
+- Update documentation alongside code changes.
+- Verify changes before committing.
+- Keep the repository clean.
+- Write code for readability first.
+- Leave the project in a better state than you found it.
 
 ---
 
-# Philosophy
+# 13. Future Workflow Enhancements
 
-AstroLearn AI is built with a long-term mindset.
+As AstroLearn AI evolves, this workflow will expand to include:
 
-We prioritize:
+- Database migrations
+- Docker Compose workflow
+- Running FastAPI
+- Running Celery workers
+- Background task processing
+- Release workflow
+- Deployment workflow
+- Continuous Integration (CI)
+- Continuous Delivery (CD)
 
-- Maintainability over shortcuts
-- Readability over cleverness
-- Simplicity over complexity
-- Architecture over convenience
-- Consistency over speed
+These topics will be documented in future milestones.
 
-Every contribution should improve the project without compromising these principles.
+---
+
+# Summary
+
+The standard development cycle is:
+
+```
+Pull
+ ↓
+Sync
+ ↓
+Develop
+ ↓
+Format
+ ↓
+Verify
+ ↓
+Test
+ ↓
+Review
+ ↓
+Commit
+ ↓
+Push
+```
+
+Following this workflow ensures consistent quality across the AstroLearn AI project and helps maintain a stable, reliable, and production-ready codebase.
