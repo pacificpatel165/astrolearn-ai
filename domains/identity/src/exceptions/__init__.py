@@ -7,6 +7,8 @@ from .invalid_email import InvalidEmailError
 from .invalid_password_hash import InvalidPasswordHashError
 from .invalid_role_id import InvalidRoleIdError
 from .invalid_permission_id import InvalidPermissionIdError
+from .invalid_permission_name import InvalidPermissionNameError
+from .invalid_role_name import InvalidRoleNameError
 
 
 __all__ = [
@@ -15,4 +17,6 @@ __all__ = [
     "InvalidPasswordHashError",
     "InvalidRoleIdError",
     "InvalidPermissionIdError",
+    "InvalidPermissionNameError",
+    "InvalidRoleNameError",
 ]

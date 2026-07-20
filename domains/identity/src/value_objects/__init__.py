@@ -9,6 +9,8 @@ from .actor_type import ActorType
 from .password_hash import PasswordHash
 from .role_id import RoleId
 from .permission_id import PermissionId
+from .permission_name import PermissionName
+from .role_name import RoleName
 
 __all__ = [
     "IdentityId",
@@ -18,4 +20,6 @@ __all__ = [
     "PasswordHash",
     "RoleId",
     "PermissionId",
+    "PermissionName",
+    "RoleName",
 ]
