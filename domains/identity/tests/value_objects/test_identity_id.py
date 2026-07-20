@@ -57,3 +57,9 @@ def test_repr_contains_class_name():
     identity_id = IdentityId.new()
 
     assert "IdentityId" in repr(identity_id)
+
+
+def test_hashable():
+    Identity_id = IdentityId.new()
+    ids = {Identity_id}
+    assert Identity_id in ids
