@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import sys
+import argparse
 
 from scripts.common import (
     has_failures,
@@ -60,31 +61,126 @@ PYTHON_CHECKS = [
     ),
 ]
 
+# ============================================================================
+# Verification Commands
+# ============================================================================
 
-def main() -> None:
-    """Execute all project verification steps."""
 
-    print_header("AstroLearn Verification Suite")
+def verify_all() -> list[tuple[str, bool]]:
+    """Execute all project verification steps.
 
+    Returns:
+        Verification results.
+    """
     results: list[tuple[str, bool]] = []
 
-    # ---------------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     # External tools
-    # ---------------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     for name, title, command in COMMAND_CHECKS:
         success = run_command(title=title, command=command)
         results.append((name, success))
 
-    # ---------------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     # Python verifications
-    # ---------------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     for name, title, verifier in PYTHON_CHECKS:
         success = run_verifier(title=title, verifier=verifier)
         results.append((name, success))
 
-    # ---------------------------------------------------------------------------
+    return results
+
+
+def verify_command(command_name: str) -> list[tuple[str, bool]]:
+    """Execute a single external command verification.
+
+    Args:
+        command_name: Command verification name.
+
+    Returns:
+        Verification results.
+
+    Raises:
+        ValueError: If the command does not exist.
+    """
+    for name, title, command in COMMAND_CHECKS:
+        if name.lower().startswith(command_name.lower()):
+            success = run_command(title=title, command=command)
+            return [(name, success)]
+    raise ValueError(f"Unknown command verification: {command_name}")
+
+
+def verify_python(check_name: str) -> list[tuple[str, bool]]:
+    """Execute a single Python verification.
+
+    Args:
+        check_name: Python verification name.
+
+    Returns:
+        Verification results.
+
+    Raises:
+        ValueError: If the verification does not exist.
+    """
+    lookup = {
+        "config": "Configuration",
+        "logging": "Logging",
+        "persistence": "Persistence",
+        "application": "Application",
+        "exceptions": "Infrastructure",
+    }
+
+    prefix = lookup[check_name]
+
+    for name, title, verifier in PYTHON_CHECKS:
+        if name.startswith(prefix):
+            success = run_verifier(title=title, verifier=verifier)
+            return [(name, success)]
+    raise ValueError(f"Unknown verification: {check_name}")
+
+
+COMMANDS = {
+    "all": verify_all,
+    "ruff": lambda: verify_command("ruff"),
+    "mypy": lambda: verify_command("mypy"),
+    "pytest": lambda: verify_command("pytest"),
+    "config": lambda: verify_python("config"),
+    "logging": lambda: verify_python("logging"),
+    "persistence": lambda: verify_python("persistence"),
+    "application": lambda: verify_python("application"),
+    "exceptions": lambda: verify_python("exceptions"),
+}
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments.
+
+    Returns:
+        Parsed command-line arguments.
+    """
+    parser = argparse.ArgumentParser(
+        description="Verify the AstroLearn AI development environment.",
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="all",
+        choices=COMMANDS.keys(),
+        help="Verification command to execute.",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    """Execute project verification steps."""
+
+    args = parse_args()
+    print_header("AstroLearn Verification Suite")
+    results = COMMANDS[args.command]()
+
+    # -----------------------------------------------------------------------
     # Summary
-    # ---------------------------------------------------------------------------
+    # -----------------------------------------------------------------------
     print_summary(results)
 
     if has_failures(results):

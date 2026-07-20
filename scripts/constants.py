@@ -80,7 +80,7 @@ RUFF_CHECK = ["uv", "run", "ruff", "check", "."]
 RUFF_CHECK_FIX = ["uv", "run", "ruff", "check", ".", "--fix"]
 RUFF_FORMAT = ["uv", "run", "ruff", "format", "."]
 MYPY = ["uv", "run", "mypy", "."]
-PYTEST = ["uv", "run", "pytest"]
+PYTEST = ["uv", "run", "pytest", "-v"]
 
 # ============================================================================
 # Cache Directories
