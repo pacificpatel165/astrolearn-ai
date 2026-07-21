@@ -1,0 +1,17 @@
+from __future__ import annotations
+
+
+class IdentityDomainError(Exception):
+    """Base exception for all Identity Domain errors."""
+
+
+class InvalidLockReasonError(IdentityDomainError):
+    """Raised when an invalid lock reason is provided."""
+
+
+class InvalidLockMetadataError(IdentityDomainError):
+    """Raised when lock metadata is invalid."""
+
+
+class InvalidIdentityStateError(IdentityDomainError):
+    """Raised when an invalid identity state transition is attempted."""

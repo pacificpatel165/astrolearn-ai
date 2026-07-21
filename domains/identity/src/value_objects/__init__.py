@@ -12,6 +12,8 @@ from .permission_id import PermissionId
 from .permission_name import PermissionName
 from .role_name import RoleName
 from .description import Description
+from .lock_reason import LockReason
+from .lock_metadata import LockMetadata
 
 __all__ = [
     "IdentityId",
@@ -24,4 +26,6 @@ __all__ = [
     "PermissionName",
     "RoleName",
     "Description",
+    "LockReason",
+    "LockMetadata",
 ]

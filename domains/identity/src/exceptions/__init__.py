@@ -10,7 +10,12 @@ from .invalid_permission_id import InvalidPermissionIdError
 from .invalid_permission_name import InvalidPermissionNameError
 from .invalid_role_name import InvalidRoleNameError
 from .invalid_description_error import InvalidDescriptionError
-
+from .identity_exceptions import (
+    IdentityDomainError,
+    InvalidIdentityStateError,
+    InvalidLockMetadataError,
+    InvalidLockReasonError,
+)
 
 __all__ = [
     "InvalidIdentityIdError",
@@ -21,4 +26,8 @@ __all__ = [
     "InvalidPermissionNameError",
     "InvalidRoleNameError",
     "InvalidDescriptionError",
+    "IdentityDomainError",
+    "InvalidIdentityStateError",
+    "InvalidLockMetadataError",
+    "InvalidLockReasonError",
 ]

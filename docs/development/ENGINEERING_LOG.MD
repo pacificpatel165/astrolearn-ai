@@ -6,6 +6,38 @@
 >
 > Keep each entry concise (5–10 minutes maximum).
 
+
+---
+# 2026-07-20
+
+## Session – Identity Domain: Role Entity
+
+### Objectives
+- Implement Role entity.
+- Apply DDD entity design.
+- Add comprehensive unit tests.
+- Improve shared pytest fixtures.
+
+### Completed
+- Added remaining Identity Domain Value Objects.
+- Implemented `Permission` entity with business behaviors and tests.
+- Implemented `Role` entity with permission management and tests.
+- Introduced shared pytest fixtures using `conftest.py`.
+- Achieved clean Ruff, MyPy and Pytest validation.
+
+### Engineering Decisions
+- Entities use identity-based equality.
+- Defensive copying for mutable collections.
+- Expose permissions as frozenset.
+- Idempotent permission assignment.
+- Shared fixtures remain in conftest.py to satisfy Ruff.
+
+### Lessons Learned
+- Difference between Entity and Value Object.
+- Why entities should not expose mutable collections.
+- Why defensive copying protects aggregate consistency.
+- Why pytest discovers fixtures through conftest.py.
+
 ---
 # 2026-07-20
 
