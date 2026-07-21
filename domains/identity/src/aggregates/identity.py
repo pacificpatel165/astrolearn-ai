@@ -16,7 +16,7 @@ from domains.identity.src.value_objects import (
 
 
 class Identity:
-    """Represents an Identity aggregate."""
+    """Represents the Identity aggregate root."""
 
     __slots__: Final = (
         "_id",
@@ -47,14 +47,10 @@ class Identity:
     ) -> None:
         """Initialize an existing Identity."""
 
-        if status == IdentityStatus.LOCKED and lock_metadata is None:
-            raise ValueError("Locked identities must include lock metadata.")
-
-        if status != IdentityStatus.LOCKED and lock_metadata is not None:
-            raise ValueError("Only locked identities can have lock metadata.")
-
         if not roles:
             raise ValueError("Identity must have at least one role.")
+
+        self._validate_lock_state(status, lock_metadata)
 
         self._id = id
         self._email = email
@@ -89,6 +85,10 @@ class Identity:
             last_login_at=None,
             version=1,
         )
+
+    # ------------------------------------------------------------------
+    # Properties
+    # ------------------------------------------------------------------
 
     @property
     def id(self) -> IdentityId:
@@ -150,7 +150,81 @@ class Identity:
         """Return True when identity is locked."""
         return self._status == IdentityStatus.LOCKED
 
-    def has_role(self, role: Role) -> bool:
+    # ------------------------------------------------------------------
+    # Private Helpers
+    # ------------------------------------------------------------------
+
+    def _touch(self) -> None:
+        """Update audit fields after a state mutation."""
+        self._updated_at = datetime.now(UTC)
+        self._version += 1
+
+    @staticmethod
+    def _validate_lock_state(
+        status: IdentityStatus,
+        lock_metadata: LockMetadata | None,
+    ) -> None:
+        """Validate lock state invariants."""
+
+        if status == IdentityStatus.LOCKED and lock_metadata is None:
+            raise ValueError("Locked identities must include lock metadata.")
+
+        if status != IdentityStatus.LOCKED and lock_metadata is not None:
+            raise ValueError("Only locked identities can have lock metadata.")
+
+    # ------------------------------------------------------------------
+    # State Management
+    # ------------------------------------------------------------------
+
+    def activate(self) -> None:
+        """Activate the identity."""
+
+        if self._status == IdentityStatus.ACTIVE:
+            return
+
+        if self._status == IdentityStatus.LOCKED:
+            raise ValueError("Locked identity must be unlocked before activation.")
+
+        self._status = IdentityStatus.ACTIVE
+        self._lock_metadata = None
+        self._touch()
+
+    def disable(self) -> None:
+        """Disable the identity."""
+
+        if self._status == IdentityStatus.DISABLED:
+            return
+
+        self._status = IdentityStatus.DISABLED
+        self._lock_metadata = None
+        self._touch()
+
+    def lock(
+        self,
+        metadata: LockMetadata,
+    ) -> None:
+        """Lock the identity."""
+
+        if self._status == IdentityStatus.LOCKED:
+            return
+
+        if self._status != IdentityStatus.ACTIVE:
+            raise ValueError("Only active identities can be locked.")
+
+        self._status = IdentityStatus.LOCKED
+        self._lock_metadata = metadata
+
+        self._validate_lock_state(
+            self._status,
+            self._lock_metadata,
+        )
+
+        self._touch()
+
+    def has_role(
+        self,
+        role: Role,
+    ) -> bool:
         """Return True if the identity has the given role."""
         return role in self._roles
 
@@ -168,3 +242,94 @@ class Identity:
     def __repr__(self) -> str:
         """Return developer representation."""
         return f"Identity(id={self.id!r}, email={self.email!r}, status={self.status!s})"
+
+    def unlock(self) -> None:
+        """Unlock the identity."""
+
+        if self._status != IdentityStatus.LOCKED:
+            return
+
+        self._status = IdentityStatus.ACTIVE
+        self._lock_metadata = None
+
+        self._validate_lock_state(
+            self._status,
+            self._lock_metadata,
+        )
+
+        self._touch()
+
+    # ------------------------------------------------------------------
+    # Credential Management
+    # ------------------------------------------------------------------
+
+    def change_email(
+        self,
+        email: Email,
+    ) -> None:
+        """Change the identity email."""
+
+        if self._email == email:
+            return
+
+        self._email = email
+        self._touch()
+
+    def change_password(
+        self,
+        password_hash: PasswordHash,
+    ) -> None:
+        """Change the password hash."""
+
+        if self._password_hash == password_hash:
+            return
+
+        self._password_hash = password_hash
+        self._touch()
+
+    # ------------------------------------------------------------------
+    # Authorization
+    # ------------------------------------------------------------------
+
+    def assign_role(
+        self,
+        role: Role,
+    ) -> None:
+        """Assign a role to the identity."""
+
+        if role in self._roles:
+            return
+
+        self._roles.add(role)
+        self._touch()
+
+    def revoke_role(
+        self,
+        role: Role,
+    ) -> None:
+        """Remove a role from the identity."""
+
+        if role not in self._roles:
+            return
+
+        if len(self._roles) == 1:
+            raise ValueError("Identity must have at least one role.")
+
+        self._roles.remove(role)
+        self._touch()
+
+    # ------------------------------------------------------------------
+    # Audit
+    # ------------------------------------------------------------------
+
+    def record_login(self) -> None:
+        """Record a successful login."""
+
+        if self._status != IdentityStatus.ACTIVE:
+            raise ValueError("Only active identities can log in.")
+
+        now = datetime.now(UTC)
+
+        self._last_login_at = now
+        self._updated_at = now
+        self._version += 1

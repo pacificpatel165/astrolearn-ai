@@ -6,6 +6,15 @@ import pytest
 
 from domains.identity.src.entities import Permission, Role
 from domains.identity.src.value_objects import Description, PermissionName, RoleName
+from datetime import UTC, datetime
+
+from domains.identity.src.aggregates import Identity
+from domains.identity.src.value_objects import (
+    Email,
+    LockMetadata,
+    LockReason,
+    PasswordHash,
+)
 
 
 @pytest.fixture
@@ -60,3 +69,73 @@ def update_permission() -> Permission:
         name=PermissionName.from_string("knowledge:update"),
         description=Description.from_string("Update knowledge."),
     )
+
+
+###############################################################################
+# Identity Fixtures
+###############################################################################
+
+
+@pytest.fixture
+def email() -> Email:
+    """Return a default email."""
+    return Email.from_string("admin@example.com")
+
+
+@pytest.fixture
+def password_hash() -> PasswordHash:
+    """Return a default password hash."""
+    return PasswordHash.from_string(
+        "$2b$12$abcdefghijklmnopqrstuvwxyz1234567890ABCDEFGHIJK"
+    )
+
+
+@pytest.fixture
+def admin_lock_metadata() -> LockMetadata:
+    """Return admin lock metadata."""
+    return LockMetadata(
+        reason=LockReason.ADMIN_SECURITY_ACTION,
+        locked_at=datetime.now(UTC),
+        locked_by="admin@example.com",
+    )
+
+
+@pytest.fixture
+def system_lock_metadata() -> LockMetadata:
+    """Return system lock metadata."""
+    return LockMetadata(
+        reason=LockReason.SYSTEM_TOO_MANY_FAILED_LOGIN_ATTEMPTS,
+        locked_at=datetime.now(UTC),
+        locked_by="SYSTEM",
+    )
+
+
+@pytest.fixture
+def identity(
+    email: Email,
+    password_hash: PasswordHash,
+    role: Role,
+) -> Identity:
+    """Return a pending identity."""
+    return Identity.create(
+        email=email,
+        password_hash=password_hash,
+        roles={role},
+    )
+
+
+@pytest.fixture
+def active_identity(identity: Identity) -> Identity:
+    """Return an active identity."""
+    identity.activate()
+    return identity
+
+
+@pytest.fixture
+def locked_identity(
+    active_identity: Identity,
+    admin_lock_metadata: LockMetadata,
+) -> Identity:
+    """Return a locked identity."""
+    active_identity.lock(admin_lock_metadata)
+    return active_identity
