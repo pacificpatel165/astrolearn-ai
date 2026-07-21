@@ -1,0 +1,170 @@
+"""Identity Aggregate."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Final
+
+from domains.identity.src.entities.role import Role
+from domains.identity.src.value_objects import (
+    Email,
+    IdentityId,
+    IdentityStatus,
+    LockMetadata,
+    PasswordHash,
+)
+
+
+class Identity:
+    """Represents an Identity aggregate."""
+
+    __slots__: Final = (
+        "_id",
+        "_email",
+        "_password_hash",
+        "_status",
+        "_roles",
+        "_lock_metadata",
+        "_created_at",
+        "_updated_at",
+        "_last_login_at",
+        "_version",
+    )
+
+    def __init__(
+        self,
+        *,
+        id: IdentityId,
+        email: Email,
+        password_hash: PasswordHash,
+        status: IdentityStatus,
+        roles: set[Role],
+        lock_metadata: LockMetadata | None,
+        created_at: datetime,
+        updated_at: datetime | None,
+        last_login_at: datetime | None,
+        version: int,
+    ) -> None:
+        """Initialize an existing Identity."""
+
+        if status == IdentityStatus.LOCKED and lock_metadata is None:
+            raise ValueError("Locked identities must include lock metadata.")
+
+        if status != IdentityStatus.LOCKED and lock_metadata is not None:
+            raise ValueError("Only locked identities can have lock metadata.")
+
+        if not roles:
+            raise ValueError("Identity must have at least one role.")
+
+        self._id = id
+        self._email = email
+        self._password_hash = password_hash
+        self._status = status
+        self._roles = set(roles)
+        self._lock_metadata = lock_metadata
+        self._created_at = created_at
+        self._updated_at = updated_at
+        self._last_login_at = last_login_at
+        self._version = version
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        email: Email,
+        password_hash: PasswordHash,
+        roles: set[Role],
+    ) -> "Identity":
+        """Create a new Identity."""
+
+        return cls(
+            id=IdentityId.new(),
+            email=email,
+            password_hash=password_hash,
+            status=IdentityStatus.PENDING,
+            roles=roles,
+            lock_metadata=None,
+            created_at=datetime.now(UTC),
+            updated_at=None,
+            last_login_at=None,
+            version=1,
+        )
+
+    @property
+    def id(self) -> IdentityId:
+        """Return identity identifier."""
+        return self._id
+
+    @property
+    def email(self) -> Email:
+        """Return email."""
+        return self._email
+
+    @property
+    def password_hash(self) -> PasswordHash:
+        """Return password hash."""
+        return self._password_hash
+
+    @property
+    def status(self) -> IdentityStatus:
+        """Return current status."""
+        return self._status
+
+    @property
+    def roles(self) -> frozenset[Role]:
+        """Return assigned roles."""
+        return frozenset(self._roles)
+
+    @property
+    def lock_metadata(self) -> LockMetadata | None:
+        """Return lock metadata."""
+        return self._lock_metadata
+
+    @property
+    def created_at(self) -> datetime:
+        """Return creation timestamp."""
+        return self._created_at
+
+    @property
+    def updated_at(self) -> datetime | None:
+        """Return last update timestamp."""
+        return self._updated_at
+
+    @property
+    def last_login_at(self) -> datetime | None:
+        """Return last login timestamp."""
+        return self._last_login_at
+
+    @property
+    def version(self) -> int:
+        """Return aggregate version."""
+        return self._version
+
+    @property
+    def is_active(self) -> bool:
+        """Return True when identity is active."""
+        return self._status == IdentityStatus.ACTIVE
+
+    @property
+    def is_locked(self) -> bool:
+        """Return True when identity is locked."""
+        return self._status == IdentityStatus.LOCKED
+
+    def has_role(self, role: Role) -> bool:
+        """Return True if the identity has the given role."""
+        return role in self._roles
+
+    def __eq__(self, other: object) -> bool:
+        """Compare identities by identifier."""
+        if not isinstance(other, Identity):
+            return False
+
+        return self.id == other.id
+
+    def __hash__(self) -> int:
+        """Return hash based on IdentityId."""
+        return hash(self.id)
+
+    def __repr__(self) -> str:
+        """Return developer representation."""
+        return f"Identity(id={self.id!r}, email={self.email!r}, status={self.status!s})"
