@@ -17,7 +17,9 @@ from domains.identity.src.value_objects import IdentityId, IdentityStatus, LockM
 class TestIdentityValidation:
     """Tests covering Identity aggregate invariants."""
 
-    def test_create_without_roles_raises(self, email, password_hash) -> None:
+    def test_create_without_roles_raises(
+        self, email, actor_type, password_hash
+    ) -> None:
         """Identity must contain at least one role."""
 
         with pytest.raises(
@@ -26,12 +28,13 @@ class TestIdentityValidation:
         ):
             Identity.create(
                 email=email,
+                actor_type=actor_type,
                 password_hash=password_hash,
                 roles=set(),
             )
 
     def test_locked_identity_requires_lock_metadata(
-        self, email, password_hash, role
+        self, email, actor_type, password_hash, role
     ) -> None:
         """Locked identities require lock metadata."""
 
@@ -42,6 +45,7 @@ class TestIdentityValidation:
             Identity(
                 id=IdentityId.new(),
                 email=email,
+                actor_type=actor_type,
                 password_hash=password_hash,
                 status=IdentityStatus.LOCKED,
                 roles={role},
@@ -53,7 +57,7 @@ class TestIdentityValidation:
             )
 
     def test_non_locked_identity_cannot_have_lock_metadata(
-        self, email, password_hash, role, admin_lock_metadata
+        self, email, actor_type, password_hash, role, admin_lock_metadata
     ) -> None:
         """Only locked identities may contain lock metadata."""
 
@@ -64,6 +68,7 @@ class TestIdentityValidation:
             Identity(
                 id=IdentityId.new(),
                 email=email,
+                actor_type=actor_type,
                 password_hash=password_hash,
                 status=IdentityStatus.ACTIVE,
                 roles={role},
@@ -177,6 +182,7 @@ class TestIdentityValidation:
 
         new_identity = Identity.create(
             email=identity.email,
+            actor_type=identity.actor_type,
             password_hash=identity.password_hash,
             roles=roles,
         )

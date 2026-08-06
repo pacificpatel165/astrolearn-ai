@@ -11,6 +11,7 @@ from domains.identity.src.exceptions import (
     InvalidIdentityStateError,
 )
 from domains.identity.src.value_objects import (
+    ActorType,
     Email,
     IdentityId,
     IdentityStatus,
@@ -25,6 +26,7 @@ class Identity:
     __slots__: Final = (
         "_id",
         "_email",
+        "_actor_type",
         "_password_hash",
         "_status",
         "_roles",
@@ -40,6 +42,7 @@ class Identity:
         *,
         id: IdentityId,
         email: Email,
+        actor_type: ActorType,
         password_hash: PasswordHash,
         status: IdentityStatus,
         roles: set[Role],
@@ -60,6 +63,7 @@ class Identity:
 
         self._id = id
         self._email = email
+        self._actor_type = actor_type
         self._password_hash = password_hash
         self._status = status
         self._roles = set(roles)
@@ -74,6 +78,7 @@ class Identity:
         cls,
         *,
         email: Email,
+        actor_type: ActorType,
         password_hash: PasswordHash,
         roles: set[Role],
     ) -> "Identity":
@@ -82,6 +87,7 @@ class Identity:
         return cls(
             id=IdentityId.new(),
             email=email,
+            actor_type=actor_type,
             password_hash=password_hash,
             status=IdentityStatus.PENDING,
             roles=roles,
@@ -105,6 +111,11 @@ class Identity:
     def email(self) -> Email:
         """Return email."""
         return self._email
+
+    @property
+    def actor_type(self) -> ActorType:
+        """Return actor type."""
+        return self._actor_type
 
     @property
     def password_hash(self) -> PasswordHash:
@@ -253,7 +264,10 @@ class Identity:
 
     def __repr__(self) -> str:
         """Return developer representation."""
-        return f"Identity(id={self.id!r}, email={self.email!r}, status={self.status!s})"
+        return (
+            f"Identity(id={self.id!r}, email={self.email!r}, "
+            f"actor_type={self.actor_type!s}, status={self.status!s})"
+        )
 
     def unlock(self) -> None:
         """Unlock the identity."""

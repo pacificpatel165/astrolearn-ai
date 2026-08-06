@@ -7,6 +7,7 @@ from domains.identity.src.aggregates import Identity
 from domains.identity.src.entities import Role
 from domains.identity.src.exceptions import IdentityMustHaveAtLeastOneRoleError
 from domains.identity.src.value_objects import (
+    ActorType,
     Description,
     Email,
     IdentityStatus,
@@ -25,6 +26,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -43,6 +45,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -57,6 +60,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -73,6 +77,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -88,6 +93,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -102,6 +108,7 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
@@ -116,10 +123,26 @@ class TestIdentityCreation:
         identity = Identity.create(
             email=Email.from_string("student@test.com"),
             password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.USER,
             roles={role},
         )
 
         assert isinstance(identity.roles, frozenset)
+
+    def test_actor_type_is_set(self):
+        role = Role.create(
+            name=RoleName.from_string("Student"),
+            description=Description.from_string("Student Role"),
+        )
+
+        identity = Identity.create(
+            email=Email.from_string("student@test.com"),
+            password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+            actor_type=ActorType.SERVICE,
+            roles={role},
+        )
+
+        assert identity.actor_type == ActorType.SERVICE
 
     def test_create_without_roles_raises_value_error(self):
         with pytest.raises(
@@ -129,5 +152,6 @@ class TestIdentityCreation:
             Identity.create(
                 email=Email.from_string("student@test.com"),
                 password_hash=PasswordHash.from_string("$2b$12$abcdefghijklmnopqrstuv"),
+                actor_type=ActorType.USER,
                 roles=set(),
             )

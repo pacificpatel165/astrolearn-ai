@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from domains.identity.src.aggregates import Identity
 from domains.identity.src.value_objects import (
+    ActorType,
     Email,
     LockMetadata,
     LockReason,
@@ -83,6 +84,12 @@ def email() -> Email:
 
 
 @pytest.fixture
+def actor_type() -> ActorType:
+    """Return a default actor type."""
+    return ActorType.USER
+
+
+@pytest.fixture
 def password_hash() -> PasswordHash:
     """Return a default password hash."""
     return PasswordHash.from_string(
@@ -113,12 +120,14 @@ def system_lock_metadata() -> LockMetadata:
 @pytest.fixture
 def identity(
     email: Email,
+    actor_type: ActorType,
     password_hash: PasswordHash,
     role: Role,
 ) -> Identity:
     """Return a pending identity."""
     return Identity.create(
         email=email,
+        actor_type=actor_type,
         password_hash=password_hash,
         roles={role},
     )
