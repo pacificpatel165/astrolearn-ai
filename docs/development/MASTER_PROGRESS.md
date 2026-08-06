@@ -88,19 +88,37 @@
       content, no-op methods recording nothing, reconstruction vs. creation,
       and PasswordChanged carrying no credential material (Invariant 6)
 
-## Batch-05 — Repository Port
+## Batch-05 — Repository Port ✅ Complete (2026-08-06)
 
-- [ ] Define `IdentityRepository` protocol (repositories/ is still empty)
-- [ ] Repository contract tests (in-memory fake, no real persistence yet)
+- [x] Define `IdentityRepository` protocol — `save`, `find_by_id`, `find_by_email`
+      only (matches today's real use cases; no speculative `list`/`delete`)
+- [x] Repository contract tests — `InMemoryIdentityRepository` fake +
+      `tests/repositories/test_identity_repository_contract.py`, including an
+      explicit `isinstance` check proving structural (not inheritance-based)
+      Protocol conformance
+
+## Architecture Boundary Enforcement ✅ Complete (2026-08-06)
+
+- [x] `tests/architecture/test_domain_boundaries.py` — AST-scans every file
+      under `domains/*/src/` for forbidden infrastructure imports
+      (SQLAlchemy, FastAPI, Redis, Celery, AI provider SDKs, etc.),
+      mechanically enforcing ADR-001 instead of relying on review alone
+
+## Batch-06 — Domain Services (proposed, not yet confirmed)
+
+- [ ] Email-uniqueness check as a Domain Service — "email must be unique"
+      (UC-001) needs to query across all identities via `IdentityRepository`,
+      which is a cross-aggregate concern the `Identity` aggregate itself
+      cannot and should not perform
 
 ---
 
 ## Current Task
 
-➡ Batch-05: define the `IdentityRepository` port
+➡ Batch-06: confirm scope, then implement the email-uniqueness Domain Service
 
 ---
 
 ## Next Task
 
-➡ Batch-05: repository contract tests
+➡ TBD — depends on Batch-06 outcome

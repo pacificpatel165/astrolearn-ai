@@ -1,0 +1,37 @@
+"""In-memory fake implementing IdentityRepository, for tests only.
+
+Not a production adapter — this exists to prove the IdentityRepository
+port's contract is coherent and usable, and to let future application-layer
+tests run without needing a real database. A SQLAlchemy-backed adapter,
+when it's built, will live under infrastructure/ instead and satisfy the
+same Protocol.
+"""
+
+from __future__ import annotations
+
+from domains.identity.src.aggregates.identity import Identity
+from domains.identity.src.value_objects.email import Email
+from domains.identity.src.value_objects.identity_id import IdentityId
+
+
+class InMemoryIdentityRepository:
+    """Dictionary-backed stand-in for the IdentityRepository port."""
+
+    def __init__(self) -> None:
+        self._identities: dict[IdentityId, Identity] = {}
+
+    def save(self, identity: Identity) -> None:
+        """Persist a new or modified Identity."""
+        self._identities[identity.id] = identity
+
+    def find_by_id(self, identity_id: IdentityId) -> Identity | None:
+        """Return the Identity with the given id, or None if not found."""
+        return self._identities.get(identity_id)
+
+    def find_by_email(self, email: Email) -> Identity | None:
+        """Return the Identity with the given email, or None if not found."""
+        for identity in self._identities.values():
+            if identity.email == email:
+                return identity
+
+        return None

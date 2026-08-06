@@ -1,0 +1,79 @@
+"""Contract tests for the IdentityRepository port.
+
+These tests exercise InMemoryIdentityRepository, but they're written
+against the *port's* contract, not the fake's implementation details. When
+a real adapter (e.g. SQLAlchemy-backed) is built later, this same test
+file's assertions — not its fixtures — are what that adapter should also
+satisfy.
+"""
+
+from __future__ import annotations
+
+from domains.identity.src.repositories import IdentityRepository
+from domains.identity.src.value_objects import Email
+
+from .in_memory_identity_repository import InMemoryIdentityRepository
+
+
+class TestRepositorySatisfiesPort:
+    def test_in_memory_repository_satisfies_identity_repository_protocol(
+        self,
+    ) -> None:
+        """InMemoryIdentityRepository structurally satisfies the port.
+
+        No inheritance was declared anywhere — this isinstance check only
+        succeeds because Protocol matching is structural, which is the
+        whole point of choosing Protocol over an ABC for this port.
+        """
+
+        repository = InMemoryIdentityRepository()
+
+        assert isinstance(repository, IdentityRepository)
+
+
+class TestSaveAndFindById:
+    def test_save_then_find_by_id_returns_the_identity(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+
+        repository.save(identity)
+
+        assert repository.find_by_id(identity.id) == identity
+
+    def test_find_by_id_returns_none_when_not_saved(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+
+        assert repository.find_by_id(identity.id) is None
+
+    def test_save_again_overwrites_the_previous_version(self, identity) -> None:
+        """save() is an upsert: saving a modified Identity replaces the prior state."""
+
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)
+
+        identity.activate()
+        repository.save(identity)
+
+        found = repository.find_by_id(identity.id)
+        assert found is not None
+        assert found.is_active
+
+
+class TestFindByEmail:
+    def test_find_by_email_returns_the_identity(self, identity, email) -> None:
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)
+
+        assert repository.find_by_email(email) == identity
+
+    def test_find_by_email_returns_none_when_not_saved(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+
+        assert repository.find_by_email(identity.email) is None
+
+    def test_find_by_email_returns_none_for_a_different_email(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)
+
+        other_email = Email.from_string("someone-else@example.com")
+
+        assert repository.find_by_email(other_email) is None

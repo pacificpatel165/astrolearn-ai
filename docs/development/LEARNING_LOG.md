@@ -12,6 +12,86 @@
 
 ---
 
+## Session 8 — 2026-08-06 — Architecture boundary test
+
+Prashant asked for confirmation that everything built so far actually
+follows the ports-and-adapters principle (loose coupling so infrastructure
+can be swapped without touching the domain), not just claims to. Audit
+result: no deviation found — value objects, entities, the aggregate,
+domain events, and the repository port all import only the standard
+library and each other; `IdentityRepository` returns the domain aggregate
+itself, never a raw DB row, which is the detail that actually prevents
+infrastructure types from leaking upward.
+
+One honest gap, though: that guarantee rested entirely on manual review.
+Nothing in `scripts.verify` would have caught it if a future change
+accidentally imported SQLAlchemy inside `domains/*/src/`. Added
+`tests/architecture/test_domain_boundaries.py` to close that gap — it
+AST-parses every file under `domains/*/src/` and fails if any forbidden
+top-level import (SQLAlchemy, FastAPI, Redis, Celery, AI provider SDKs,
+generic HTTP clients) shows up. Runs automatically as part of the existing
+`pytest` step in `scripts.verify` — confirmed via `scripts/constants.py`
+that both `mypy` and `pytest` already scan the whole repo (`.`), so no
+changes to the verify script itself were needed, just adding the test file.
+
+Chose AST parsing over a text/regex search specifically to avoid false
+positives from a forbidden name appearing in a comment or docstring, and
+scoped the check to `domains/*/src/` only — `domains/*/tests/` stays
+exempt, since integration tests will legitimately need real infrastructure
+later.
+
+This is a good general pattern worth remembering: a documented
+architectural rule and an *enforced* one are different levels of
+guarantee. Converting "the docs say X" into "the build fails if not X" is
+usually cheap relative to the confidence it buys, and is worth doing for
+any rule that matters enough to write down in the first place.
+
+---
+
+## Session 7 — 2026-08-06 — Batch-05 Repository Port
+
+**The core idea:** a Repository gives the rest of the system the illusion
+of an in-memory collection of aggregates — "find the Identity with this
+email," "save this Identity" — without the caller knowing whether that's a
+SQL query or a dictionary lookup. This is ADR-001's dependency inversion
+made concrete: the *domain* defines the interface it needs (the **port**,
+in domain language — `find_by_email`, not SQL), and infrastructure code
+will later depend on and implement that interface (the **adapter**), not
+the other way around. That's why `IdentityRepository` lives inside
+`domains/identity/src/repositories/`, per `ARCHITECTURE.md`'s package
+diagram, rather than under a generic `infrastructure/` folder.
+
+**Decision: Protocol, not ABC.** Chose structural typing again, consistent
+with `DomainEvent` from Batch-04 — any class with the right method shapes
+satisfies the port automatically, no inheritance required, checked by
+mypy. The alternative (ABC + `@abstractmethod`) would enforce completeness
+at instantiation time rather than just at type-check time, which is a real
+trade-off, but consistency with the established pattern won out.
+
+**Scope: three methods only** — `save`, `find_by_id`, `find_by_email` —
+derived from what's actually needed today (UC-001's email-uniqueness rule,
+UC-003's authentication lookup, basic persistence), not from a generic
+"what might a repository ever need" brainstorm. Same YAGNI discipline as
+the domain events batch: no `list()`/`delete()`/search methods until a
+real use case demands them.
+
+**Built an in-memory fake, not a real adapter.** `InMemoryIdentityRepository`
+lives under `tests/`, not `src/` — it's explicitly a test double, not
+production code, since a real SQLAlchemy-backed adapter needs ORM models
+and migrations that don't exist yet and are out of scope for this batch.
+The contract tests are written to describe what *any* conforming adapter
+must do, not what the fake happens to do — so when a real adapter shows up
+later, the same test assertions are the bar it needs to clear.
+
+**Next task (proposed, not confirmed):** a Domain Service for the
+email-uniqueness check. This is a good first example of *why* Domain
+Services exist as a distinct layer — "is this email already taken"
+requires querying across all identities via the repository, which is a
+cross-aggregate concern that the `Identity` aggregate itself has no way to
+perform (an aggregate only knows about itself).
+
+---
+
 ## Session 6 — 2026-08-06 — Batch-03 complete, Batch-04 Domain Events
 
 **Batch-03 wrap-up:** finished Aggregate Hardening — added `ActorType` to the
