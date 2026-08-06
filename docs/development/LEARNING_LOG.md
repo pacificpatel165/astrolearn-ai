@@ -12,6 +12,48 @@
 
 ---
 
+## Session 12 — 2026-08-06 — Batch-08: real bcrypt adapter
+
+Prashant chose "build real infrastructure adapters" over wiring more use
+cases or starting a second domain — the reasoning: having one domain that's
+*actually* real is worth more right now than the pattern existing twice
+while nothing can run against real infrastructure. Split the work in two:
+PasswordHasher first (no external dependency beyond a pure library, no
+database needed), IdentityRepository second (needs a live Postgres, not
+confirmed available yet).
+
+**Where BcryptPasswordHasher lives, and why:** `infrastructure/security/`,
+not `domains/identity/` or `apps/identity/`. It's a security capability,
+not identity-specific business logic — matches how persistence/logging/
+config are organized generically. It satisfies the domain's `PasswordHasher`
+Protocol purely structurally: the adapter file never imports or references
+that Protocol at all. That's the concrete demonstration of dependency
+inversion actually working in the direction it's supposed to — the
+adapter conforms to a contract the domain defined, without the domain
+knowing the adapter exists.
+
+**First real exception translation in the project.**
+`infrastructure/exceptions/translation.py` had been sitting empty since the
+Infrastructure Foundation story, with a docstring promising this exact
+thing. Added `translate_bcrypt_exception`, typed `-> NoReturn` so mypy
+understands the function never returns normally — the call site doesn't
+need an unreachable `raise` afterward. Small technique, but a clean pattern
+for the SQLAlchemy translation Batch-09 will need next.
+
+**Testing note:** `test_hashing_the_same_password_twice_produces_different_hashes`
+is the one test here that couldn't exist for `FakePasswordHasher` — bcrypt
+salts every hash, so hashing the same password twice produces two different
+stored values that both still verify correctly. Worth remembering as a
+real property of the technology the fake couldn't teach us anything about.
+
+**Next:** Batch-09, the harder half — a real ORM model (necessarily a
+separate class from the `Identity` aggregate, since the domain can never
+import SQLAlchemy), a `SqlAlchemyIdentityRepository` mapping between the
+two shapes in both directions, and finally the composition root that's
+been deliberately deferred twice now.
+
+---
+
 ## Session 11 — 2026-08-06 — Batch-07: UC-001 running end-to-end
 
 Built `apps/identity/` for the first time. `PasswordHasher` joined

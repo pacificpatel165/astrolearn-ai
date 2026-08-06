@@ -151,15 +151,43 @@ up, because Role/Permission management doesn't exist as its own capability
 yet (no `RoleRepository`). Fine for proving the vertical works end-to-end;
 needs revisiting once Role management is built.
 
+## Batch-08 — Real Infrastructure Adapters, part 1: PasswordHasher ✅ Complete (2026-08-06)
+
+- [✅] Decided: build real infrastructure adapters next (chosen over more
+      use cases or a second domain), split into two batches — 08
+      (PasswordHasher, no DB needed) and 09 (IdentityRepository, needs Postgres)
+- [✅] `infrastructure/security/BcryptPasswordHasher` — real bcrypt adapter,
+      satisfies `domains.identity.src.repositories.PasswordHasher`
+      structurally, with no reference to that Protocol anywhere in its code
+- [✅] `SecurityException` + `translate_bcrypt_exception` — first entry in
+      the previously-empty `infrastructure/exceptions/translation.py`,
+      following the same pattern `PersistenceException` already established
+- [✅] Added `bcrypt>=4.0.1` to `pyproject.toml` — **run `uv sync` before
+      verifying**
+- [✅] Tests — `tests/infrastructure/security/test_bcrypt_password_hasher.py`:
+      hash/verify round-trip, wrong password rejected, plaintext never
+      stored, salting produces different hashes for the same password each
+      time, Protocol conformance, and exception translation on a malformed
+      hash
+- [✅] Updated `docs/architecture/infrastructure/README.md`'s capability
+      catalog to include Security
+
+## Batch-09 — Real Infrastructure Adapters, part 2: IdentityRepository (not started)
+
+- [ ] SQLAlchemy ORM model for Identity (separate class from the aggregate —
+      the domain can never import SQLAlchemy)
+- [ ] `SqlAlchemyIdentityRepository` implementing `IdentityRepository`,
+      mapping aggregate ↔ row in both directions
+- [ ] Exception translation for SQLAlchemy errors → `PersistenceException`
+- [ ] Real `apps/identity/composition.py` wiring both real adapters together
+- [ ] Integration tests — designed to skip gracefully if no Postgres is
+      reachable, since availability wasn't confirmed as of 2026-08-06
+
 ---
 
 ## Current Task
 
-➡ Not yet decided — the Identity vertical slice is now complete end-to-end
-for UC-001 (the working reference asked for). Candidates: wire more Identity
-use cases (Authenticate, Verify) the same way, build real infrastructure
-adapters to replace the fakes, or start a second domain using this same
-domains/ + apps/ pattern. Needs a decision.
+➡ Batch-09: SQLAlchemy `IdentityRepository` adapter
 
 ---
 

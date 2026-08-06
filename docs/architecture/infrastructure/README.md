@@ -38,6 +38,7 @@ Every infrastructure capability owns its lifecycle, configuration, verification,
 | 💾 Persistence | Database connectivity and sessions |
 | ⚠️ Exceptions | Common infrastructure exception hierarchy |
 | 🚀 Bootstrap | Application startup and shutdown |
+| 🔐 Security | Password hashing (bcrypt), added 2026-08-06 |
 
 ---
 
