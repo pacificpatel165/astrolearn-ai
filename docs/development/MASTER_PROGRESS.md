@@ -113,19 +113,56 @@
 - [✅] Tests — `tests/services/test_email_uniqueness_checker.py`, using the
       `InMemoryIdentityRepository` fake from Batch-05
 
+## ADR-005 Refinement ✅ Complete (2026-08-06)
+
+- [✅] Decided: complete the Identity vertical end-to-end (one full working
+      use case) as a reference before starting a second domain
+- [✅] Found and resolved a real drift: ADR-005 originally showed one
+      `apps/<capability>/` folder holding everything; actual code put pure
+      business logic under `domains/identity/`. Updated ADR-005 to document
+      the refined two-folder pattern (`domains/` = business logic,
+      `apps/` = orchestration/composition, one-way dependency) as the
+      accepted architecture going forward, not just for Identity
+
+## Batch-07 — Application Layer: Register Identity end-to-end ✅ Complete (2026-08-06)
+
+- [✅] `PasswordHasher` port — `domains/identity/src/repositories/`, next to
+      `IdentityRepository`; that folder is now documented as this domain's
+      outbound-ports home generally, not strictly persistence-only
+- [✅] `FakePasswordHasher` + contract tests — `domains/identity/tests/repositories/`
+- [✅] `apps/identity/use_cases/register_identity.py` — `RegisterIdentity`
+      orchestrates `EmailUniquenessChecker` → `PasswordHasher` →
+      `Identity.create()` → `IdentityRepository.save()` →
+      `pull_domain_events()` for UC-001
+- [✅] End-to-end test — `apps/identity/tests/test_register_identity.py`,
+      exercising every layer of the Identity vertical together for the
+      first time (7 tests: creation, persistence, password hashing, default
+      role, event production, and email-uniqueness enforcement)
+- [⏸] `composition.py` — deliberately **not built**. A composition root
+      wires *real* adapters together; there are no real adapters yet (no
+      SQLAlchemy-backed repository, no bcrypt-backed hasher — that's a
+      future Infrastructure Adapters batch). Writing one now would only be
+      able to wire fakes, which is just what the end-to-end test already
+      does. Revisit once real adapters exist.
+
+**Known simplification, tracked not hidden:** `RegisterIdentity` builds a
+fresh "Student" `Role` inline on every registration rather than looking one
+up, because Role/Permission management doesn't exist as its own capability
+yet (no `RoleRepository`). Fine for proving the vertical works end-to-end;
+needs revisiting once Role management is built.
+
 ---
 
 ## Current Task
 
-➡ Not yet decided — Identity domain now has aggregate, entities, value
-objects, events, a repository port, and a first domain service. Natural
-next candidates: an Application layer/use-case orchestrator (would wire
-`EmailUniquenessChecker` + `Identity.create()` + repository save +
-`pull_domain_events()` together for UC-001), or starting the next domain
-entirely. Needs a decision, not an assumption.
+➡ Not yet decided — the Identity vertical slice is now complete end-to-end
+for UC-001 (the working reference asked for). Candidates: wire more Identity
+use cases (Authenticate, Verify) the same way, build real infrastructure
+adapters to replace the fakes, or start a second domain using this same
+domains/ + apps/ pattern. Needs a decision.
 
 ---
 
 ## Next Task
 
-➡ TBD — depends on Batch-06 outcome
+➡ TBD

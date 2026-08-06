@@ -12,6 +12,84 @@
 
 ---
 
+## Session 11 — 2026-08-06 — Batch-07: UC-001 running end-to-end
+
+Built `apps/identity/` for the first time. `PasswordHasher` joined
+`IdentityRepository` as a second port in `domains/identity/src/repositories/`
+— same reasoning as the repository: hashing algorithm choice is a tool the
+domain shouldn't be coupled to, so it's a Protocol, satisfied for now by
+`FakePasswordHasher` (a trivial reversible transform, tests-only).
+
+`RegisterIdentity` (`apps/identity/use_cases/register_identity.py`) is the
+first class in the project that actually sequences multiple domain pieces
+into a complete business scenario: check uniqueness, hash the password,
+create the aggregate, save it, drain its events. It deliberately contains
+no business rules of its own — every real decision is delegated to the
+domain; this class only sequences.
+
+**Decision worth remembering:** did *not* build `apps/identity/composition.py`.
+A composition root's job is wiring real adapters together, and there are no
+real adapters yet — no SQLAlchemy repository, no bcrypt hasher. Building one
+now would only be able to wire the same fakes the test already wires
+directly, which would just be a second, redundant way of doing what the
+end-to-end test does. Better to wait until real infrastructure adapters
+exist and a composition root has something genuine to compose. Recorded as
+deliberately deferred in `MASTER_PROGRESS.md`, not silently skipped.
+
+**Known simplification, tracked openly:** the use case constructs a fresh
+"Student" `Role` inline on every registration instead of looking one up,
+since Role/Permission management isn't built as its own capability yet.
+Correct enough to prove the vertical works; not correct enough to be final.
+
+**Result:** `apps/identity/tests/test_register_identity.py` is the first
+test in the project exercising the full stack together — use case, domain
+service, aggregate, both ports — and it passes. UC-001 is a real, working
+reference now, which was the actual goal of this session.
+
+---
+
+## Session 10 — 2026-08-06 — ADR-005 refinement, starting Batch-07
+
+Prashant asked to complete the Identity vertical end-to-end as a working
+reference before starting a second domain. Before building it, chased down
+where the orchestration code should actually live, since it's a decision
+that sets precedent for every future domain, not just Identity.
+
+**Finding:** `ADR-005` (Vertical Slice Architecture, still "Accepted")
+originally showed one `apps/<capability>/` folder per slice holding
+*everything* — business rules, persistence, public interfaces, all
+together. That's not what got built; `domains/identity/` holds the pure
+business logic instead, and `apps/` is still empty. Cross-checked against
+`docs/engineering/journey/04-Application Foundation.md` (a whole planned,
+not-yet-built engineering story) which describes an Application layer that
+"delegates work to business domains" — treating domains as a separate
+thing the application layer calls into. That reading is consistent with
+everything already built for Identity (zero infrastructure imports, now
+boundary-tested) and gives a coherent two-folder pattern: `domains/` for
+business logic, `apps/` for orchestration and composition, with a one-way
+dependency from `apps/` to `domains/`.
+
+**Decision:** treated this the same way as the earlier `IdentityStatus`
+drift — the code had already found a workable, arguably better shape than
+the original doc; updated `ADR-005` to document the two-folder split as
+the refined, accepted architecture, with the original single-folder
+version preserved verbatim underneath for history rather than deleted.
+The refinement doesn't reverse the vertical-slice principle itself (still
+one cohesive unit per business capability) — it just says that unit is
+expressed as two cooperating folders, not one, so the dependency-inversion
+rule is visible in the file tree, not only in a document.
+
+**Next:** Batch-07 builds `apps/identity/` for real — a `PasswordHasher`
+port (needed because hashing plaintext passwords is a domain-adjacent
+concern the aggregate itself shouldn't perform, same category of decision
+as `IdentityRepository`), a `RegisterIdentity` use case orchestrating
+`EmailUniquenessChecker` → `PasswordHasher` → `Identity.create()` →
+`IdentityRepository.save()` → `pull_domain_events()`, and a composition
+root wiring it together — the first code in this project that actually
+runs UC-001 start to finish.
+
+---
+
 ## Session 9 — 2026-08-06 — Batch-06 Domain Service
 
 First class in the domain with an injected dependency. `EmailUniquenessChecker`
