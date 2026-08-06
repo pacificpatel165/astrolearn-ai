@@ -11,6 +11,7 @@ from .invalid_permission_name import InvalidPermissionNameError
 from .invalid_role_name import InvalidRoleNameError
 from .invalid_description_error import InvalidDescriptionError
 from .identity_exceptions import (
+    EmailAlreadyRegisteredError,
     IdentityDomainError,
     IdentityMustHaveAtLeastOneRoleError,
     InvalidIdentityStateError,
@@ -27,6 +28,7 @@ __all__ = [
     "InvalidPermissionNameError",
     "InvalidRoleNameError",
     "InvalidDescriptionError",
+    "EmailAlreadyRegisteredError",
     "IdentityDomainError",
     "IdentityMustHaveAtLeastOneRoleError",
     "InvalidIdentityStateError",

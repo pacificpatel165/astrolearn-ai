@@ -19,3 +19,7 @@ class InvalidIdentityStateError(IdentityDomainError):
 
 class IdentityMustHaveAtLeastOneRoleError(IdentityDomainError):
     """Raised when an operation would leave an Identity without any role."""
+
+
+class EmailAlreadyRegisteredError(IdentityDomainError):
+    """Raised when an email is already associated with an existing Identity."""

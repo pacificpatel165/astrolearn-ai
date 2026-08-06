@@ -12,6 +12,37 @@
 
 ---
 
+## Session 9 — 2026-08-06 — Batch-06 Domain Service
+
+First class in the domain with an injected dependency. `EmailUniquenessChecker`
+enforces UC-001's "email must be unique" rule by querying `IdentityRepository`
+(the port, constructor-injected) — this couldn't live on the `Identity`
+aggregate itself, since an aggregate only has visibility into its own state,
+and "is this email already taken" is inherently a question about every
+Identity that exists. That's the textbook definition of a Domain Service per
+`ARCHITECTURE.md`'s layer table: cross-aggregate business logic.
+
+The architecturally interesting bit: this class depends on something (data
+access) for the first time, and it's still fine — it depends on the port,
+never a concrete adapter, so ADR-001 holds. The boundary test added last
+session would catch it immediately if this file ever imported SQLAlchemy
+instead. Tested against the `InMemoryIdentityRepository` fake from Batch-05,
+reusing it rather than building a second fake — the whole point of writing
+that fake against the port's contract, not its own internals, is that it's
+reusable by anything else that needs an `IdentityRepository`.
+
+**Where things stand:** the Identity domain now has a complete vertical
+slice — aggregate, entities, value objects, domain events, a repository
+port, and a first domain service. No Application layer exists yet to wire
+these together into an actual runnable use case (nothing calls
+`EmailUniquenessChecker` → `Identity.create()` → `repository.save()` →
+`pull_domain_events()` in sequence — that orchestration is the Application
+layer's job, and `services/` here is a *domain* services folder, not that).
+Left as an open decision for next session: build that orchestration next,
+or move on to a second domain. Not assumed either way.
+
+---
+
 ## Session 8 — 2026-08-06 — Architecture boundary test
 
 Prashant asked for confirmation that everything built so far actually
