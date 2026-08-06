@@ -12,6 +12,57 @@
 
 ---
 
+## Session 6 — 2026-08-06 — Batch-03 complete, Batch-04 Domain Events
+
+**Batch-03 wrap-up:** finished Aggregate Hardening — added `ActorType` to the
+`Identity` aggregate (Invariant 4), swapped bare `ValueError` for domain
+exceptions, and resolved the `IdentityStatus` naming drift. Decision: the
+code's `LOCKED` status (paired with `LockReason` for system-vs-admin detail)
+was judged richer than the original doc's flat `Suspended`, so the docs were
+updated to match the code rather than the reverse — a concrete example of
+implementation discovering a better model than the initial design doc
+assumed. `PENDING`→`PENDING_VERIFICATION` and `DISABLED`→`DEACTIVATED` went
+the other way (code renamed to match docs), since those were pure synonyms
+with no modeling difference. Also renamed `disable()`→`deactivate()` on the
+aggregate for the same ubiquitous-language reason. Removed the dead
+`shared/` and `constants/` scaffolding (never wired in, not even in
+`ARCHITECTURE.md`'s package diagram).
+
+**Batch-04: Domain Events.** The core architecture idea this session:
+`ARCHITECTURE.md` says "Aggregates create events. Application Services
+publish them." Aggregates can't publish (ADR-001 forbids the domain layer
+from depending on any messaging infrastructure), so instead the aggregate
+*records* events to a private in-memory list, and exposes one drain method,
+`pull_domain_events()`, for the (still-nonexistent) application layer to
+call once it exists. Built a `DomainEvent` Protocol plus 9 concrete event
+dataclasses — one per real state-changing method the aggregate already has
+(`create`, `activate`, `deactivate`, `lock`, `unlock`, `change_email`,
+`change_password`, `assign_role`, `revoke_role`). Deliberately did *not* add
+events for `verify()`/delete-style operations that don't exist in the
+aggregate yet, or for `record_login()`, which `USE_CASES.md` itself marks
+optional/future — events should describe real behavior, not aspirational
+use cases.
+
+Two design details worth remembering:
+- **Construction vs. reconstruction.** `__init__` runs both when building a
+  brand-new `Identity` via `create()` and when reconstructing one from
+  storage later. Only `create()` should emit `IdentityRegistered` — loading
+  an existing identity must never re-announce "this was just registered."
+  So the event is recorded inside `create()`, after calling `cls(...)`, not
+  inside `__init__` itself.
+- **PasswordChanged carries no credential material.** Directly enforces
+  Invariant 6 ("credentials must never leave the Identity aggregate") at
+  the event level, not just via the aggregate's own encapsulation — tested
+  explicitly by asserting the event's dataclass fields are exactly
+  `{identity_id, occurred_at}`.
+
+**Next task:** proposed Batch-05 — define an `IdentityRepository` port
+(protocol) so the aggregate can eventually be persisted and reconstructed,
+plus contract tests against an in-memory fake (no real database yet). Not
+yet confirmed with Prashant — flagged as a suggestion in `MASTER_PROGRESS.md`.
+
+---
+
 ## Session 5 — 2026-08-06 — Documentation audit & Identity aggregate production review
 
 **Context:** Resumed work on the project after a gap. First pass at

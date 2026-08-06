@@ -6,6 +6,18 @@ from datetime import UTC, datetime
 from typing import Final
 
 from domains.identity.src.entities.role import Role
+from domains.identity.src.events import (
+    DomainEvent,
+    EmailChanged,
+    IdentityActivated,
+    IdentityDeactivated,
+    IdentityLocked,
+    IdentityRegistered,
+    IdentityUnlocked,
+    PasswordChanged,
+    RoleAssigned,
+    RoleRevoked,
+)
 from domains.identity.src.exceptions import (
     IdentityMustHaveAtLeastOneRoleError,
     InvalidIdentityStateError,
@@ -35,6 +47,7 @@ class Identity:
         "_updated_at",
         "_last_login_at",
         "_version",
+        "_domain_events",
     )
 
     def __init__(
@@ -72,6 +85,7 @@ class Identity:
         self._updated_at = updated_at
         self._last_login_at = last_login_at
         self._version = version
+        self._domain_events: list[DomainEvent] = []
 
     @classmethod
     def create(
@@ -84,7 +98,7 @@ class Identity:
     ) -> "Identity":
         """Create a new Identity."""
 
-        return cls(
+        identity = cls(
             id=IdentityId.new(),
             email=email,
             actor_type=actor_type,
@@ -97,6 +111,16 @@ class Identity:
             last_login_at=None,
             version=1,
         )
+
+        identity._record_event(
+            IdentityRegistered(
+                identity_id=identity.id,
+                email=identity.email,
+                actor_type=identity.actor_type,
+            )
+        )
+
+        return identity
 
     # ------------------------------------------------------------------
     # Properties
@@ -176,6 +200,27 @@ class Identity:
         self._updated_at = datetime.now(UTC)
         self._version += 1
 
+    def _record_event(self, event: DomainEvent) -> None:
+        """Record a domain event produced by this aggregate.
+
+        Events accumulate in memory until the application layer retrieves
+        them via `pull_domain_events()`. The aggregate never publishes
+        events itself — see ARCHITECTURE.md's dependency rules.
+        """
+        self._domain_events.append(event)
+
+    def pull_domain_events(self) -> list[DomainEvent]:
+        """Return and clear all domain events recorded since the last pull.
+
+        Intended to be called by the application layer after a use case
+        completes, so it can publish whatever the aggregate produced.
+        Draining (rather than just reading) the list prevents the same
+        event from being published twice if this is called more than once.
+        """
+        events = self._domain_events
+        self._domain_events = []
+        return events
+
     @staticmethod
     def _validate_lock_state(
         status: IdentityStatus,
@@ -211,6 +256,7 @@ class Identity:
         self._status = IdentityStatus.ACTIVE
         self._lock_metadata = None
         self._touch()
+        self._record_event(IdentityActivated(identity_id=self._id))
 
     def deactivate(self) -> None:
         """Deactivate the identity."""
@@ -221,6 +267,7 @@ class Identity:
         self._status = IdentityStatus.DEACTIVATED
         self._lock_metadata = None
         self._touch()
+        self._record_event(IdentityDeactivated(identity_id=self._id))
 
     def lock(
         self,
@@ -243,6 +290,13 @@ class Identity:
         )
 
         self._touch()
+        self._record_event(
+            IdentityLocked(
+                identity_id=self._id,
+                reason=metadata.reason,
+                locked_by=metadata.locked_by,
+            )
+        )
 
     def has_role(
         self,
@@ -284,6 +338,7 @@ class Identity:
         )
 
         self._touch()
+        self._record_event(IdentityUnlocked(identity_id=self._id))
 
     # ------------------------------------------------------------------
     # Credential Management
@@ -300,6 +355,7 @@ class Identity:
 
         self._email = email
         self._touch()
+        self._record_event(EmailChanged(identity_id=self._id, new_email=email))
 
     def change_password(
         self,
@@ -312,6 +368,7 @@ class Identity:
 
         self._password_hash = password_hash
         self._touch()
+        self._record_event(PasswordChanged(identity_id=self._id))
 
     # ------------------------------------------------------------------
     # Authorization
@@ -328,6 +385,7 @@ class Identity:
 
         self._roles.add(role)
         self._touch()
+        self._record_event(RoleAssigned(identity_id=self._id, role_id=role.id))
 
     def revoke_role(
         self,
@@ -345,6 +403,7 @@ class Identity:
 
         self._roles.remove(role)
         self._touch()
+        self._record_event(RoleRevoked(identity_id=self._id, role_id=role.id))
 
     # ------------------------------------------------------------------
     # Audit

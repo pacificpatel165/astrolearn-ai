@@ -299,27 +299,39 @@ Profile
 
 # 📡 Domain Events
 
-The Identity Aggregate publishes business events whenever important state changes occur.
+The Identity Aggregate records business events whenever important state changes occur. The
+aggregate never publishes these events itself (see ARCHITECTURE.md's dependency rules) — it
+only records them; the application layer will publish them once it exists.
 
-Examples include:
+> ⭐ **Design Decision**
+>
+> "Aggregate publishes" (the original wording) has been corrected to "Aggregate records."
+> Publishing requires messaging infrastructure, which the domain layer is not allowed to
+> depend on per ADR-001.
+
+Implemented, one per real state-changing aggregate method:
 
 ```text
-IdentityRegistered
-
-IdentityVerified
-
-IdentityActivated
-
-IdentityLocked
-
-PasswordChanged
-
-RoleAssigned
-
-RoleRevoked
-
-IdentityDeleted
+IdentityRegistered   — Identity.create()
+IdentityActivated    — Identity.activate()
+IdentityDeactivated  — Identity.deactivate()
+IdentityLocked       — Identity.lock()
+IdentityUnlocked     — Identity.unlock()
+EmailChanged         — Identity.change_email()
+PasswordChanged      — Identity.change_password()
+RoleAssigned         — Identity.assign_role()
+RoleRevoked          — Identity.revoke_role()
 ```
+
+Not yet implemented, because the aggregate has no corresponding method yet:
+
+```text
+IdentityVerified   — depends on UC-002 (Verify Identity), not yet built
+IdentityDeleted    — no deletion use case defined yet
+```
+
+An authentication/login event was deliberately left out — USE_CASES.md (UC-003) marks it
+an "optional future audit event," not a confirmed requirement.
 
 These events allow other domains to react without introducing direct dependencies.
 

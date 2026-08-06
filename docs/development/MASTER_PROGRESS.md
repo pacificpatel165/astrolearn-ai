@@ -78,20 +78,29 @@
       code model); remove dead `shared/`/`constants/` scaffolding
 - [x] Test Improvements — renamed tests to match, added `test_actor_type_is_set`
 
-## Batch-04
+## Batch-04 — Domain Events ✅ Complete (2026-08-06)
 
-- [ ] Domain Events
-- [ ] Event Tests
+- [x] Domain Events — `DomainEvent` protocol + 9 events (IdentityRegistered,
+      IdentityActivated, IdentityDeactivated, IdentityLocked, IdentityUnlocked,
+      EmailChanged, PasswordChanged, RoleAssigned, RoleRevoked), one per real
+      aggregate mutator; `pull_domain_events()` drain method added
+- [x] Event Tests — `tests/events/test_identity_events.py`, covering event
+      content, no-op methods recording nothing, reconstruction vs. creation,
+      and PasswordChanged carrying no credential material (Invariant 6)
+
+## Batch-05 — Repository Port
+
+- [ ] Define `IdentityRepository` protocol (repositories/ is still empty)
+- [ ] Repository contract tests (in-memory fake, no real persistence yet)
 
 ---
 
 ## Current Task
 
-➡ Batch-04: Domain Events — design `IdentityRegistered`, `IdentityActivated`,
-`IdentityLocked`, `PasswordChanged`, `RoleAssigned`, etc.
+➡ Batch-05: define the `IdentityRepository` port
 
 ---
 
 ## Next Task
 
-➡ Batch-04: Event Tests
+➡ Batch-05: repository contract tests
