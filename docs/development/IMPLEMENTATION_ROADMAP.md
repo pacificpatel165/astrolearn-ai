@@ -1,6 +1,18 @@
 # AstroLearn AI
 ## Implementation Roadmap
 
+> [!WARNING]
+> **Deprecated as the progress tracker.** This file drifted out of sync with
+> actual implementation (it once showed only `IdentityId` complete while the
+> full Identity aggregate already existed in code). As of 2026-08-06,
+> **[`MASTER_PROGRESS.md`](MASTER_PROGRESS.md) is the single source of truth**
+> for what's done, in progress, and next.
+>
+> This document is kept for its historical milestone numbering, ADR
+> reference table, and Definition of Done — useful background, not a status
+> feed. For the session-by-session narrative (what we learned, decisions
+> made, why), see [`LEARNING_LOG.md`](LEARNING_LOG.md).
+
 > **Purpose**
 >
 > This document is the master implementation roadmap for AstroLearn AI.
@@ -94,93 +106,30 @@
 
 # Milestone 3 – Identity Domain
 
+> [!NOTE]
+> Detailed sub-task status (4.7.1–4.7.9) below is superseded — it lagged
+> actual implementation. See `MASTER_PROGRESS.md` for current Batch status.
+> Kept here only as the original planned breakdown for reference.
+
 ## Status
 
-🚧 In Progress
+🚧 In Progress — see `MASTER_PROGRESS.md`
 
 ---
 
-## 4.7.1 Package Structure
+## Original Planned Breakdown (reference only)
 
-Status
-
-✅ Completed
-
----
-
-## 4.7.2 Value Objects
-
-Status
-
-🚧 In Progress
-
-### Completed
-
-- [x] IdentityId
-
-### Remaining
-
-- [ ] Email
-- [ ] Credential
-- [ ] ActorType
-- [ ] IdentityStatus
-- [ ] DisplayName (if required)
-
----
-
-## 4.7.3 Entities
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.4 Aggregate Root
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.5 Domain Events
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.6 Repository Ports
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.7 Domain Services
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.8 Domain Tests
-
-Status
-
-⬜ Not Started
-
----
-
-## 4.7.9 Architecture Review
-
-Status
-
-⬜ Not Started
+| Step | Item |
+|------|------|
+| 4.7.1 | Package Structure |
+| 4.7.2 | Value Objects |
+| 4.7.3 | Entities |
+| 4.7.4 | Aggregate Root |
+| 4.7.5 | Domain Events |
+| 4.7.6 | Repository Ports |
+| 4.7.7 | Domain Services |
+| 4.7.8 | Domain Tests |
+| 4.7.9 | Architecture Review |
 
 ---
 
@@ -198,13 +147,9 @@ Status
 
 # Technical Debt
 
-None.
-
----
-
-# Deferred Items
-
-None.
+See `docs/architecture/roadmap/Technical Debt.md` for the tracked list
+(auth simplicity, single AI provider, single DB — all intentional and
+tracked, not accidental).
 
 ---
 
@@ -255,11 +200,7 @@ A milestone is complete when:
 
 # Session History
 
-| Session | Summary |
-|----------|---------|
-| Session 1 | Architecture & Project Vision |
-| Session 2 | Development Environment |
-| Session 3 | Logging & Configuration |
-| Session 4 | Identity Domain & Developer Tooling |
+Superseded by `LEARNING_LOG.md`, which carries this same history forward
+with full session-by-session detail (newest entry first).
 
 ---
