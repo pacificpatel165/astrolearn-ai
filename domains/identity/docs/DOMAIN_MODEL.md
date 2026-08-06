@@ -222,10 +222,21 @@ Possible states:
 
 - Pending Verification
 - Active
-- Suspended
+- Locked
 - Deactivated
 
 Only Active identities may access protected resources.
+
+> ⭐ **Design Decision**
+>
+> The original model used "Suspended" for a temporarily blocked identity.
+> Implementation replaced this with **Locked**, paired with a `LockReason`
+> value object that records *why* and *by whom* the lock was applied
+> (system-triggered, e.g. too many failed logins, vs. an admin security
+> action). This captures more business detail than a flat "Suspended"
+> status without adding another top-level state, so the code's model was
+> kept and this document updated to match — see `ARCHITECTURE.md`'s
+> Decision Log (ARCH-007).
 
 ---
 
@@ -299,7 +310,7 @@ IdentityVerified
 
 IdentityActivated
 
-IdentitySuspended
+IdentityLocked
 
 PasswordChanged
 

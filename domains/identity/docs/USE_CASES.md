@@ -70,7 +70,7 @@ The Identity Domain follows these principles when defining use cases.
 | UC-005 | Reset Password | High | Planned |
 | UC-006 | Assign Role | Medium | Planned |
 | UC-007 | Revoke Role | Medium | Planned |
-| UC-008 | Suspend Identity | Medium | Planned |
+| UC-008 | Lock Identity | Medium | Planned |
 | UC-009 | Activate Identity | Medium | Planned |
 | UC-010 | Deactivate Identity | Low | Planned |
 | UC-011 | Get Identity Details | High | Planned |
@@ -286,7 +286,7 @@ Administrator
 
 ---
 
-# ⚡ UC-008 — Suspend Identity
+# ⚡ UC-008 — Lock Identity
 
 ## 🎯 Goal
 
@@ -294,11 +294,11 @@ Temporarily block an identity.
 
 ### ✅ Business Rules
 
-- Only Active identities can be suspended.
+- Only Active identities can be locked.
 
 ### 📡 Domain Events
 
-- IdentitySuspended
+- IdentityLocked
 
 ---
 

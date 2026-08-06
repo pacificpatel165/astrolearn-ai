@@ -115,10 +115,10 @@ class TestIdentityValidation:
         ):
             identity.record_login()
 
-    def test_record_login_disabled_identity_raises(self, active_identity) -> None:
-        """Disabled identities cannot record logins."""
+    def test_record_login_deactivated_identity_raises(self, active_identity) -> None:
+        """Deactivated identities cannot record logins."""
 
-        active_identity.disable()
+        active_identity.deactivate()
 
         with pytest.raises(
             InvalidIdentityStateError,
@@ -138,12 +138,12 @@ class TestIdentityValidation:
         assert active_identity.updated_at == updated_at
         assert active_identity.status == IdentityStatus.ACTIVE
 
-    def test_disable_locked_identity(self, locked_identity) -> None:
-        """Locked identities can be disabled."""
+    def test_deactivate_locked_identity(self, locked_identity) -> None:
+        """Locked identities can be deactivated."""
 
-        locked_identity.disable()
+        locked_identity.deactivate()
 
-        assert locked_identity.status == IdentityStatus.DISABLED
+        assert locked_identity.status == IdentityStatus.DEACTIVATED
         assert locked_identity.lock_metadata is None
         assert not locked_identity.is_locked
 

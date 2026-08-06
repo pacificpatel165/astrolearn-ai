@@ -64,7 +64,7 @@ The Public API is designed to:
     Reset Password
     Assign Role
     Revoke Role
-    Suspend Identity
+    Lock Identity
     Activate Identity
     Deactivate Identity
     Find Identity
@@ -226,15 +226,15 @@ Remove a business role.
 
 ---
 
-## ⚡ Suspend Identity
+## ⚡ Lock Identity
 
 ### Purpose
 
-Temporarily suspend an identity.
+Temporarily lock an identity.
 
 ### Published Events
 
-- IdentitySuspended
+- IdentityLocked
 
 ---
 

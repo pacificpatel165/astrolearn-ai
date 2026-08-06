@@ -33,27 +33,27 @@ class TestIdentityState:
         assert active_identity.version == version
         assert active_identity.updated_at == updated_at
 
-    def test_disable_active_identity(self, active_identity) -> None:
-        """Active identity can be disabled."""
+    def test_deactivate_active_identity(self, active_identity) -> None:
+        """Active identity can be deactivated."""
 
-        active_identity.disable()
+        active_identity.deactivate()
 
-        assert active_identity.status == IdentityStatus.DISABLED
+        assert active_identity.status == IdentityStatus.DEACTIVATED
         assert not active_identity.is_active
         assert active_identity.updated_at is not None
         assert active_identity.version == 3
 
-    def test_disable_disabled_identity_is_noop(self, active_identity) -> None:
-        """Disabling twice is a no-op."""
+    def test_deactivate_deactivated_identity_is_noop(self, active_identity) -> None:
+        """Deactivating twice is a no-op."""
 
-        active_identity.disable()
+        active_identity.deactivate()
 
         version = active_identity.version
         updated_at = active_identity.updated_at
 
-        active_identity.disable()
+        active_identity.deactivate()
 
-        assert active_identity.status == IdentityStatus.DISABLED
+        assert active_identity.status == IdentityStatus.DEACTIVATED
         assert active_identity.version == version
         assert active_identity.updated_at == updated_at
 

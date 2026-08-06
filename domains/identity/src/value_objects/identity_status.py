@@ -13,7 +13,7 @@ class IdentityStatus(StrEnum):
     """Represents the lifecycle state of an Identity.
 
     Attributes:
-        PENDING:
+        PENDING_VERIFICATION:
             Identity has been created but is not yet active.
 
         ACTIVE:
@@ -22,15 +22,15 @@ class IdentityStatus(StrEnum):
         LOCKED:
             Identity is temporarily locked.
 
-        DISABLED:
-            Identity has been disabled by the system or administrator.
+        DEACTIVATED:
+            Identity has been deactivated by the system or administrator.
 
     """
 
-    PENDING = "PENDING"
+    PENDING_VERIFICATION = "PENDING_VERIFICATION"
     ACTIVE = "ACTIVE"
     LOCKED = "LOCKED"
-    DISABLED = "DISABLED"
+    DEACTIVATED = "DEACTIVATED"
 
     def __str__(self) -> str:
         """Return the status as a string."""

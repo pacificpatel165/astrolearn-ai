@@ -89,7 +89,7 @@ class Identity:
             email=email,
             actor_type=actor_type,
             password_hash=password_hash,
-            status=IdentityStatus.PENDING,
+            status=IdentityStatus.PENDING_VERIFICATION,
             roles=roles,
             lock_metadata=None,
             created_at=datetime.now(UTC),
@@ -212,13 +212,13 @@ class Identity:
         self._lock_metadata = None
         self._touch()
 
-    def disable(self) -> None:
-        """Disable the identity."""
+    def deactivate(self) -> None:
+        """Deactivate the identity."""
 
-        if self._status == IdentityStatus.DISABLED:
+        if self._status == IdentityStatus.DEACTIVATED:
             return
 
-        self._status = IdentityStatus.DISABLED
+        self._status = IdentityStatus.DEACTIVATED
         self._lock_metadata = None
         self._touch()
 

@@ -14,10 +14,10 @@ class TestIdentityStatus:
 
     def test_enum_values(self) -> None:
         """Should expose the correct enum values."""
-        assert IdentityStatus.PENDING.value == "PENDING"
+        assert IdentityStatus.PENDING_VERIFICATION.value == "PENDING_VERIFICATION"
         assert IdentityStatus.ACTIVE.value == "ACTIVE"
         assert IdentityStatus.LOCKED.value == "LOCKED"
-        assert IdentityStatus.DISABLED.value == "DISABLED"
+        assert IdentityStatus.DEACTIVATED.value == "DEACTIVATED"
 
     def test_string_representation(self) -> None:
         """Should return the status value."""
@@ -45,8 +45,8 @@ class TestIdentityStatus:
     def test_all_statuses(self) -> None:
         """Should expose all supported statuses."""
         assert list(IdentityStatus) == [
-            IdentityStatus.PENDING,
+            IdentityStatus.PENDING_VERIFICATION,
             IdentityStatus.ACTIVE,
             IdentityStatus.LOCKED,
-            IdentityStatus.DISABLED,
+            IdentityStatus.DEACTIVATED,
         ]

@@ -32,7 +32,7 @@ class TestIdentityCreation:
 
         assert identity.email == Email.from_string("student@test.com")
 
-        assert identity.status == IdentityStatus.PENDING
+        assert identity.status == IdentityStatus.PENDING_VERIFICATION
 
         assert identity.roles == frozenset({role})
 

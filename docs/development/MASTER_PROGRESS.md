@@ -50,31 +50,33 @@
 - [x] Identity Aggregate
 - [x] Aggregate Tests
 - [x] Production Review — completed 2026-08-06, see `LEARNING_LOG.md`
-- [ ] Final Cleanup
+- [x] Final Cleanup
 
-### Production Review Findings (2026-08-06)
+### Production Review Findings (2026-08-06) — all resolved in Batch-03
 
-- [ ] Invariant 4 (exactly one ActorType) not enforced — `ActorType` value
+- [x] Invariant 4 (exactly one ActorType) not enforced — `ActorType` value
       object exists and is tested, but `Identity` aggregate has no field
       for it
-- [ ] Aggregate and `LockMetadata` raise bare `ValueError` instead of the
+- [x] Aggregate and `LockMetadata` raise bare `ValueError` instead of the
       domain exceptions `ARCHITECTURE.md` requires (`InvalidIdentityStateError`,
       `InvalidLockMetadataError` already exist and are unused)
-- [ ] `IdentityStatus` values (`PENDING/ACTIVE/LOCKED/DISABLED`) drift from
+- [x] `IdentityStatus` values (`PENDING/ACTIVE/LOCKED/DISABLED`) drift from
       `DOMAIN_MODEL.md`'s ubiquitous language (`Pending Verification/Active/
       Suspended/Deactivated`) — decide and align one direction
-- [ ] `domains/identity/src/shared/` (enums.py, protocols.py, utils.py,
+- [x] `domains/identity/src/shared/` (enums.py, protocols.py, utils.py,
       validators.py) is empty and undocumented in `ARCHITECTURE.md` — remove
       or document
-- [ ] `domains/identity/src/constants/` is empty and not in `ARCHITECTURE.md`'s
+- [x] `domains/identity/src/constants/` is empty and not in `ARCHITECTURE.md`'s
       package diagram — remove or document
 
-## Batch-03 — Aggregate Hardening
+## Batch-03 — Aggregate Hardening ✅ Complete (2026-08-06)
 
 - [x] Replace bare `ValueError` with domain exceptions across aggregate + `LockMetadata`, update tests
 - [x] Add `ActorType` to `Identity` aggregate, enforce Invariant 4
-- [ ] Resolve `IdentityStatus` naming drift; remove dead `shared/`/`constants/` scaffolding
-- [ ] Test Improvements
+- [x] Resolve `IdentityStatus` naming drift (`PENDING_VERIFICATION`/`DEACTIVATED`
+      in code; docs updated to `Locked`/`IdentityLocked` to match the richer
+      code model); remove dead `shared/`/`constants/` scaffolding
+- [x] Test Improvements — renamed tests to match, added `test_actor_type_is_set`
 
 ## Batch-04
 
@@ -85,10 +87,11 @@
 
 ## Current Task
 
-➡ Batch-03: resolve `IdentityStatus` naming drift; remove dead `shared/`/`constants/` scaffolding
+➡ Batch-04: Domain Events — design `IdentityRegistered`, `IdentityActivated`,
+`IdentityLocked`, `PasswordChanged`, `RoleAssigned`, etc.
 
 ---
 
 ## Next Task
 
-➡ Batch-04: Domain Events
+➡ Batch-04: Event Tests
