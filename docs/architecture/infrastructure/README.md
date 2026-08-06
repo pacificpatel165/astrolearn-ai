@@ -35,7 +35,7 @@ Every infrastructure capability owns its lifecycle, configuration, verification,
 |------------|---------|
 | ⚙️ Configuration | Centralized application configuration |
 | 📝 Logging | Structured application logging |
-| 💾 Persistence | Database connectivity and sessions |
+| 💾 Persistence | Database connectivity and sessions; SqlAlchemyIdentityRepository (Identity domain), added 2026-08-06 |
 | ⚠️ Exceptions | Common infrastructure exception hierarchy |
 | 🚀 Bootstrap | Application startup and shutdown |
 | 🔐 Security | Password hashing (bcrypt), added 2026-08-06 |

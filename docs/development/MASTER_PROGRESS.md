@@ -172,22 +172,64 @@ needs revisiting once Role management is built.
 - [✅] Updated `docs/architecture/infrastructure/README.md`'s capability
       catalog to include Security
 
-## Batch-09 — Real Infrastructure Adapters, part 2: IdentityRepository (not started)
+## Batch-09 — Real Infrastructure Adapters, part 2: IdentityRepository ✅ Complete (2026-08-06)
 
-- [ ] SQLAlchemy ORM model for Identity (separate class from the aggregate —
-      the domain can never import SQLAlchemy)
-- [ ] `SqlAlchemyIdentityRepository` implementing `IdentityRepository`,
-      mapping aggregate ↔ row in both directions
-- [ ] Exception translation for SQLAlchemy errors → `PersistenceException`
-- [ ] Real `apps/identity/composition.py` wiring both real adapters together
-- [ ] Integration tests — designed to skip gracefully if no Postgres is
-      reachable, since availability wasn't confirmed as of 2026-08-06
+- [✅] SQLAlchemy ORM model — `infrastructure/persistence/models/identity_model.py`
+      (`IdentityModel`), a separate class from the `Identity` aggregate on a
+      shared `Base` (`infrastructure/persistence/models/base.py`), one
+      `Base` per application rather than per domain
+- [✅] `infrastructure/persistence/identity_mapper.py` — `to_model`,
+      `apply_to_model`, `to_domain`; the one file that knows both the
+      aggregate's shape and the ORM row's shape, kept separate from the
+      repository so each file has exactly one reason to change
+- [✅] `SqlAlchemyIdentityRepository` implementing `IdentityRepository` —
+      `infrastructure/persistence/sqlalchemy_identity_repository.py`,
+      2.0-style `select()`/`session.get()`, save() decides insert vs.
+      update by primary-key lookup
+- [✅] `translate_sqlalchemy_exception` — second entry in
+      `infrastructure/exceptions/translation.py`, same `NoReturn` pattern
+      as Batch-08's bcrypt translator
+- [✅] `apps/identity/composition.py` — the composition root deferred twice
+      before now built for real, wiring `SqlAlchemyIdentityRepository` +
+      `BcryptPasswordHasher` into `RegisterIdentity`
+- [✅] Integration tests —
+      `tests/infrastructure/persistence/test_sqlalchemy_identity_repository.py`,
+      against the real Postgres configured in `.env`; skips the whole
+      module (not a failure) if that database isn't reachable. Covers
+      Protocol conformance, save/find_by_id/find_by_email round-trips,
+      save() updating rather than duplicating an existing row, and
+      lock-metadata round-tripping
+
+**Known simplification, tracked not hidden:** `IdentityModel` stores roles
+as an embedded JSON snapshot (id, name, description per role), not
+normalized `roles`/`permissions` tables with foreign keys — consistent
+with Batch-07's simplification (no `RoleRepository` exists yet, so a fully
+relational Role/Permission schema would model a capability that isn't a
+real use case). Revisit together once Role/Permission management becomes
+its own vertical.
+
+`sqlalchemy` and `psycopg[binary]` were already present in `pyproject.toml`
+(added when the `infrastructure/persistence/` engine/session scaffolding
+was first built) — no dependency change needed for this batch.
+
+---
+
+## Identity Vertical — Reference Slice Complete (2026-08-06)
+
+Registration (UC-001) now runs start to finish against real infrastructure:
+real bcrypt hashing, a real Postgres-backed repository, wired through a real
+composition root. This was the explicit goal set before Batch-07 — one
+fully real vertical slice as a working reference before starting a second
+domain or extending Identity further.
 
 ---
 
 ## Current Task
 
-➡ Batch-09: SQLAlchemy `IdentityRepository` adapter
+➡ None in progress — decide next direction with Prashant (options: a second
+  UC for Identity such as Login/Authenticate against the now-real
+  infrastructure, or start a second domain reusing this vertical as the
+  template).
 
 ---
 

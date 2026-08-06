@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import NoReturn
 
+from .persistence import PersistenceException
 from .security import SecurityException
 
 
@@ -26,3 +27,16 @@ def translate_bcrypt_exception(exc: Exception) -> NoReturn:
     to every infrastructure capability (ADR-008).
     """
     raise SecurityException(f"Password hashing operation failed: {exc}") from exc
+
+
+def translate_sqlalchemy_exception(exc: Exception) -> NoReturn:
+    """Translate a SQLAlchemy exception into a PersistenceException.
+
+    Mirrors `translate_bcrypt_exception`'s role for the persistence
+    capability: `SQLAlchemyError` and its subclasses (`IntegrityError`,
+    `OperationalError`, a dropped connection, a unique-constraint
+    violation, ...) must never leave the infrastructure layer (ADR-008).
+    Callers of `SqlAlchemyIdentityRepository` only ever need to know
+    "persistence failed", not which driver or ORM produced the failure.
+    """
+    raise PersistenceException(f"Persistence operation failed: {exc}") from exc

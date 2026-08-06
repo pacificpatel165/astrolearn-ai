@@ -12,6 +12,74 @@
 
 ---
 
+## Session 13 — 2026-08-06 — Batch-09: real Postgres repository, Identity vertical closed out
+
+Before touching code, Prashant asked a conceptual detour: can a hash be
+reversed, and how does bcrypt actually differ from a general-purpose hash
+like SHA-256? Worth logging because it explains a design choice that would
+otherwise look arbitrary: hashing is a one-way trapdoor by construction
+(there is no inverse function, unlike encryption), so `verify()` never
+decrypts — it re-hashes the login attempt and compares. Bcrypt's two real
+differences from SHA-256 are a tunable cost factor (deliberately slow,
+adjustable as hardware improves) and automatic per-call salting, which is
+exactly what `test_hashing_the_same_password_twice_produces_different_hashes`
+demonstrated last session. Argon2 came up too, as the memory-hard successor
+bcrypt doesn't try to be.
+
+**The harder half of "real infrastructure adapters."** Unlike bcrypt,
+mapping `Identity` to a database row means keeping two shapes in sync by
+hand: `domains.identity.src.aggregates.Identity` (business behavior, no
+SQLAlchemy allowed) and a brand-new `IdentityModel` ORM class
+(`infrastructure/persistence/models/identity_model.py`) that only knows
+column types. Split the translation into its own file,
+`infrastructure/persistence/identity_mapper.py` (`to_model`, `apply_to_model`,
+`to_domain`), so `SqlAlchemyIdentityRepository` itself only orchestrates —
+query, translate exceptions, commit — never mapping. Three files, three
+single reasons to change.
+
+**Real design fork, decided rather than asked, with reasoning tracked:**
+should Roles be a fully normalized `roles`/`permissions` schema with
+foreign keys, or an embedded JSON snapshot on the `identities` row? Went
+with JSON, on the same logic already on record for `RegisterIdentity`
+(Batch-07): there's no `RoleRepository` yet, roles aren't looked up, they're
+synthesized inline — building a relational Role schema now would be
+modeling a capability (Role management) that doesn't exist as a real use
+case yet. Building it "properly" today would be over-building relative to
+what's actually upstream of it.
+
+**`save()` had to decide something the domain doesn't express:** Identity
+has no "is this new or existing" flag, so the repository looks the row up
+by primary key first (`session.get`) to decide insert vs. update. That's a
+persistence-only question, correctly living in the persistence layer, not
+leaking into the aggregate.
+
+**The composition root, deferred twice, finally has something to compose.**
+`apps/identity/composition.py` now wires `SqlAlchemyIdentityRepository` +
+`BcryptPasswordHasher` into `RegisterIdentity` — the first file in the
+project allowed to import concrete infrastructure classes on Identity's
+behalf. Everything else under `apps/identity/` still only depends on the
+domain's ports.
+
+**Testing a real database honestly.** These integration tests are the first
+in the suite that aren't hermetic — they hit whatever Postgres `.env`
+points at. Since availability wasn't confirmed, the fixture probes the
+connection first and calls `pytest.skip()` (not a failure) if it can't
+connect, so the rest of the suite stays green on a machine with no Postgres
+running. `save()` commits internally, so per-test isolation is a delete-all
+in fixture teardown rather than a rollback — noted as a simplification a
+real Unit-of-Work pattern would remove later.
+
+**Where this leaves the Identity vertical:** UC-001 (Register Identity) now
+runs start to finish against *real* infrastructure — real bcrypt hashing,
+a real Postgres-backed repository — which was the whole point of choosing
+"real infrastructure adapters" as the direction two sessions ago. Next
+decision, open with Prashant: extend Identity with a second real use case
+(Login/Authenticate is the natural next one, since `PasswordHasher.verify()`
+and the repository already exist for it), or start a second domain using
+Identity as the template.
+
+---
+
 ## Session 12 — 2026-08-06 — Batch-08: real bcrypt adapter
 
 Prashant chose "build real infrastructure adapters" over wiring more use
