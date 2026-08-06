@@ -7,6 +7,10 @@ from datetime import UTC, datetime
 import pytest
 
 from domains.identity.src.aggregates import Identity
+from domains.identity.src.exceptions import (
+    IdentityMustHaveAtLeastOneRoleError,
+    InvalidIdentityStateError,
+)
 from domains.identity.src.value_objects import IdentityId, IdentityStatus, LockMetadata
 
 
@@ -17,7 +21,7 @@ class TestIdentityValidation:
         """Identity must contain at least one role."""
 
         with pytest.raises(
-            ValueError,
+            IdentityMustHaveAtLeastOneRoleError,
             match="Identity must have at least one role.",
         ):
             Identity.create(
@@ -32,7 +36,7 @@ class TestIdentityValidation:
         """Locked identities require lock metadata."""
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Locked identities must include lock metadata.",
         ):
             Identity(
@@ -54,7 +58,7 @@ class TestIdentityValidation:
         """Only locked identities may contain lock metadata."""
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Only locked identities can have lock metadata.",
         ):
             Identity(
@@ -74,7 +78,7 @@ class TestIdentityValidation:
         """Pending identities cannot be locked."""
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Only active identities can be locked.",
         ):
             identity.lock(admin_lock_metadata)
@@ -83,7 +87,7 @@ class TestIdentityValidation:
         """Locked identities must be unlocked first."""
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Locked identity must be unlocked before activation.",
         ):
             locked_identity.activate()
@@ -92,7 +96,7 @@ class TestIdentityValidation:
         """Identity must always keep at least one role."""
 
         with pytest.raises(
-            ValueError,
+            IdentityMustHaveAtLeastOneRoleError,
             match="Identity must have at least one role.",
         ):
             identity.revoke_role(role)
@@ -101,7 +105,7 @@ class TestIdentityValidation:
         """Pending identities cannot record logins."""
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Only active identities can log in.",
         ):
             identity.record_login()
@@ -112,7 +116,7 @@ class TestIdentityValidation:
         active_identity.disable()
 
         with pytest.raises(
-            ValueError,
+            InvalidIdentityStateError,
             match="Only active identities can log in.",
         ):
             active_identity.record_login()

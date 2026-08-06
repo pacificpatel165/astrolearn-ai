@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from domains.identity.src.exceptions import InvalidLockMetadataError
 from domains.identity.src.value_objects.lock_reason import LockReason
 
 
@@ -20,13 +21,13 @@ class LockMetadata:
         actor = self.locked_by.strip()
 
         if not actor:
-            raise ValueError("Locked by cannot be empty.")
+            raise InvalidLockMetadataError("Locked by cannot be empty.")
 
         if len(actor) > 255:
-            raise ValueError("Locked by cannot exceed 255 characters.")
+            raise InvalidLockMetadataError("Locked by cannot exceed 255 characters.")
 
         if self.locked_at.tzinfo is None:
-            raise ValueError("locked_at must be timezone-aware.")
+            raise InvalidLockMetadataError("locked_at must be timezone-aware.")
 
         object.__setattr__(self, "locked_by", actor)
 

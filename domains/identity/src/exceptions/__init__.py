@@ -12,6 +12,7 @@ from .invalid_role_name import InvalidRoleNameError
 from .invalid_description_error import InvalidDescriptionError
 from .identity_exceptions import (
     IdentityDomainError,
+    IdentityMustHaveAtLeastOneRoleError,
     InvalidIdentityStateError,
     InvalidLockMetadataError,
     InvalidLockReasonError,
@@ -27,6 +28,7 @@ __all__ = [
     "InvalidRoleNameError",
     "InvalidDescriptionError",
     "IdentityDomainError",
+    "IdentityMustHaveAtLeastOneRoleError",
     "InvalidIdentityStateError",
     "InvalidLockMetadataError",
     "InvalidLockReasonError",

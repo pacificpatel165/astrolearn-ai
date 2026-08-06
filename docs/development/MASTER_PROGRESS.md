@@ -71,7 +71,7 @@
 
 ## Batch-03 — Aggregate Hardening
 
-- [ ] Replace bare `ValueError` with domain exceptions across aggregate + `LockMetadata`, update tests
+- [x] Replace bare `ValueError` with domain exceptions across aggregate + `LockMetadata`, update tests
 - [ ] Add `ActorType` to `Identity` aggregate, enforce Invariant 4
 - [ ] Resolve `IdentityStatus` naming drift; remove dead `shared/`/`constants/` scaffolding
 - [ ] Test Improvements
@@ -85,10 +85,10 @@
 
 ## Current Task
 
-➡ Batch-03: replace bare `ValueError` with domain exceptions (Identity aggregate + `LockMetadata`)
+➡ Batch-03: add `ActorType` to the Identity aggregate, enforce Invariant 4
 
 ---
 
 ## Next Task
 
-➡ Batch-03: add `ActorType` to the Identity aggregate
+➡ Batch-03: resolve `IdentityStatus` naming drift; remove dead `shared/`/`constants/` scaffolding

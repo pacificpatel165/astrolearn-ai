@@ -5,6 +5,7 @@ import pytest
 
 from domains.identity.src.aggregates import Identity
 from domains.identity.src.entities import Role
+from domains.identity.src.exceptions import IdentityMustHaveAtLeastOneRoleError
 from domains.identity.src.value_objects import (
     Description,
     Email,
@@ -122,7 +123,7 @@ class TestIdentityCreation:
 
     def test_create_without_roles_raises_value_error(self):
         with pytest.raises(
-            ValueError,
+            IdentityMustHaveAtLeastOneRoleError,
             match="Identity must have at least one role.",
         ):
             Identity.create(

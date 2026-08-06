@@ -15,3 +15,7 @@ class InvalidLockMetadataError(IdentityDomainError):
 
 class InvalidIdentityStateError(IdentityDomainError):
     """Raised when an invalid identity state transition is attempted."""
+
+
+class IdentityMustHaveAtLeastOneRoleError(IdentityDomainError):
+    """Raised when an operation would leave an Identity without any role."""

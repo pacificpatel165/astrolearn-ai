@@ -6,6 +6,10 @@ from datetime import UTC, datetime
 from typing import Final
 
 from domains.identity.src.entities.role import Role
+from domains.identity.src.exceptions import (
+    IdentityMustHaveAtLeastOneRoleError,
+    InvalidIdentityStateError,
+)
 from domains.identity.src.value_objects import (
     Email,
     IdentityId,
@@ -48,7 +52,9 @@ class Identity:
         """Initialize an existing Identity."""
 
         if not roles:
-            raise ValueError("Identity must have at least one role.")
+            raise IdentityMustHaveAtLeastOneRoleError(
+                "Identity must have at least one role."
+            )
 
         self._validate_lock_state(status, lock_metadata)
 
@@ -167,10 +173,14 @@ class Identity:
         """Validate lock state invariants."""
 
         if status == IdentityStatus.LOCKED and lock_metadata is None:
-            raise ValueError("Locked identities must include lock metadata.")
+            raise InvalidIdentityStateError(
+                "Locked identities must include lock metadata."
+            )
 
         if status != IdentityStatus.LOCKED and lock_metadata is not None:
-            raise ValueError("Only locked identities can have lock metadata.")
+            raise InvalidIdentityStateError(
+                "Only locked identities can have lock metadata."
+            )
 
     # ------------------------------------------------------------------
     # State Management
@@ -183,7 +193,9 @@ class Identity:
             return
 
         if self._status == IdentityStatus.LOCKED:
-            raise ValueError("Locked identity must be unlocked before activation.")
+            raise InvalidIdentityStateError(
+                "Locked identity must be unlocked before activation."
+            )
 
         self._status = IdentityStatus.ACTIVE
         self._lock_metadata = None
@@ -209,7 +221,7 @@ class Identity:
             return
 
         if self._status != IdentityStatus.ACTIVE:
-            raise ValueError("Only active identities can be locked.")
+            raise InvalidIdentityStateError("Only active identities can be locked.")
 
         self._status = IdentityStatus.LOCKED
         self._lock_metadata = metadata
@@ -313,7 +325,9 @@ class Identity:
             return
 
         if len(self._roles) == 1:
-            raise ValueError("Identity must have at least one role.")
+            raise IdentityMustHaveAtLeastOneRoleError(
+                "Identity must have at least one role."
+            )
 
         self._roles.remove(role)
         self._touch()
@@ -326,7 +340,7 @@ class Identity:
         """Record a successful login."""
 
         if self._status != IdentityStatus.ACTIVE:
-            raise ValueError("Only active identities can log in.")
+            raise InvalidIdentityStateError("Only active identities can log in.")
 
         now = datetime.now(UTC)
 

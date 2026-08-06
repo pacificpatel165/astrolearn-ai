@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from domains.identity.src.exceptions import InvalidLockMetadataError
 from domains.identity.src.value_objects.lock_metadata import LockMetadata
 from domains.identity.src.value_objects.lock_reason import LockReason
 
@@ -20,7 +21,7 @@ class TestCreation:
 
 class TestValidation:
     def test_empty_locked_by(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
                 locked_at=datetime.now(timezone.utc),
@@ -28,7 +29,7 @@ class TestValidation:
             )
 
     def test_naive_datetime(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
                 locked_at=datetime.now(),
@@ -36,7 +37,7 @@ class TestValidation:
             )
 
     def test_long_locked_by(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
                 locked_at=datetime.now(timezone.utc),

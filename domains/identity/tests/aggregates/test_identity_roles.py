@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from domains.identity.src.entities import Role
+from domains.identity.src.exceptions import IdentityMustHaveAtLeastOneRoleError
 from domains.identity.src.value_objects import Description, RoleName
 
 
@@ -84,7 +85,7 @@ class TestIdentityRoles:
         """Identity must always keep at least one role."""
 
         with pytest.raises(
-            ValueError,
+            IdentityMustHaveAtLeastOneRoleError,
             match="Identity must have at least one role.",
         ):
             identity.revoke_role(role)

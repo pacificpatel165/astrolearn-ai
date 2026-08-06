@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-
+from domains.identity.src.exceptions import InvalidIdentityStateError
 from domains.identity.src.value_objects import IdentityStatus, LockMetadata
 
 
@@ -83,7 +83,7 @@ class TestIdentityState:
     def test_lock_pending_identity_raises(self, identity, admin_lock_metadata) -> None:
         """Pending identities cannot be locked."""
 
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidIdentityStateError):
             identity.lock(admin_lock_metadata)
 
     def test_unlock_locked_identity(self, locked_identity) -> None:
@@ -118,11 +118,11 @@ class TestIdentityState:
     def test_record_login_non_active_identity_raises(self, identity) -> None:
         """Only active identities may log in."""
 
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidIdentityStateError):
             identity.record_login()
 
     def test_activate_locked_identity_raises(self, locked_identity) -> None:
         """Locked identities must be unlocked first."""
 
-        with pytest.raises(ValueError):
+        with pytest.raises(InvalidIdentityStateError):
             locked_identity.activate()
