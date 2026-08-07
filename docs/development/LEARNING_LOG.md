@@ -12,6 +12,54 @@
 
 ---
 
+## Session 15 — 2026-08-07 — Batch-11: Activate Identity, and an honest checkpoint
+
+Prashant asked two things together: build the third use case, and actually
+*run* the vertical end-to-end — not just trust that green pytest output
+means it works, but see it happen. Worth doing in that order: writing the
+runnable script first, before deciding what the third use case even was.
+
+**The script itself picked the use case.** To authenticate, an identity has
+to be Active; to get there from Register's Pending Verification, the only
+option was calling `identity.activate()` directly and saving it by hand —
+there was no real use case for it. That gap only became visible by trying
+to actually run the thing start to finish, which is exactly the value of
+building this kind of script: pytest with fakes had been green for two
+batches without ever exposing it, because the apps/identity tests each
+construct their own already-Active or already-Pending fixture directly
+rather than walking the real lifecycle. `ActivateIdentity` (UC-009) filled
+the gap; the manual workaround was deleted from the script afterward.
+
+**Simplest use case so far, and that's the interesting part.** Unlike
+Register (needs a domain service for the uniqueness rule) or Authenticate
+(needs one for credential matching), Activate doesn't get a domain service
+— "does this id exist" isn't cross-aggregate business logic, just a plain
+precondition, so the use case checks it directly. Good concrete example of
+*not* over-applying a pattern: a domain service exists to hold genuine
+business rules that need repository access, not as a mandatory wrapper
+around every repository call.
+
+**`scripts/verify_identity_vertical.py`** is new and deliberately outside
+`scripts/verify.py`'s automatic "all" suite — it's the first verification
+step in the project that actually needs a live Postgres connection (even
+`verify_persistence.py` never issues a query). Keeping the default
+`scripts.verify` run infrastructure-independent seemed like the existing,
+if implicit, design intent, so this stays a separate, on-demand command
+rather than silently changing what a bare `scripts.verify` requires.
+
+**Checkpoint, honestly:** three real use cases now run against real
+infrastructure through one shared composition root. Still simplified,
+tracked, not hidden: roles are a JSON snapshot with no `RoleRepository`;
+`record_login()` doesn't emit an event yet; there's no HTTP/API layer
+calling any of this from outside a Python script; no Alembic migrations,
+schema is created ad hoc via `Base.metadata.create_all`. None of these are
+surprises — they're the exact gaps already named in earlier sessions. The
+part that's real is real: the domain boundary is mechanically enforced,
+not just reviewed, and every use case built this way has actually been
+exercised against a live database, not only against fakes.
+
+---
+
 ## Session 14 — 2026-08-07 — Batch-10: Authenticate Identity, a second real use case
 
 First question of the day was about why 7 of yesterday's new integration

@@ -2,6 +2,11 @@
 Identity Application Use Cases.
 """
 
+from .activate_identity import (
+    ActivateIdentity,
+    ActivateIdentityRequest,
+    ActivateIdentityResult,
+)
 from .authenticate_identity import (
     AuthenticateIdentity,
     AuthenticateIdentityRequest,
@@ -14,6 +19,9 @@ from .register_identity import (
 )
 
 __all__ = [
+    "ActivateIdentity",
+    "ActivateIdentityRequest",
+    "ActivateIdentityResult",
     "AuthenticateIdentity",
     "AuthenticateIdentityRequest",
     "AuthenticateIdentityResult",

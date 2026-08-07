@@ -22,7 +22,7 @@ from domains.identity.src.services import AuthenticationService, EmailUniqueness
 from infrastructure.persistence import SqlAlchemyIdentityRepository
 from infrastructure.security import BcryptPasswordHasher
 
-from .use_cases import AuthenticateIdentity, RegisterIdentity
+from .use_cases import ActivateIdentity, AuthenticateIdentity, RegisterIdentity
 
 
 def build_register_identity(session: Session) -> RegisterIdentity:
@@ -64,3 +64,14 @@ def build_authenticate_identity(session: Session) -> AuthenticateIdentity:
         repository=repository,
         authentication_service=authentication_service,
     )
+
+
+def build_activate_identity(session: Session) -> ActivateIdentity:
+    """Wire a fully real ActivateIdentity use case for one unit of work.
+
+    The simplest of the three `build_*` functions — ActivateIdentity has
+    no domain service to wire, only the repository port.
+    """
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return ActivateIdentity(repository=repository)

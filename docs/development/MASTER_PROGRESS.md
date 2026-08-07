@@ -260,6 +260,44 @@ regardless (matching `RegisterIdentityResult`), and is simply empty today.
 
 ---
 
+## Batch-11 — Activate Identity (UC-009) ✅ Complete (2026-08-07)
+
+- [✅] `IdentityNotFoundError` — new domain exception for by-id lookups
+      that come back empty; distinct from `InvalidCredentialsError`
+      (which deliberately hides whether an email is registered) since
+      by-id operations already target a known identity, so there's no
+      enumeration risk to protect against
+- [✅] `apps/identity/use_cases/activate_identity.py` — `ActivateIdentity`,
+      the simplest use case yet: find by id → `Identity.activate()` →
+      save → `pull_domain_events()`. No domain service — "does this id
+      exist" isn't cross-aggregate business logic the way UC-001/UC-003's
+      rules are, so it's handled directly in the use case
+- [✅] `apps/identity/composition.py` — added `build_activate_identity()`;
+      all three `build_*` functions now live side by side
+- [✅] Tests — `apps/identity/tests/test_activate_identity.py`: activates a
+      Pending identity, persists it, returns `IdentityActivated`, raises
+      `IdentityNotFoundError` for an unknown id, raises
+      `InvalidIdentityStateError` for a Locked identity (aggregate's own
+      existing rule, not re-implemented here)
+- [✅] `scripts/verify_identity_vertical.py` — new runnable script, **not**
+      part of the pytest suite: walks Register → Activate → Authenticate
+      (success) → Authenticate (wrong password, expected failure) through
+      the real composition root against real Postgres + real bcrypt, with
+      per-step console output. Cleans up the row it creates. Deliberately
+      excluded from `scripts/verify.py`'s "all" list, since it's the first
+      verification step that requires a live database — every existing
+      `verify_*.py` step (including `verify_persistence.py`) is safe to
+      run with no database connected at all. Run on demand:
+      `uv run python -m scripts.verify_identity_vertical`
+
+Building this script first (before Batch-11's code) is what surfaced the
+need for `ActivateIdentity` in the first place: Authenticate requires an
+Active identity, and there was no real use case to get one there — only a
+direct aggregate call the script had to work around. Once `ActivateIdentity`
+existed, that workaround was deleted from the script.
+
+---
+
 ## Current Task
 
 ➡ None in progress — session paused 2026-08-07.
@@ -268,6 +306,6 @@ regardless (matching `RegisterIdentityResult`), and is simply empty today.
 
 ## Next Task
 
-➡ TBD — decide with Prashant: a third Identity use case (Change Password /
-  Lock / Activate), or start a second domain using Identity as the
-  template.
+➡ TBD — decide with Prashant: a fourth Identity use case (Change Password /
+  Lock Identity / Get Identity Details), or start a second domain using
+  Identity as the template.

@@ -25,6 +25,18 @@ class EmailAlreadyRegisteredError(IdentityDomainError):
     """Raised when an email is already associated with an existing Identity."""
 
 
+class IdentityNotFoundError(IdentityDomainError):
+    """Raised when a use case looks up an Identity by id and finds none.
+
+    Distinct from InvalidCredentialsError: that one deliberately hides
+    whether an email is registered (a login attempt shouldn't leak that).
+    This one is for operations that already have a specific, known id to
+    act on — an administrator activating/locking/looking up a particular
+    identity — where there's no enumeration risk to protect against, so a
+    precise "not found" is the more useful signal.
+    """
+
+
 class InvalidCredentialsError(IdentityDomainError):
     """Raised when authentication fails — unknown email or wrong password.
 
