@@ -12,6 +12,34 @@
 
 ---
 
+## Session 22 — 2026-08-07 — Batch-17: Authenticate endpoint, and testing around a gap
+
+Wired `POST /identities/authenticate` — same thin-router shape as
+Register. The interesting decision was on the request schema: unlike
+`RegisterIdentityRequestSchema`, the login schema has no `min_length` on
+password. Password *policy* (length, eventually complexity) is a rule
+about setting a credential; presenting one at login is just "does it
+match," and a too-short password there should read as wrong credentials
+(401) like any other wrong password, not a malformed-request 422.
+
+Testing this properly ran into a real gap: `AuthenticateIdentity` refuses
+anything but an Active identity, but Activate Identity has no HTTP
+endpoint yet — Batch-17 is the first HTTP endpoint whose success path
+depends on state only reachable through a different, not-yet-built
+endpoint. Rather than fake that path or skip the success case, tests
+register through the real HTTP endpoint, then activate the resulting row
+directly through `SqlAlchemyIdentityRepository`, using the same session
+the test's `TestClient` is wired to. That's setup, not a shortcut around
+what's being tested — the actual authenticate call still goes through
+the real endpoint. This also surfaced the natural next endpoint to wire:
+Activate, so this workaround becomes unnecessary for future tests too.
+
+Extracted the `engine`/`session`/`client` fixtures that both endpoint
+test modules now need into `apps/api/tests/conftest.py` rather than
+copy-pasting them — the first real refactor inside `apps/api/`.
+
+---
+
 ## Session 21 — 2026-08-07 — Batch-16: Story 04 kickoff, the first HTTP endpoint
 
 Decided to pivot to Story 04 (API layer) rather than closing out Identity's

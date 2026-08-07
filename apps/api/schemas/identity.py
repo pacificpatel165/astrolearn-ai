@@ -21,6 +21,21 @@ class RegisterIdentityRequestSchema(BaseModel):
     actor_type: ActorType = ActorType.USER
 
 
+class AuthenticateIdentityRequestSchema(BaseModel):
+    """HTTP request body for POST /identities/authenticate.
+
+    No password min_length here (unlike registration) — a login attempt
+    with a too-short password should still fail as "wrong credentials"
+    (401, via InvalidCredentialsError), not "malformed request" (422).
+    Only the *policy* side (registering/changing to a weak password)
+    belongs at the schema/domain boundary; a login attempt is just
+    "does this match what's stored."
+    """
+
+    email: EmailStr
+    password: str
+
+
 class IdentityResponseSchema(BaseModel):
     """HTTP response body representing an Identity.
 

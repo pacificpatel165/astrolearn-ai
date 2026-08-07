@@ -548,16 +548,48 @@ batch at a time, same discipline as every other part of this project.
 
 ---
 
+## Batch-17 — Authenticate endpoint ✅ Complete (2026-08-07)
+
+- [✅] `apps/api/schemas/identity.py` — `AuthenticateIdentityRequestSchema`
+      (email, password). Deliberately no `min_length` on password unlike
+      `RegisterIdentityRequestSchema` — a login attempt with a short
+      password should fail as "wrong credentials" (401), not "malformed
+      request" (422); password *policy* only applies when setting a
+      password, not when presenting one
+- [✅] `apps/api/routers/identity.py` — `POST /identities/authenticate`
+      (UC-003), same thin shape as `register_identity`. Returns the same
+      `IdentityResponseSchema` projection as registration — no
+      session/token concept exists yet, so a successful login just
+      returns the authenticated Identity, not faking a token that isn't
+      real yet
+- [✅] `apps/api/tests/conftest.py` — new file: extracted the
+      `engine`/`session`/`client` fixtures out of
+      `test_register_endpoint.py` once a second endpoint test module
+      needed the identical real-Postgres TestClient setup. `session` is
+      now also exposed on its own (not just wrapped in `client`), so a
+      test can seed state directly through the domain/repository layer
+      (e.g. activating an identity) when the endpoint that would do that
+      HTTP-side doesn't exist yet
+- [✅] `apps/api/tests/test_authenticate_endpoint.py` — 200 success (via a
+      register-then-activate-directly-through-the-repository helper, since
+      Activate has no endpoint yet), 401 wrong password, 401 unknown
+      email, 409 for a not-yet-Active identity
+
+**Design note:** authenticating a Pending identity through the API
+surfaces as 409 (via `InvalidIdentityStateError`), already mapped in
+`errors.py` since Batch-16 — no new status mapping needed this batch.
+
+---
+
 ## Current Task
 
-➡ None in progress — session paused 2026-08-07, after Batch-16.
+➡ None in progress — session paused 2026-08-07, after Batch-17.
 
 ---
 
 ## Next Task
 
-➡ Story 04 continues: pick the next endpoint to wire (Authenticate is the
-  natural next one — mirrors login), or introduce Alembic migrations
-  before adding more routes (replacing the verify script's
-  `Base.metadata.create_all` with real, versioned migrations). Decide
-  with Prashant.
+➡ Story 04 continues: pick the next endpoint to wire (Activate is a
+  strong candidate now — Batch-17's own tests had to work around it not
+  existing yet), or introduce Alembic migrations before adding more
+  routes. Decide with Prashant.
