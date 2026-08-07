@@ -12,6 +12,86 @@
 
 ---
 
+## Session 17 — 2026-08-07 — Batch-12: Change Password, and a real gap closed
+
+Picked Change Password (UC-004) as planned. Following it through surfaced
+something that had been silently true since Batch-01: both UC-001 and
+UC-004 declare "password must satisfy security policy" as a business
+rule, and neither the domain nor either use case had ever actually
+enforced it — `RegisterIdentity` would happily hash and store an empty
+string. Fixed for both use cases at once with one new value object,
+`PlainPassword`, rather than bolting a length check onto each use case
+separately.
+
+**A bug that only shows up with real bcrypt, not fakes.** The instinct for
+"new password must differ from the current one" is to compare the two
+`PasswordHash` values for equality. That's wrong, and wouldn't have been
+caught by `FakePasswordHasher` alone, since the fake's `hash()` is a
+deterministic string transform — hashing the same plaintext twice there
+*does* produce equal hashes. Real bcrypt salts every call, so two hashes
+of the identical plaintext are essentially never equal. The only correct
+check is re-verifying the new plaintext against the *old* stored hash
+(`password_hasher.verify(new_plaintext, old_hash)`), which is what
+`PasswordChangeService` does. Worth remembering: a test double that's
+*too* well-behaved (deterministic where the real thing is random) can
+hide a bug the real adapter would have had all along.
+
+**Third domain service, and the smallest one yet.** `PasswordChangeService`
+needs only `PasswordHasher`, not `IdentityRepository` — Change Password
+already has the `Identity` in hand by the time the service runs. Good
+contrast with `EmailUniquenessChecker` and `AuthenticationService`, both
+of which need the repository because they're answering "does something
+matching X exist" questions the caller doesn't yet have an answer to.
+
+**Where this leaves Identity:** four real use cases now share one
+composition root — Register, Authenticate, Activate, Change Password —
+and `verify_identity_vertical.py` walks all four in sequence against real
+Postgres and bcrypt, ending by proving the old password is rejected after
+a change. Next candidates: Lock Identity (the aggregate already supports
+it, same shape as Activate), Get Identity Details, Deactivate Identity.
+
+---
+
+## Session 16 — 2026-08-07 — Roadmap checkpoint
+
+Ran `verify_identity_vertical.py` against real Postgres for the first
+time — Register, Activate, Authenticate (success), Authenticate (wrong
+password) all printed correctly end to end. Then Prashant asked a bigger
+question than any single batch: are we actually moving in the right
+direction for the whole project, and what's the plan to get to GUI +
+backend + DB + Redis and the rest?
+
+Rather than answer from scratch, read the project's own roadmap docs
+(`docs/architecture/roadmap/`, `docs/architecture/domains/README.md`,
+`docs/engineering/journey/Milestones.md`, `docs/architecture/reference/Technology
+Stack.md`) — this project had already answered most of "what's the plan,"
+it just hadn't been read back since Identity work started. Findings:
+Engineering Story 05 (Domain Development) is "in progress," Story 04
+(Application Foundation — FastAPI, real endpoints, Alembic) is still fully
+"planned," meaning nothing built in any session so far is reachable
+outside a script or pytest. Identity is 1 of 8 catalogued domains. The
+Technology Stack doc commits to FastAPI, Alembic, Qdrant, Redis, MinIO,
+Celery, Gemini — none touched yet. And a real gap: no GUI technology is
+named anywhere in the docs, despite the project brief mentioning one.
+
+**Two decisions, recorded so they don't need re-deciding next session:**
+keep extending the Identity domain rather than jumping to the API layer
+or a second domain yet — full text and reasoning now in
+`MASTER_PROGRESS.md`'s "Roadmap Checkpoint" section rather than only here,
+since that's the doc meant to answer "what's the plan" going forward. GUI
+technology stays explicitly undecided — a REST API works under almost any
+frontend choice, so there's nothing to lose by deferring it until Story 04
+actually exists.
+
+**Next use case picked with reasoning, not just next-in-list:** Change
+Password (UC-004) over Lock Identity or Get Identity Details, because it
+reuses `PasswordHasher` in a genuinely new shape — verifying the *current*
+password before hashing a new one — rather than repeating what
+`AuthenticationService` already demonstrated. Lock Identity and Get
+Identity Details are recorded as the next candidates after this one.
+
+---
+
 ## Session 15 — 2026-08-07 — Batch-11: Activate Identity, and an honest checkpoint
 
 Prashant asked two things together: build the third use case, and actually

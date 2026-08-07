@@ -12,7 +12,10 @@ import pytest
 
 from apps.identity.use_cases import RegisterIdentity, RegisterIdentityRequest
 from domains.identity.src.events import IdentityRegistered
-from domains.identity.src.exceptions import EmailAlreadyRegisteredError
+from domains.identity.src.exceptions import (
+    EmailAlreadyRegisteredError,
+    InvalidPasswordPolicyError,
+)
 from domains.identity.src.services import EmailUniquenessChecker
 from domains.identity.src.value_objects import ActorType, IdentityStatus
 from domains.identity.tests.repositories.fake_password_hasher import (
@@ -123,6 +126,16 @@ class TestRegisterIdentity:
                 RegisterIdentityRequest(
                     email="student@example.com",
                     password="second-password",
+                    actor_type=ActorType.USER,
+                )
+            )
+
+    def test_raises_when_password_fails_policy(self, register_identity) -> None:
+        with pytest.raises(InvalidPasswordPolicyError):
+            register_identity.execute(
+                RegisterIdentityRequest(
+                    email="student@example.com",
+                    password="short",
                     actor_type=ActorType.USER,
                 )
             )

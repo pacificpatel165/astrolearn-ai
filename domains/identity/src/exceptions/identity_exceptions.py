@@ -46,3 +46,33 @@ class InvalidCredentialsError(IdentityDomainError):
     apart could use that difference to enumerate which emails are
     registered.
     """
+
+
+class InvalidPasswordPolicyError(IdentityDomainError):
+    """Raised when a plaintext password doesn't satisfy the password
+    policy (see PlainPassword). Distinct from InvalidPasswordHashError,
+    which is about a malformed *hash*, not a plaintext that failed policy.
+    """
+
+
+class CurrentPasswordIncorrectError(IdentityDomainError):
+    """Raised by Change Password when the supplied current password
+    doesn't match the identity's stored hash.
+
+    Not the same situation InvalidCredentialsError guards: that one hides
+    *whether an email is registered at all* from an anonymous login
+    attempt. Change Password already operates on a known, specific
+    identity (the caller is presumed already authenticated), so there's no
+    enumeration risk in saying precisely what went wrong.
+    """
+
+
+class NewPasswordMustDifferFromCurrentError(IdentityDomainError):
+    """Raised by Change Password when the new password matches the
+    current one.
+
+    This can only be checked by verifying the new plaintext against the
+    *old* stored hash (PasswordHasher.verify), never by comparing hashes
+    for equality — bcrypt salts every hash, so two hashes of the same
+    plaintext are essentially never equal.
+    """

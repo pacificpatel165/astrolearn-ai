@@ -12,6 +12,11 @@ from .authenticate_identity import (
     AuthenticateIdentityRequest,
     AuthenticateIdentityResult,
 )
+from .change_password import (
+    ChangePassword,
+    ChangePasswordRequest,
+    ChangePasswordResult,
+)
 from .register_identity import (
     RegisterIdentity,
     RegisterIdentityRequest,
@@ -25,6 +30,9 @@ __all__ = [
     "AuthenticateIdentity",
     "AuthenticateIdentityRequest",
     "AuthenticateIdentityResult",
+    "ChangePassword",
+    "ChangePasswordRequest",
+    "ChangePasswordResult",
     "RegisterIdentity",
     "RegisterIdentityRequest",
     "RegisterIdentityResult",

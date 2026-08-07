@@ -21,11 +21,13 @@ from sqlalchemy import create_engine
 from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
+    build_change_password,
     build_register_identity,
 )
 from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
+    ChangePasswordRequest,
     RegisterIdentityRequest,
 )
 from domains.identity.src.exceptions import InvalidCredentialsError
@@ -38,7 +40,8 @@ _PASSWORD = "correct horse battery staple"
 
 
 def verify() -> None:
-    """Walk the Identity vertical through Register -> Activate -> Authenticate.
+    """Walk the Identity vertical through Register -> Activate -> Authenticate
+    -> Change Password -> Authenticate again.
 
     Uses only the composition-root functions the real application would
     use (`apps.identity.composition`), so this is exercising exactly the
@@ -85,6 +88,36 @@ def verify() -> None:
         else:
             raise AssertionError(
                 "Expected InvalidCredentialsError for an incorrect password."
+            )
+
+        new_password = "a-brand-new-password"
+        change_password = build_change_password(session)
+        change_password.execute(
+            ChangePasswordRequest(
+                identity_id=str(registered.identity.id),
+                current_password=_PASSWORD,
+                new_password=new_password,
+            )
+        )
+        print("5. Password changed.")
+
+        reauthenticated = authenticate.execute(
+            AuthenticateIdentityRequest(email=email, password=new_password)
+        )
+        print(
+            "6. Re-authenticated with new password: "
+            f"last_login_at={reauthenticated.identity.last_login_at}"
+        )
+
+        try:
+            authenticate.execute(
+                AuthenticateIdentityRequest(email=email, password=_PASSWORD)
+            )
+        except InvalidCredentialsError:
+            print("7. Old password correctly rejected after the change.")
+        else:
+            raise AssertionError(
+                "Expected InvalidCredentialsError for the now-stale password."
             )
 
         print("\nIdentity vertical verified successfully end-to-end.")

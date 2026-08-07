@@ -18,7 +18,13 @@ from domains.identity.src.entities import Role
 from domains.identity.src.events import DomainEvent
 from domains.identity.src.repositories import IdentityRepository, PasswordHasher
 from domains.identity.src.services import EmailUniquenessChecker
-from domains.identity.src.value_objects import ActorType, Description, Email, RoleName
+from domains.identity.src.value_objects import (
+    ActorType,
+    Description,
+    Email,
+    PlainPassword,
+    RoleName,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +79,12 @@ class RegisterIdentity:
 
         self._uniqueness_checker.ensure_is_unique(email)
 
-        password_hash = self._password_hasher.hash(request.password)
+        # UC-001 has always declared "password must satisfy security
+        # policy" as a business rule, but nothing enforced it until
+        # PlainPassword existed (Batch-12) — any string was hashed and
+        # stored as-is before this.
+        plain_password = PlainPassword.from_string(request.password)
+        password_hash = self._password_hasher.hash(plain_password.value)
 
         # NOTE: Role management doesn't exist as its own capability yet
         # (no RoleRepository, no way to look up a shared "Student" role).

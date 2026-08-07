@@ -298,6 +298,78 @@ existed, that workaround was deleted from the script.
 
 ---
 
+## Roadmap Checkpoint (2026-08-07)
+
+Prashant asked for a direction check against the project's own roadmap
+docs (`docs/architecture/roadmap/`, `docs/architecture/domains/README.md`,
+`docs/engineering/journey/Milestones.md`). Findings, for reference:
+
+- We're in Release 1.0 (Foundation), Engineering Story 05 (Domain
+  Development, "in progress"). Story 04 (Application Foundation — FastAPI,
+  real HTTP endpoints, Alembic migrations) is still "planned": nothing
+  built so far is reachable outside a Python script or pytest.
+- Identity is 1 of 8 catalogued domains (Domain Model.md), and 3 of its 11
+  catalogued use cases (Register, Authenticate, Activate).
+- No GUI technology is decided anywhere in the docs — Technology Stack.md
+  has no frontend section at all.
+
+**Decisions made:** keep extending Identity before starting Story 04's API
+layer or a second domain. Defer the GUI technology choice — a REST API
+underneath works with any frontend, so nothing is blocked by leaving it
+open.
+
+**Scope confirmed (2026-08-07, same session):** this project stays
+**local-only** — no cloud hosting, no production deployment target.
+Release Roadmap's "Deployment" milestone and Release 3.0's distributed-
+platform items (independent scaling, service extraction) are learning
+exercises to reason about at most, not things we'll actually stand up.
+The finish line Prashant described: full use-case coverage across all 8
+catalogued domains, Story 04's API layer (FastAPI, real endpoints,
+Alembic) built and running locally, and — last, once the API exists — a
+lightweight GUI (React or similar) wired up against it. Everything
+between here and there (Redis, Qdrant, MinIO, Celery) gets introduced
+locally, one real use case at a time, the same way Postgres and bcrypt
+were: not installed speculatively ahead of a use case that needs them.
+
+---
+
+## Batch-12 — Change Password (UC-004) ✅ Complete (2026-08-07)
+
+- [✅] `PlainPassword` value object — new, closes a real gap: both UC-001
+      and UC-004 have always declared "password must satisfy security
+      policy" as a business rule, but nothing enforced it until now (any
+      string, including an empty one, was hashed and stored). Minimum
+      length only (8 chars), no complexity rules — matches current
+      password-guidance consensus (length over arbitrary complexity).
+      `__repr__`/`__str__` mask the value so it can never leak into logs
+- [✅] Three new exceptions — `InvalidPasswordPolicyError`,
+      `CurrentPasswordIncorrectError`, `NewPasswordMustDifferFromCurrentError`.
+      `CurrentPasswordIncorrectError` is deliberately distinct from
+      `InvalidCredentialsError`: Change Password already knows which
+      identity it's acting on, so there's no enumeration risk to hide
+      behind a generic message the way login has to
+- [✅] `RegisterIdentity` retrofitted to route `request.password` through
+      `PlainPassword.from_string()` before hashing — UC-001's own
+      declared rule, silently unenforced until this batch
+- [✅] `PasswordChangeService` — third domain service. Only needs
+      `PasswordHasher` (not the repository — Change Password already has
+      the Identity in hand). Verifies the current password, and rejects a
+      new password matching the current one by *re-verifying* the new
+      plaintext against the old hash — checking hash equality directly
+      would never work, since bcrypt salts every hash
+- [✅] `apps/identity/use_cases/change_password.py` — `ChangePassword`
+      orchestrates find-by-id → `PasswordChangeService` →
+      `Identity.change_password()` → save → `pull_domain_events()`
+- [✅] `apps/identity/composition.py` — added `build_change_password()`
+- [✅] `scripts/verify_identity_vertical.py` — extended to Change Password
+      → re-authenticate with the new password → confirm the old password
+      is now rejected
+- [✅] Tests — `test_plain_password.py`, `test_password_change_service.py`,
+      `test_change_password.py`, plus a new policy-rejection test added
+      to `test_register_identity.py`
+
+---
+
 ## Current Task
 
 ➡ None in progress — session paused 2026-08-07.
@@ -306,6 +378,8 @@ existed, that workaround was deleted from the script.
 
 ## Next Task
 
-➡ TBD — decide with Prashant: a fourth Identity use case (Change Password /
-  Lock Identity / Get Identity Details), or start a second domain using
-  Identity as the template.
+➡ Remaining Identity use case candidates, roughly in order of value: Lock
+  Identity (UC-008, aggregate already supports it), Get Identity Details
+  (UC-011), Deactivate Identity (UC-010). UC-002 (Verify Identity) and
+  UC-005 (Reset Password) need a verification-token capability that
+  doesn't exist yet — bigger scope, save for later.

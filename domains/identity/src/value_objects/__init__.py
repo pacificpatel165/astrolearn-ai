@@ -14,6 +14,7 @@ from .role_name import RoleName
 from .description import Description
 from .lock_reason import LockReason
 from .lock_metadata import LockMetadata
+from .plain_password import PlainPassword
 
 __all__ = [
     "IdentityId",
@@ -28,4 +29,5 @@ __all__ = [
     "Description",
     "LockReason",
     "LockMetadata",
+    "PlainPassword",
 ]

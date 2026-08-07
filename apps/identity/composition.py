@@ -18,11 +18,20 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from domains.identity.src.services import AuthenticationService, EmailUniquenessChecker
+from domains.identity.src.services import (
+    AuthenticationService,
+    EmailUniquenessChecker,
+    PasswordChangeService,
+)
 from infrastructure.persistence import SqlAlchemyIdentityRepository
 from infrastructure.security import BcryptPasswordHasher
 
-from .use_cases import ActivateIdentity, AuthenticateIdentity, RegisterIdentity
+from .use_cases import (
+    ActivateIdentity,
+    AuthenticateIdentity,
+    ChangePassword,
+    RegisterIdentity,
+)
 
 
 def build_register_identity(session: Session) -> RegisterIdentity:
@@ -69,9 +78,21 @@ def build_authenticate_identity(session: Session) -> AuthenticateIdentity:
 def build_activate_identity(session: Session) -> ActivateIdentity:
     """Wire a fully real ActivateIdentity use case for one unit of work.
 
-    The simplest of the three `build_*` functions — ActivateIdentity has
-    no domain service to wire, only the repository port.
+    The simplest of these `build_*` functions — ActivateIdentity has no
+    domain service to wire, only the repository port.
     """
     repository = SqlAlchemyIdentityRepository(session)
 
     return ActivateIdentity(repository=repository)
+
+
+def build_change_password(session: Session) -> ChangePassword:
+    """Wire a fully real ChangePassword use case for one unit of work."""
+    repository = SqlAlchemyIdentityRepository(session)
+    password_hasher = BcryptPasswordHasher()
+    password_change_service = PasswordChangeService(password_hasher)
+
+    return ChangePassword(
+        repository=repository,
+        password_change_service=password_change_service,
+    )
