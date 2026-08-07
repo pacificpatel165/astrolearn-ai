@@ -224,15 +224,50 @@ domain or extending Identity further.
 
 ---
 
+## Batch-10 — Authenticate Identity (UC-003) ✅ Complete (2026-08-07)
+
+- [✅] `InvalidCredentialsError` — new domain exception
+      (`domains/identity/src/exceptions/identity_exceptions.py`), raised for
+      *both* "no such email" and "wrong password" so a caller can't
+      distinguish the two and enumerate registered emails
+- [✅] `AuthenticationService` — second domain service
+      (`domains/identity/src/services/authentication_service.py`), same
+      constructor-injected-ports discipline as `EmailUniquenessChecker`.
+      Deliberately does **not** check `is_active` — that invariant already
+      lives on `Identity.record_login()`, so `AuthenticateIdentity` reuses
+      it instead of checking status twice
+- [✅] `apps/identity/use_cases/authenticate_identity.py` — `AuthenticateIdentity`
+      orchestrates `AuthenticationService.authenticate()` →
+      `Identity.record_login()` → `IdentityRepository.save()` →
+      `pull_domain_events()` for UC-003
+- [✅] `apps/identity/composition.py` — added `build_authenticate_identity()`
+      alongside `build_register_identity()`, both real-adapter composition
+      functions now live side by side
+- [✅] Tests —
+      `domains/identity/tests/services/test_authentication_service.py`
+      (credential matching, the "same error either way" property, and
+      proof that a non-Active identity still authenticates here since that
+      check is delegated) and
+      `apps/identity/tests/test_authenticate_identity.py` (full stack,
+      including the not-Active case raising via `record_login()`)
+
+**Known simplification, tracked not hidden:** `record_login()` doesn't
+record a domain event yet. `USE_CASES.md` already marks `IdentityAuthenticated`
+as an "optional future audit event" for UC-003 — consistent with the
+project's standing rule of not building events before a real use case
+needs them. `AuthenticateIdentityResult.events` exists on the result shape
+regardless (matching `RegisterIdentityResult`), and is simply empty today.
+
+---
+
 ## Current Task
 
-➡ None in progress — decide next direction with Prashant (options: a second
-  UC for Identity such as Login/Authenticate against the now-real
-  infrastructure, or start a second domain reusing this vertical as the
-  template).
+➡ None in progress — session paused 2026-08-07.
 
 ---
 
 ## Next Task
 
-➡ TBD
+➡ TBD — decide with Prashant: a third Identity use case (Change Password /
+  Lock / Activate), or start a second domain using Identity as the
+  template.

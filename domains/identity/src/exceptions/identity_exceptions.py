@@ -23,3 +23,14 @@ class IdentityMustHaveAtLeastOneRoleError(IdentityDomainError):
 
 class EmailAlreadyRegisteredError(IdentityDomainError):
     """Raised when an email is already associated with an existing Identity."""
+
+
+class InvalidCredentialsError(IdentityDomainError):
+    """Raised when authentication fails — unknown email or wrong password.
+
+    Deliberately used for *both* failure reasons (see
+    AuthenticationService) rather than separate exceptions for "no such
+    identity" and "wrong password": a caller that could tell the two
+    apart could use that difference to enumerate which emails are
+    registered.
+    """

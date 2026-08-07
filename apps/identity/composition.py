@@ -18,11 +18,11 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from domains.identity.src.services import EmailUniquenessChecker
+from domains.identity.src.services import AuthenticationService, EmailUniquenessChecker
 from infrastructure.persistence import SqlAlchemyIdentityRepository
 from infrastructure.security import BcryptPasswordHasher
 
-from .use_cases import RegisterIdentity
+from .use_cases import AuthenticateIdentity, RegisterIdentity
 
 
 def build_register_identity(session: Session) -> RegisterIdentity:
@@ -42,4 +42,25 @@ def build_register_identity(session: Session) -> RegisterIdentity:
         repository=repository,
         password_hasher=password_hasher,
         uniqueness_checker=uniqueness_checker,
+    )
+
+
+def build_authenticate_identity(session: Session) -> AuthenticateIdentity:
+    """Wire a fully real AuthenticateIdentity use case for one unit of work.
+
+    Same one-Session-per-call contract as `build_register_identity`. Builds
+    its own `SqlAlchemyIdentityRepository` and `BcryptPasswordHasher`
+    instances rather than sharing them with `build_register_identity` —
+    both are cheap, stateless (beyond the session they're given) to
+    construct, and keeping each `build_*` function self-contained means
+    reading one tells you everything it depends on, without needing to
+    trace shared instances passed in from elsewhere.
+    """
+    repository = SqlAlchemyIdentityRepository(session)
+    password_hasher = BcryptPasswordHasher()
+    authentication_service = AuthenticationService(repository, password_hasher)
+
+    return AuthenticateIdentity(
+        repository=repository,
+        authentication_service=authentication_service,
     )

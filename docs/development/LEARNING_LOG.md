@@ -12,6 +12,53 @@
 
 ---
 
+## Session 14 — 2026-08-07 — Batch-10: Authenticate Identity, a second real use case
+
+First question of the day was about why 7 of yesterday's new integration
+tests showed as SKIPPED rather than PASSED — turned out to be exactly the
+fixture working as designed: it probes the configured Postgres connection
+before running anything, and nothing was listening at `localhost:5432`, so
+the whole module skips instead of failing. Not a bug, just a reminder that
+"skipped" and "passed" mean different things and it's worth checking which
+one a green run actually reported. Also explained what an ORM is in plain
+terms, grounded in `IdentityModel`: it's the pattern of mapping Python
+objects to database rows/columns, SQLAlchemy is the specific library doing
+it, and `identity_mapper.py` exists specifically so that mapping is
+hand-written and explicit rather than automatic — the same reasoning as
+keeping `Identity` and `IdentityModel` as two separate classes in the first
+place.
+
+**A second domain service, and a reused invariant.** `AuthenticationService`
+follows the same shape as `EmailUniquenessChecker` — needs the
+`IdentityRepository` port to do its job, injected through the constructor,
+never a concrete adapter. The more interesting decision: UC-003 has three
+business rules (identity exists, must be Active, credentials match), but
+the middle one — "must be Active" — was already enforced by
+`Identity.record_login()` from Batch-01/02, and had just never been called
+by anything yet. Rather than checking `is_active` a second time inside
+`AuthenticationService`, `AuthenticateIdentity` just calls
+`record_login()` right after credentials are verified and lets it raise.
+One invariant, enforced in exactly one place, even though two different
+"callers" (a future direct call, and now this use case) need it true.
+
+**A real security property, essentially free.** "Identity must exist" and
+"credentials must match" both raise the exact same `InvalidCredentialsError`
+with the exact same message. If those were distinguishable, a caller could
+tell registered emails apart from unregistered ones by which error came
+back — a real attack technique (user enumeration). Collapsing them costs
+nothing extra to write and closes that off.
+
+**Where this leaves the Identity vertical:** two real use cases now run
+end-to-end against real infrastructure — Register (Batch-07/08/09) and
+Authenticate (this session) — sharing the same repository and password
+hasher adapters via `apps/identity/composition.py`, which now has two
+`build_*` functions side by side. Next decision, open with Prashant: a
+third Identity use case (Change Password, Lock, Activate are all
+candidates — the aggregate already supports all three), or start a second
+domain using Identity's now-proven two-folder pattern as the template.
+
+---
+
 ## Session 13 — 2026-08-06 — Batch-09: real Postgres repository, Identity vertical closed out
 
 Before touching code, Prashant asked a conceptual detour: can a hash be
