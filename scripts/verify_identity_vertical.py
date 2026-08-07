@@ -22,15 +22,22 @@ from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
     build_change_password,
+    build_lock_identity,
     build_register_identity,
+    build_unlock_identity,
 )
 from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
     ChangePasswordRequest,
+    LockIdentityRequest,
     RegisterIdentityRequest,
+    UnlockIdentityRequest,
 )
-from domains.identity.src.exceptions import InvalidCredentialsError
+from domains.identity.src.exceptions import (
+    InvalidCredentialsError,
+    InvalidIdentityStateError,
+)
 from domains.identity.src.value_objects import ActorType
 from infrastructure.bootstrap import initialize_application, shutdown_application
 from infrastructure.config import get_settings
@@ -41,7 +48,8 @@ _PASSWORD = "correct horse battery staple"
 
 def verify() -> None:
     """Walk the Identity vertical through Register -> Activate -> Authenticate
-    -> Change Password -> Authenticate again.
+    -> Change Password -> Authenticate again -> Lock -> Authenticate fails
+    -> Unlock -> Authenticate again.
 
     Uses only the composition-root functions the real application would
     use (`apps.identity.composition`), so this is exercising exactly the
@@ -119,6 +127,36 @@ def verify() -> None:
             raise AssertionError(
                 "Expected InvalidCredentialsError for the now-stale password."
             )
+
+        lock = build_lock_identity(session)
+        lock.execute(
+            LockIdentityRequest(
+                identity_id=str(registered.identity.id),
+                reason="ADMIN_SECURITY_ACTION",
+                locked_by="admin@example.com",
+            )
+        )
+        print("8. Locked.")
+
+        try:
+            authenticate.execute(
+                AuthenticateIdentityRequest(email=email, password=new_password)
+            )
+        except InvalidIdentityStateError:
+            print("9. Login correctly rejected while locked.")
+        else:
+            raise AssertionError(
+                "Expected InvalidIdentityStateError while the identity is locked."
+            )
+
+        unlock = build_unlock_identity(session)
+        unlock.execute(UnlockIdentityRequest(identity_id=str(registered.identity.id)))
+        print("10. Unlocked.")
+
+        authenticate.execute(
+            AuthenticateIdentityRequest(email=email, password=new_password)
+        )
+        print("11. Authenticated again after unlocking.")
 
         print("\nIdentity vertical verified successfully end-to-end.")
     finally:

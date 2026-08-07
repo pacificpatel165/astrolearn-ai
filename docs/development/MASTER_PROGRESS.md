@@ -370,16 +370,51 @@ were: not installed speculatively ahead of a use case that needs them.
 
 ---
 
+## Batch-13 — Lock Identity (UC-008) + Unlock companion ✅ Complete (2026-08-07)
+
+- [✅] `LockReason.from_string()` — wires up `InvalidLockReasonError`,
+      which had existed since early sessions but was never actually
+      raised anywhere. Direct enum construction (`LockReason(value)`)
+      still works and still raises a plain `ValueError`, unchanged, so no
+      existing test broke; `from_string` is the new boundary-facing entry
+      point, matching the convention every other domain string-backed
+      value (`Email`, `RoleName`, ...) already follows
+- [✅] `apps/identity/use_cases/lock_identity.py` — `LockIdentity`. Sets
+      `locked_at` itself (`datetime.now(UTC)`), never trusts a caller-
+      supplied timestamp. Every real rule (only Active can be locked,
+      locking twice is a no-op) already lived on `Identity.lock()`
+- [✅] `apps/identity/use_cases/unlock_identity.py` — `UnlockIdentity`, an
+      **uncatalogued companion**, not its own numbered UC. Necessary
+      because `Identity.activate()` explicitly refuses a Locked identity
+      ("must be unlocked before activation") — without this, `LockIdentity`
+      would have no way to ever be reversed through the application layer
+- [✅] `apps/identity/composition.py` — `build_lock_identity()`,
+      `build_unlock_identity()`
+- [✅] `scripts/verify_identity_vertical.py` — extended: lock the identity,
+      confirm login is rejected (`InvalidIdentityStateError`, not
+      `InvalidCredentialsError` — a locked account with the *correct*
+      password gets a specific, informative error, unlike an unknown
+      email or wrong password), unlock, confirm login works again
+- [✅] Tests — `test_lock_reason.py` (`from_string` success/failure),
+      `test_lock_identity.py`, `test_unlock_identity.py`
+
+---
+
 ## Current Task
 
-➡ None in progress — session paused 2026-08-07.
+➡ None in progress — session paused 2026-08-07. **Pending: commit Batch-13
+  (Lock Identity + Unlock companion) before any further batches.**
 
 ---
 
 ## Next Task
 
-➡ Remaining Identity use case candidates, roughly in order of value: Lock
-  Identity (UC-008, aggregate already supports it), Get Identity Details
-  (UC-011), Deactivate Identity (UC-010). UC-002 (Verify Identity) and
+➡ Batch-14: Get Identity Details (UC-011) — designed, not yet
+  (re-)implemented; reverted 2026-08-07 to let Batch-13 be committed
+  first. After that: Deactivate Identity (UC-010, same shape as
+  Activate/Lock/Unlock — no domain service). UC-002 (Verify Identity) and
   UC-005 (Reset Password) need a verification-token capability that
-  doesn't exist yet — bigger scope, save for later.
+  doesn't exist yet — bigger scope, save for later. Five real use cases
+  (plus the Unlock companion) now share one composition root against
+  real infra — worth deciding soon whether Identity is "reference enough"
+  to start Story 04 (API layer) or a second domain.

@@ -30,7 +30,9 @@ from .use_cases import (
     ActivateIdentity,
     AuthenticateIdentity,
     ChangePassword,
+    LockIdentity,
     RegisterIdentity,
+    UnlockIdentity,
 )
 
 
@@ -96,3 +98,17 @@ def build_change_password(session: Session) -> ChangePassword:
         repository=repository,
         password_change_service=password_change_service,
     )
+
+
+def build_lock_identity(session: Session) -> LockIdentity:
+    """Wire a fully real LockIdentity use case for one unit of work."""
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return LockIdentity(repository=repository)
+
+
+def build_unlock_identity(session: Session) -> UnlockIdentity:
+    """Wire a fully real UnlockIdentity use case for one unit of work."""
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return UnlockIdentity(repository=repository)

@@ -1,5 +1,6 @@
 import pytest
 
+from domains.identity.src.exceptions import InvalidLockReasonError
 from domains.identity.src.value_objects import LockReason
 
 
@@ -54,6 +55,17 @@ class TestCreation:
     def test_invalid_value(self, value):
         with pytest.raises(ValueError):
             LockReason(value)
+
+
+class TestFromString:
+    def test_constructs_a_valid_reason(self):
+        reason = LockReason.from_string("ADMIN_SECURITY_ACTION")
+
+        assert reason is LockReason.ADMIN_SECURITY_ACTION
+
+    def test_raises_domain_exception_for_an_invalid_reason(self):
+        with pytest.raises(InvalidLockReasonError):
+            LockReason.from_string("NOT_A_REAL_REASON")
 
 
 class TestEquality:

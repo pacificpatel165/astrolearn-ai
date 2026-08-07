@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from enum import StrEnum, unique
 
+from domains.identity.src.exceptions import InvalidLockReasonError
+
 
 @unique
 class LockReason(StrEnum):
@@ -23,6 +25,28 @@ class LockReason(StrEnum):
     SYSTEM_MFA_FAILURE = "SYSTEM_MFA_FAILURE"
 
     ADMIN_SECURITY_ACTION = "ADMIN_SECURITY_ACTION"
+
+    @classmethod
+    def from_string(cls, value: str) -> "LockReason":
+        """Create a LockReason from a string, raising the domain's own
+        exception rather than letting a plain ValueError escape.
+
+        `LockReason(value)` (direct enum construction) still works and
+        still raises `ValueError` on an invalid value — that's Python's
+        own enum behavior and existing tests rely on it. `from_string` is
+        the boundary-facing entry point use cases should call instead, the
+        same way `RoleName.from_string`/`Email.from_string` are, so that a
+        caller passing a bad string from outside the domain (e.g. a future
+        API request body) gets `InvalidLockReasonError` — a domain
+        exception `IdentityDomainError` handlers already know about —
+        instead of a raw stdlib `ValueError` leaking out of the domain.
+        """
+        try:
+            return cls(value)
+        except ValueError as exc:
+            raise InvalidLockReasonError(
+                f"'{value}' is not a valid LockReason."
+            ) from exc
 
     @property
     def is_system_lock(self) -> bool:

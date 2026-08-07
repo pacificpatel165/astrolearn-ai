@@ -12,6 +12,91 @@
 
 ---
 
+## Session 19 — 2026-08-07 — Get Identity Details started, then reverted
+
+Explained the actual rule behind when a domain service gets built versus
+when a use case just calls the aggregate directly: a service exists only
+when the aggregate genuinely can't enforce a rule alone — either because
+the rule needs data from outside the aggregate (repository) or a
+technical capability the aggregate is deliberately barred from touching
+(`PasswordHasher`). Lock and Unlock need neither, which is exactly why
+Batch-13 has no service. Built Batch-14 (`GetIdentityDetails`, UC-011) as
+the next illustration of the same point — the first read-only use case,
+no domain service, no `repository.save()`, no events on the result.
+
+Immediately after, Prashant caught that Batch-13 (Lock Identity + Unlock)
+had never actually been committed to git — the commit hint was given, but
+the `git commit` itself didn't happen before Batch-14's work started on
+top of it. Reverted every Batch-14 change (`get_identity_details.py` and
+its test deleted, `use_cases/__init__.py`, `composition.py`, and
+`verify_identity_vertical.py` rolled back to their Batch-13 state,
+`MASTER_PROGRESS.md`/this file corrected) so Batch-13 can be committed
+cleanly on its own before Batch-14 is built again.
+
+**Worth remembering for next time:** the standing process rule
+("provide a git commit hint whenever code changes and I ask you to try
+it") only closes the loop if the commit actually happens before the next
+batch starts. Nothing to fix in the process itself — this was a one-off
+missed step, not a flawed rule — but it's a concrete example of why the
+rule exists: skipping it, even once, mixes two batches' changes together
+in a way that's genuinely annoying to untangle after the fact.
+
+---
+
+## Session 18 — 2026-08-07 — Batch-13: Lock Identity, and its uncatalogued companion
+
+Picked Lock Identity (UC-008) next. Before writing it, checked what
+`Identity.activate()` actually does with a Locked identity — it refuses
+outright ("Locked identity must be unlocked before activation."). That
+meant building `LockIdentity` alone would create a one-way door: nothing
+in the application layer could ever reverse it. `USE_CASES.md`'s
+catalogue has no "Unlock Identity" entry — UC-009 is titled "Activate
+Identity" and is about the Pending/Deactivated → Active transition, a
+different event (`IdentityActivated`, not `IdentityUnlocked`) and a
+different aggregate method entirely. So `UnlockIdentity` got built as an
+explicitly-uncatalogued companion, documented as such rather than quietly
+assigning it a UC number that isn't in the docs.
+
+**A second piece of scaffolding finally used.** `InvalidLockReasonError`
+has existed in `identity_exceptions.py` since one of the very first
+sessions, never once raised — `LockReason` had no validating entry point,
+only direct enum construction (`LockReason(value)`, raising a plain
+`ValueError`). Gave it a `from_string()` classmethod, the same shape every
+other string-backed value object in this domain already has
+(`Email.from_string`, `RoleName.from_string`, ...), and routed
+`LockIdentity`'s request through it. Direct construction still works
+exactly as before — this was purely additive, nothing existing broke.
+Two batches running now where the actual work was "notice something
+already built was incomplete and finish it" rather than adding something
+new from scratch — `translate_sqlalchemy_exception` reusing Batch-08's
+pattern, `PlainPassword` closing UC-001/UC-004's unenforced policy rule,
+and now this. Good sign the domain's own conventions are consistent
+enough to keep finding real, small gaps instead of needing new patterns
+invented each time.
+
+**One more error-message nuance worth keeping.** Authenticating into a
+locked account with the *correct* password raises `InvalidIdentityStateError`,
+not `InvalidCredentialsError` — different from a wrong password or unknown
+email, which both collapse into the same generic message on purpose
+(Session 14). The two situations are opposites: hiding whether an account
+exists protects against enumeration; once someone has already proven they
+know the password, telling them specifically "this account is locked"
+isn't a leak, it's just useful. `verify_identity_vertical.py` now
+demonstrates both distinctions in one run.
+
+**Where this leaves Identity:** five real use cases (Register, Authenticate,
+Activate, Change Password, Lock) plus the Unlock companion, all sharing one
+composition root, all exercised against real Postgres and bcrypt in
+`verify_identity_vertical.py`'s now eleven-step walkthrough. Remaining
+catalogued candidates: Get Identity Details (UC-011, simple — no domain
+service, just find and return), Deactivate Identity (UC-010, same shape as
+Activate). UC-002 and UC-005 both need a verification-token capability
+that doesn't exist yet, meaningfully bigger scope than anything built so
+far — worth treating as its own decision when we get there, not folded
+into a quick batch.
+
+---
+
 ## Session 17 — 2026-08-07 — Batch-12: Change Password, and a real gap closed
 
 Picked Change Password (UC-004) as planned. Following it through surfaced
