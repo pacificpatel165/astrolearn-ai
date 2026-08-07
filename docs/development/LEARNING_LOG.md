@@ -12,6 +12,32 @@
 
 ---
 
+## Session 20 — 2026-08-07 — Batch-15: Deactivate Identity, and the seventh use case lands
+
+Built `DeactivateIdentity` (UC-010) — same minimal shape as
+Activate/Lock/Unlock: no domain service, just find-by-id, delegate to the
+aggregate, save, return. The one thing worth noticing: `Identity.deactivate()`
+has no "must currently be X" precondition — it works from Pending, Active,
+or Locked straight to Deactivated. That's different from `lock()`, which
+only works from Active. Not an inconsistency — deactivation reads as a
+terminal, administrative action that should always be possible, whereas
+locking only makes sense against something currently live. Extended
+`verify_identity_vertical.py` to 14 steps: deactivates the identity at the
+end and confirms login is correctly rejected afterward.
+
+With this, seven real use cases (plus the uncatalogued Unlock companion)
+now share one composition root and run together against real Postgres and
+bcrypt: Register, Authenticate, Activate, Change Password, Lock, Unlock,
+Get Identity Details, Deactivate. What's left in the Identity catalogue —
+Verify Identity (UC-002) and Reset Password (UC-005) — needs a
+verification-token capability that doesn't exist yet, a meaningfully
+bigger scope than any batch so far. Next decision to make together:
+build that token capability, build out real Role management, or treat
+Identity as reference-complete and move to Story 04 (the API layer) or a
+second domain.
+
+---
+
 ## Session 19 — 2026-08-07 — Get Identity Details, reverted once, rebuilt identically
 
 Explained the actual rule behind when a domain service gets built versus

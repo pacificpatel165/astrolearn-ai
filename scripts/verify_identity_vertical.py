@@ -22,6 +22,7 @@ from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
     build_change_password,
+    build_deactivate_identity,
     build_get_identity_details,
     build_lock_identity,
     build_register_identity,
@@ -31,6 +32,7 @@ from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
     ChangePasswordRequest,
+    DeactivateIdentityRequest,
     GetIdentityDetailsRequest,
     LockIdentityRequest,
     RegisterIdentityRequest,
@@ -51,7 +53,8 @@ _PASSWORD = "correct horse battery staple"
 def verify() -> None:
     """Walk the Identity vertical through Register -> Activate -> Authenticate
     -> Change Password -> Authenticate again -> Lock -> Authenticate fails
-    -> Unlock -> Authenticate again -> Get Identity Details.
+    -> Unlock -> Authenticate again -> Get Identity Details -> Deactivate
+    -> Authenticate fails.
 
     Uses only the composition-root functions the real application would
     use (`apps.identity.composition`), so this is exercising exactly the
@@ -165,6 +168,23 @@ def verify() -> None:
             GetIdentityDetailsRequest(identity_id=str(registered.identity.id))
         )
         print(f"12. Details fetched: {details.identity!r}")
+
+        deactivate = build_deactivate_identity(session)
+        deactivate.execute(
+            DeactivateIdentityRequest(identity_id=str(registered.identity.id))
+        )
+        print("13. Deactivated.")
+
+        try:
+            authenticate.execute(
+                AuthenticateIdentityRequest(email=email, password=new_password)
+            )
+        except InvalidIdentityStateError:
+            print("14. Login correctly rejected after deactivation.")
+        else:
+            raise AssertionError(
+                "Expected InvalidIdentityStateError after deactivation."
+            )
 
         print("\nIdentity vertical verified successfully end-to-end.")
     finally:

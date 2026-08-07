@@ -426,6 +426,40 @@ after Batch-13's commit landed. No design changed between the two passes.
 
 ---
 
+## Batch-15 — Deactivate Identity (UC-010) ✅ Complete (2026-08-07)
+
+- [✅] `apps/identity/use_cases/deactivate_identity.py` — `DeactivateIdentity`,
+      same minimal shape as Activate/Lock/Unlock (no domain service).
+      `Identity.deactivate()` works from *any* status (Pending, Active, or
+      Locked) straight to Deactivated, unlike `lock()` which requires
+      Active — a deliberate difference, not an inconsistency: deactivation
+      is a terminal administrative action that should always be possible
+- [✅] `apps/identity/composition.py` — `build_deactivate_identity()`
+- [✅] `scripts/verify_identity_vertical.py` — extended to 14 steps: ends
+      by deactivating and confirming login is rejected afterward
+- [✅] Tests — `test_deactivate_identity.py` (from Pending, from Active,
+      persistence, event, not-found)
+
+---
+
+## Identity Vertical — Seven Use Cases Complete (2026-08-07)
+
+Register, Authenticate, Activate, Change Password, Lock, Unlock (uncatalogued
+companion), Get Identity Details, Deactivate — all real, all sharing one
+composition root, all exercised together in `verify_identity_vertical.py`'s
+14-step walkthrough against real Postgres and bcrypt. Every use case built
+at this effort level (find-by-id-or-simple-lookup, delegate to the
+aggregate or a domain service, persist, return) is now done. What's left
+in `USE_CASES.md`'s catalogue — Verify Identity (UC-002) and Reset
+Password (UC-005) — both need a verification-token capability that
+doesn't exist yet, a meaningfully bigger scope. Assign/Revoke Role
+(UC-006/007) need real Role management (no `RoleRepository` — tracked
+since Batch-07). Next decision: build the token capability, build Role
+management, or treat Identity as reference-complete and start Story 04
+(API layer) or a second domain.
+
+---
+
 ## Current Task
 
 ➡ None in progress — session paused 2026-08-07.
@@ -434,10 +468,5 @@ after Batch-13's commit landed. No design changed between the two passes.
 
 ## Next Task
 
-➡ Remaining candidates: Deactivate Identity (UC-010, same shape as
-  Activate/Lock/Unlock — no domain service). UC-002 (Verify Identity) and
-  UC-005 (Reset Password) need a verification-token capability that
-  doesn't exist yet — bigger scope, save for later. Six real use cases
-  (plus the Unlock companion) now share one composition root against
-  real infra — worth deciding soon whether Identity is "reference enough"
-  to start Story 04 (API layer) or a second domain.
+➡ TBD — decide with Prashant: verification-token capability, Role
+  management, Story 04 (API layer), or a second domain.

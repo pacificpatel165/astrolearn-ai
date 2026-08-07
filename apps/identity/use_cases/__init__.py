@@ -17,6 +17,11 @@ from .change_password import (
     ChangePasswordRequest,
     ChangePasswordResult,
 )
+from .deactivate_identity import (
+    DeactivateIdentity,
+    DeactivateIdentityRequest,
+    DeactivateIdentityResult,
+)
 from .get_identity_details import (
     GetIdentityDetails,
     GetIdentityDetailsRequest,
@@ -48,6 +53,9 @@ __all__ = [
     "ChangePassword",
     "ChangePasswordRequest",
     "ChangePasswordResult",
+    "DeactivateIdentity",
+    "DeactivateIdentityRequest",
+    "DeactivateIdentityResult",
     "GetIdentityDetails",
     "GetIdentityDetailsRequest",
     "GetIdentityDetailsResult",
