@@ -12,7 +12,7 @@
 
 ---
 
-## Session 19 — 2026-08-07 — Get Identity Details started, then reverted
+## Session 19 — 2026-08-07 — Get Identity Details, reverted once, rebuilt identically
 
 Explained the actual rule behind when a domain service gets built versus
 when a use case just calls the aggregate directly: a service exists only
@@ -30,8 +30,10 @@ the `git commit` itself didn't happen before Batch-14's work started on
 top of it. Reverted every Batch-14 change (`get_identity_details.py` and
 its test deleted, `use_cases/__init__.py`, `composition.py`, and
 `verify_identity_vertical.py` rolled back to their Batch-13 state,
-`MASTER_PROGRESS.md`/this file corrected) so Batch-13 can be committed
-cleanly on its own before Batch-14 is built again.
+`MASTER_PROGRESS.md`/this file corrected) so Batch-13 could be committed
+cleanly on its own. Once that commit landed, rebuilt Batch-14 exactly as
+designed the first time — same use case, same tests, same reasoning, no
+redesign needed.
 
 **Worth remembering for next time:** the standing process rule
 ("provide a git commit hint whenever code changes and I ask you to try

@@ -30,6 +30,7 @@ from .use_cases import (
     ActivateIdentity,
     AuthenticateIdentity,
     ChangePassword,
+    GetIdentityDetails,
     LockIdentity,
     RegisterIdentity,
     UnlockIdentity,
@@ -112,3 +113,10 @@ def build_unlock_identity(session: Session) -> UnlockIdentity:
     repository = SqlAlchemyIdentityRepository(session)
 
     return UnlockIdentity(repository=repository)
+
+
+def build_get_identity_details(session: Session) -> GetIdentityDetails:
+    """Wire a fully real GetIdentityDetails use case for one unit of work."""
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return GetIdentityDetails(repository=repository)

@@ -400,21 +400,44 @@ were: not installed speculatively ahead of a use case that needs them.
 
 ---
 
+## Batch-14 — Get Identity Details (UC-011) ✅ Complete (2026-08-07)
+
+- [✅] `apps/identity/use_cases/get_identity_details.py` — `GetIdentityDetails`,
+      the simplest use case yet and the first read-only one: no domain
+      service, no `repository.save()`, no events on the result (nothing
+      happened, so nothing was recorded)
+- [✅] `apps/identity/composition.py` — `build_get_identity_details()`
+- [✅] `scripts/verify_identity_vertical.py` — extended to a 12th step
+- [✅] Tests — `test_get_identity_details.py`
+
+**Known simplifications, tracked not hidden:** UC-011 calls its output an
+"Identity Summary," implying a slimmer read-model projection; this
+returns the full `Identity` aggregate instead, matching every other use
+case's result shape — a real projection is worth building once something
+actually consumes it (Story 04 deciding what to serialize back to a
+caller). UC-011's second business rule, "Caller must be authorized," has
+no way to be checked yet — there's no authenticated-caller/session
+concept anywhere in the codebase; that's explicitly Story 04's job, not
+something to fake here.
+
+**Process note:** this batch was built once, reverted in full (code and
+docs) because Batch-13 hadn't been committed yet, then rebuilt identically
+after Batch-13's commit landed. No design changed between the two passes.
+
+---
+
 ## Current Task
 
-➡ None in progress — session paused 2026-08-07. **Pending: commit Batch-13
-  (Lock Identity + Unlock companion) before any further batches.**
+➡ None in progress — session paused 2026-08-07.
 
 ---
 
 ## Next Task
 
-➡ Batch-14: Get Identity Details (UC-011) — designed, not yet
-  (re-)implemented; reverted 2026-08-07 to let Batch-13 be committed
-  first. After that: Deactivate Identity (UC-010, same shape as
+➡ Remaining candidates: Deactivate Identity (UC-010, same shape as
   Activate/Lock/Unlock — no domain service). UC-002 (Verify Identity) and
   UC-005 (Reset Password) need a verification-token capability that
-  doesn't exist yet — bigger scope, save for later. Five real use cases
+  doesn't exist yet — bigger scope, save for later. Six real use cases
   (plus the Unlock companion) now share one composition root against
   real infra — worth deciding soon whether Identity is "reference enough"
   to start Story 04 (API layer) or a second domain.

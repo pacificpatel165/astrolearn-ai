@@ -17,6 +17,11 @@ from .change_password import (
     ChangePasswordRequest,
     ChangePasswordResult,
 )
+from .get_identity_details import (
+    GetIdentityDetails,
+    GetIdentityDetailsRequest,
+    GetIdentityDetailsResult,
+)
 from .lock_identity import (
     LockIdentity,
     LockIdentityRequest,
@@ -43,6 +48,9 @@ __all__ = [
     "ChangePassword",
     "ChangePasswordRequest",
     "ChangePasswordResult",
+    "GetIdentityDetails",
+    "GetIdentityDetailsRequest",
+    "GetIdentityDetailsResult",
     "LockIdentity",
     "LockIdentityRequest",
     "LockIdentityResult",

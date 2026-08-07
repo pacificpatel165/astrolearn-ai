@@ -22,6 +22,7 @@ from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
     build_change_password,
+    build_get_identity_details,
     build_lock_identity,
     build_register_identity,
     build_unlock_identity,
@@ -30,6 +31,7 @@ from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
     ChangePasswordRequest,
+    GetIdentityDetailsRequest,
     LockIdentityRequest,
     RegisterIdentityRequest,
     UnlockIdentityRequest,
@@ -49,7 +51,7 @@ _PASSWORD = "correct horse battery staple"
 def verify() -> None:
     """Walk the Identity vertical through Register -> Activate -> Authenticate
     -> Change Password -> Authenticate again -> Lock -> Authenticate fails
-    -> Unlock -> Authenticate again.
+    -> Unlock -> Authenticate again -> Get Identity Details.
 
     Uses only the composition-root functions the real application would
     use (`apps.identity.composition`), so this is exercising exactly the
@@ -157,6 +159,12 @@ def verify() -> None:
             AuthenticateIdentityRequest(email=email, password=new_password)
         )
         print("11. Authenticated again after unlocking.")
+
+        get_details = build_get_identity_details(session)
+        details = get_details.execute(
+            GetIdentityDetailsRequest(identity_id=str(registered.identity.id))
+        )
+        print(f"12. Details fetched: {details.identity!r}")
 
         print("\nIdentity vertical verified successfully end-to-end.")
     finally:
