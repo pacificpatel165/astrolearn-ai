@@ -460,13 +460,104 @@ management, or treat Identity as reference-complete and start Story 04
 
 ---
 
+## Identity Domain — Pending/Missing Use Cases (2026-08-07)
+
+Decision: move to Story 04 (API layer) now rather than closing these
+first — they don't block an API, and the API is what makes Identity
+actually usable. Tracked here so they aren't forgotten, not because
+they're scheduled next.
+
+| UC | Use Case | Why it's pending |
+|----|----------|-------------------|
+| UC-002 | Verify Identity | Needs a verification-token capability (generate, store, expire, redeem a token) that doesn't exist anywhere in the codebase yet |
+| UC-005 | Reset Password | Same blocker as UC-002 — a reset token is the same capability, different redemption path |
+| UC-006 | Assign Role | Needs a real `RoleRepository`; roles currently live as embedded JSON on `IdentityModel` (tracked since Batch-07/09), no standalone Role management exists |
+| UC-007 | Revoke Role | Same blocker as UC-006 |
+
+Also tracked, uncatalogued: `USE_CASES.md`'s "Future Use Cases" list (MFA,
+SSO, Social Login, Passwordless Auth, API Key Management, Service Account
+Authentication, Device Registration, Session Management) — explicitly
+future scope, no UC numbers assigned, not pending work.
+
+Full detail on each also lives in `domains/identity/docs/USE_CASES.md`'s
+catalogue table, kept in sync with this section.
+
+---
+
+## Batch-16 — Story 04 kickoff: FastAPI skeleton + first endpoint ✅ Complete (2026-08-07)
+
+- [✅] Added `fastapi`, `uvicorn[standard]`, `email-validator` (runtime) and
+      `httpx` (dev, needed by FastAPI's `TestClient`) to `pyproject.toml` —
+      **run `uv sync` before testing/running the API**
+- [✅] `apps/api/main.py` — the FastAPI app. `lifespan` calls the same
+      `initialize_application()`/`shutdown_application()` every script
+      already uses (`infrastructure.bootstrap`) — no separate, API-only
+      init path. `GET /health` added as a dependency-free liveness check.
+      Run locally: `uv run uvicorn apps.api.main:app --reload`
+- [✅] `apps/api/dependencies.py` — `get_db_session()`, a per-request
+      `Session` dependency. No transaction wrapper needed here:
+      `SqlAlchemyIdentityRepository.save()` already commits internally
+      (Batch-09), so this dependency's only job is closing the session
+      afterward
+- [✅] `apps/api/errors.py` — one exception handler registered for the
+      whole `IdentityDomainError` hierarchy, mapping each concrete
+      exception to an HTTP status (409/404/401/422, 400 fallback) with
+      the reasoning written out per-exception in the module docstring.
+      Same "one seam" idea as `infrastructure/exceptions/translation.py`,
+      one level up
+- [✅] `apps/api/schemas/identity.py` — `RegisterIdentityRequestSchema`
+      (Pydantic, HTTP-shape validation only) and `IdentityResponseSchema`
+      (`from_identity()` classmethod), a deliberately thin projection
+      (id/email/actor_type/status/created_at) — the "Identity Summary"
+      read-model UC-011 called for but never built, since this is the
+      first place anything outside a script/pytest serializes an Identity
+- [✅] `apps/api/routers/identity.py` — `POST /identities` (UC-001,
+      Register Identity), the only endpoint wired this batch. Thin:
+      parse → `build_register_identity(session)` → execute → project.
+      No business logic; exceptions fall through to the app-wide handler
+- [✅] Tests — `apps/api/tests/test_register_endpoint.py`, real FastAPI
+      `TestClient` against real Postgres via a test-scoped engine/session
+      (dependency-overridden, not the app's own global session factory).
+      Same skip-if-unreachable pattern as Batch-09's repository
+      integration tests. Covers 201 success, 409 on duplicate email, 422
+      on a policy-violating password, and the DB-free health check
+
+**Fixed after initial write-up (2026-08-07, same day):** running on Python
+3.14 surfaced two real mypy errors in `apps/api/errors.py` — Starlette's
+`add_exception_handler` types its handler contravariantly as
+`Callable[[Request, Exception], ...]`, so a handler typed for the
+narrower `IdentityDomainError` (and a lookup dict keyed by
+`type[IdentityDomainError]`) is a genuine type error, not a 3.14
+artifact. Fixed by widening `identity_domain_error_handler`'s parameter
+to `Exception` and `_STATUS_BY_EXCEPTION`'s key type to `type[Exception]`
+— the body never relied on any `IdentityDomainError`-specific attribute,
+so nothing about the runtime behavior changed. Separately, this
+Starlette version renamed `HTTP_422_UNPROCESSABLE_ENTITY` to
+`HTTP_422_UNPROCESSABLE_CONTENT` (same numeric code, 422) — updated to
+clear a deprecation warning in the pytest run. A second warning
+(`StarletteDeprecationWarning` about `httpx` vs `httpx2`) was initially
+left alone as cosmetic, then fixed properly once confirmed `httpx2` is a
+real, actively maintained package (Pydantic took over stewardship,
+v2.9.1 as of last month) rather than something speculative — swapped the
+dev dependency from `httpx>=0.28.0` to `httpx2>=2.9.0` in `pyproject.toml`.
+
+**Scope note:** only Register Identity got an endpoint this batch — the
+other seven use cases (Authenticate, Activate, Change Password, Lock,
+Unlock, Get Identity Details, Deactivate) each get their own endpoint one
+batch at a time, same discipline as every other part of this project.
+
+---
+
 ## Current Task
 
-➡ None in progress — session paused 2026-08-07.
+➡ None in progress — session paused 2026-08-07, after Batch-16.
 
 ---
 
 ## Next Task
 
-➡ TBD — decide with Prashant: verification-token capability, Role
-  management, Story 04 (API layer), or a second domain.
+➡ Story 04 continues: pick the next endpoint to wire (Authenticate is the
+  natural next one — mirrors login), or introduce Alembic migrations
+  before adding more routes (replacing the verify script's
+  `Base.metadata.create_all` with real, versioned migrations). Decide
+  with Prashant.

@@ -1,0 +1,52 @@
+"""FastAPI application entrypoint — Story 04's Application Foundation.
+
+Run locally:
+    uv run uvicorn apps.api.main:app --reload
+
+Deliberately no `if __name__ == "__main__":` block calling `uvicorn.run()`
+here — invoking uvicorn directly (as above) is the standard way to run a
+FastAPI app and keeps this module import-safe for tests (importing `app`
+must never have the side effect of starting a server).
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from domains.identity.src.exceptions import IdentityDomainError
+from infrastructure.bootstrap import initialize_application, shutdown_application
+
+from .errors import identity_domain_error_handler
+from .routers.identity import router as identity_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Wire startup/shutdown to the same bootstrap every script already
+    uses (infrastructure.bootstrap), so the API layer initializes logging
+    and persistence exactly the same way verify_identity_vertical.py
+    does — no separate, API-only initialization path.
+    """
+    initialize_application()
+    yield
+    shutdown_application()
+
+
+app = FastAPI(
+    title="AstroLearn AI",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_exception_handler(IdentityDomainError, identity_domain_error_handler)
+
+app.include_router(identity_router)
+
+
+@app.get("/health", tags=["health"])
+def health_check() -> dict[str, str]:
+    """Liveness check — no dependencies, doesn't touch the database."""
+    return {"status": "ok"}

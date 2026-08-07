@@ -12,6 +12,46 @@
 
 ---
 
+## Session 21 — 2026-08-07 — Batch-16: Story 04 kickoff, the first HTTP endpoint
+
+Decided to pivot to Story 04 (API layer) rather than closing out Identity's
+last four use cases first (UC-002/005 need a token capability, UC-006/007
+need real Role management) — reasoning: seven use cases already cover the
+full core flow, none of the four blockers block an API, and the API is
+what makes Identity actually *usable* and is a prerequisite for the GUI
+that's the project's own stated finish line. Marked all four pending use
+cases explicitly in `USE_CASES.md`'s catalogue table and in
+`MASTER_PROGRESS.md`, so "pending" doesn't quietly become "forgotten."
+
+Built the FastAPI skeleton (`apps/api/`) and wired exactly one endpoint,
+`POST /identities` (Register Identity), the same one-thing-at-a-time
+discipline every other batch has followed. Notable design choices:
+the app's `lifespan` calls the *same* `initialize_application()` every
+verification script already uses — no separate init path just for HTTP;
+the per-request `Session` dependency doesn't need a transaction wrapper,
+because `SqlAlchemyIdentityRepository.save()` already commits internally
+(discovered by rereading Batch-09's code rather than assuming); and one
+exception handler is registered for the whole `IdentityDomainError`
+hierarchy, mapping each concrete exception to an HTTP status with the
+reasoning documented per-exception — the same "one seam, not scattered
+try/excepts" idea `infrastructure/exceptions/translation.py` already
+established for the persistence/security boundary, just one layer up at
+the HTTP boundary.
+
+The response schema is a deliberately thin projection (id, email,
+actor_type, status, created_at) rather than the full aggregate — this is
+the "Identity Summary" read-model that UC-011's docstring flagged as owed
+back in Batch-14, finally built because this is the first place anything
+outside a script or pytest actually serializes an Identity.
+
+**Worth remembering:** the `bash` tool still can't reach the UNC-path
+workspace folder (confirmed broken again this session), so `uv sync`,
+`pytest`, and running the API all still have to happen on Prashant's side
+— I can write and reason about the code but can't execute it directly in
+this project.
+
+---
+
 ## Session 20 — 2026-08-07 — Batch-15: Deactivate Identity, and the seventh use case lands
 
 Built `DeactivateIdentity` (UC-010) — same minimal shape as

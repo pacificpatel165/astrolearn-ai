@@ -63,17 +63,20 @@ The Identity Domain follows these principles when defining use cases.
 
 | ID | Use Case | Priority | Status |
 |----|----------|----------|--------|
-| UC-001 | Register Identity | High | Planned |
-| UC-002 | Verify Identity | High | Planned |
-| UC-003 | Authenticate Identity | High | Planned |
-| UC-004 | Change Password | High | Planned |
-| UC-005 | Reset Password | High | Planned |
-| UC-006 | Assign Role | Medium | Planned |
-| UC-007 | Revoke Role | Medium | Planned |
-| UC-008 | Lock Identity | Medium | Planned |
-| UC-009 | Activate Identity | Medium | Planned |
-| UC-010 | Deactivate Identity | Low | Planned |
-| UC-011 | Get Identity Details | High | Planned |
+| UC-001 | Register Identity | High | ✅ Implemented (Batch-07) |
+| UC-002 | Verify Identity | High | ⏸️ Pending — needs a verification-token capability (not yet built) |
+| UC-003 | Authenticate Identity | High | ✅ Implemented (Batch-10) |
+| UC-004 | Change Password | High | ✅ Implemented (Batch-12) |
+| UC-005 | Reset Password | High | ⏸️ Pending — needs the same verification-token capability as UC-002 |
+| UC-006 | Assign Role | Medium | ⏸️ Pending — needs a real `RoleRepository`; roles are currently embedded JSON on `IdentityModel`, no standalone Role management |
+| UC-007 | Revoke Role | Medium | ⏸️ Pending — same blocker as UC-006 |
+| UC-008 | Lock Identity | Medium | ✅ Implemented (Batch-13) |
+| — | Unlock Identity *(uncatalogued companion to UC-008, no UC id assigned)* | — | ✅ Implemented (Batch-13) |
+| UC-009 | Activate Identity | Medium | ✅ Implemented (Batch-11) |
+| UC-010 | Deactivate Identity | Low | ✅ Implemented (Batch-15) |
+| UC-011 | Get Identity Details | High | ✅ Implemented (Batch-14) |
+
+**Summary: 7 of 11 catalogued use cases implemented (+ 1 uncatalogued companion). 4 pending:** UC-002, UC-005 (blocked on a verification-token capability), UC-006, UC-007 (blocked on real Role management). None of the four are scheduled — Story 04 (API layer) is starting first against the 7 implemented use cases.
 
 ---
 
