@@ -12,6 +12,67 @@
 
 ---
 
+## Session 31 — 2026-08-08 — Batch-24: an Admin finally exists
+
+Straight continuation of Session 30's roadmap: "Lets move to Batch-24."
+Up to now every endpoint that mutates or exposes another identity's
+state — activate, deactivate, lock, unlock, and the id-based details
+lookup — was reachable by *anyone* who could reach the API at all,
+because there was no concept of "this caller specifically is allowed to
+do this," only "this caller is a valid identity" (Batch-23). Today closed
+that gap.
+
+Two pieces had to exist before "Admin-only" meant anything: an Admin
+identity that can actually exist, and a dependency that checks for one.
+The first is `scripts/seed_admin.py` — deliberately outside the HTTP
+layer entirely, building an `Identity` straight through the domain
+(`Identity.create()` then `.activate()` immediately, since there's no
+Admin yet to approve the first one) and reading its credentials from
+plain environment variables rather than `ApplicationSettings`, so this
+one-off script doesn't force every other test and script to suddenly
+need a new required setting the way `AUTH__SECRET_KEY` did in Batch-23.
+The second is `require_admin` in `apps/api/dependencies.py`, layered on
+top of `get_current_identity`: resolve who's calling, then check for the
+"Admin" role. The interesting design decision was the status code — 403,
+not 401. `get_current_identity` deliberately collapses three different
+failure reasons into one generic 401, because telling an attacker *which*
+part of their forged token was wrong would help them refine it. None of
+that applies here: by the time `require_admin` runs, the caller has
+already proven exactly who they are with a valid token. Hiding "you're
+just not allowed" behind "who are you" would be actively confusing, not
+protective — so this is a real, distinct 403.
+
+Five endpoints got `dependencies=[Depends(require_admin)]`: activate,
+deactivate, lock, unlock, and `GET /{identity_id}`. That last one is the
+one worth pausing on — it closes a gap Batch-21 flagged explicitly in its
+own docstring ("any caller who knows or guesses a valid identity id can
+fetch that identity's details") and just left open, on purpose, because
+there was nothing to enforce it with yet. Today there is. `GET /me`
+stays open (it needs no role — it's about *your own* identity, resolved
+from your token, not a path parameter), same for register and
+authenticate. `change-password` also stays open for now — a deliberate,
+documented judgment call, not an oversight — since it already demands
+the current password as its own proof-of-identity; making it
+self-or-admin-only is real future work, flagged in MASTER_PROGRESS.md
+rather than silently done.
+
+The test fallout was the bulk of the actual work: every existing test
+that called `/activate` (directly or through a `_register_and_activate`-
+style helper) suddenly needed a real bearer token belonging to an Admin.
+Rather than minting one directly with `JwtTokenService` in each test, the
+new `admin_token` fixture creates an Admin identity the same way
+`seed_admin.py` does and then logs in through the *real*
+`POST /identities/authenticate` endpoint — so the fixture is also,
+incidentally, a standing proof that a seeded Admin can actually log in,
+not just that the row exists. New tests were added per protected
+endpoint for the two distinct failure shapes: no token at all (401) and
+a valid-but-non-admin token (403) — the latter matters because it's the
+only thing that actually proves `require_admin`'s role check runs, as
+opposed to just `get_current_identity` succeeding and nothing further
+being checked.
+
+---
+
 ## Session 30 — 2026-08-07 — .env drift fixed, JWT warnings fixed, self-serve roles
 
 Cleaned up two loose ends from Batch-23 before moving on. First, a real

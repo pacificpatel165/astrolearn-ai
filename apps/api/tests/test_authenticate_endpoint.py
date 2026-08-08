@@ -8,7 +8,8 @@ refuses anything else). Batch-17 originally had to activate the
 registered row directly through the repository, since Activate had no
 HTTP endpoint yet. Batch-19 added POST /identities/{id}/activate, so this
 now goes through the real endpoint end to end — no more reaching around
-the HTTP layer for setup.
+the HTTP layer for setup. Batch-24 made activate Admin-only, so
+`_register_and_activate` now needs an admin bearer token to do that.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from fastapi.testclient import TestClient
 _PASSWORD = "a-strong-password"
 
 
-def _register_and_activate(client: TestClient, email: str) -> None:
+def _register_and_activate(client: TestClient, email: str, admin_token: str) -> None:
     register_response = client.post(
         "/identities",
         json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
@@ -26,17 +27,20 @@ def _register_and_activate(client: TestClient, email: str) -> None:
     assert register_response.status_code == 201
     identity_id = register_response.json()["id"]
 
-    activate_response = client.post(f"/identities/{identity_id}/activate")
+    activate_response = client.post(
+        f"/identities/{identity_id}/activate",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert activate_response.status_code == 200
     assert activate_response.json()["status"] == "ACTIVE"
 
 
 class TestAuthenticateEndpoint:
     def test_authenticate_returns_200_with_a_token_and_the_identity(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
         email = "active.learner@example.com"
-        _register_and_activate(client, email)
+        _register_and_activate(client, email, admin_token)
 
         response = client.post(
             "/identities/authenticate",
@@ -51,10 +55,10 @@ class TestAuthenticateEndpoint:
         assert body["identity"]["status"] == "ACTIVE"
 
     def test_authenticate_returns_a_token_that_get_my_identity_accepts(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
         email = "token.round.trip@example.com"
-        _register_and_activate(client, email)
+        _register_and_activate(client, email, admin_token)
 
         login_response = client.post(
             "/identities/authenticate",
@@ -71,10 +75,10 @@ class TestAuthenticateEndpoint:
         assert me_response.json()["email"] == email
 
     def test_authenticate_rejects_wrong_password_with_401(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
         email = "wrong.password@example.com"
-        _register_and_activate(client, email)
+        _register_and_activate(client, email, admin_token)
 
         response = client.post(
             "/identities/authenticate",

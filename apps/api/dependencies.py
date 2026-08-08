@@ -14,6 +14,15 @@ piece that turns "an identity_id in a URL" into "a caller who has proven
 they are that identity" — see infrastructure/security/jwt_token_service.py's
 own docstring for why token issuance/validation lives in infrastructure,
 not in domains/identity or apps/identity.
+
+`require_admin` — Batch-24: on top of `get_current_identity`, also
+requires the caller to hold the "Admin" role. There is no HTTP endpoint
+anywhere that grants "Admin" — it only ever exists on an identity seeded
+directly via `scripts/seed_admin.py`, the same reason
+`RegisterIdentity.SELF_SERVE_ROLES` excludes it (Batch-23b). Route
+handlers use this via `dependencies=[Depends(require_admin)]`, not a
+captured parameter, since the endpoints themselves don't need the Admin
+Identity's value — only the gate.
 """
 
 from __future__ import annotations
@@ -32,6 +41,13 @@ from infrastructure.persistence import SqlAlchemyIdentityRepository, get_session
 from infrastructure.security import InvalidSessionTokenError, JwtTokenService
 
 _bearer_scheme = HTTPBearer(auto_error=True)
+
+# Same string RegisterIdentity's SELF_SERVE_ROLES allow-list deliberately
+# excludes (Batch-23b) — kept as a separate constant here rather than
+# imported from apps.identity, since "what role name means Admin" is a
+# fact both the registration policy and this authorization check happen
+# to need, not a real dependency between them.
+_ADMIN_ROLE_NAME = "Admin"
 
 
 def _unauthorized() -> HTTPException:
@@ -106,5 +122,30 @@ def get_current_identity(
 
     if identity is None:
         raise _unauthorized()
+
+    return identity
+
+
+def require_admin(identity: Identity = Depends(get_current_identity)) -> Identity:
+    """Require the caller to hold the "Admin" role, on top of already
+    being a valid, resolvable identity (that part is `get_current_identity`'s
+    job — this only adds the role check on top).
+
+    403, not 401: by this point the caller has already proven who they
+    are (a valid token that resolved to a real identity) — the problem
+    isn't "who are you," it's "you're not allowed to do this." Collapsing
+    that distinction back into 401 would be actively misleading, unlike
+    the deliberate 401-for-everything collapsing `get_current_identity`
+    does for its own two failure modes (there, the ambiguity protects
+    against enumeration; here, there's nothing to protect by hiding it —
+    the caller already knows exactly who they are).
+    """
+    is_admin = any(role.name.value == _ADMIN_ROLE_NAME for role in identity.roles)
+
+    if not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required.",
+        )
 
     return identity

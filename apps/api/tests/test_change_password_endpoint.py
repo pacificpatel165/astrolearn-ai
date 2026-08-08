@@ -2,6 +2,11 @@
 real FastAPI app. Same non-hermetic, skip-if-Postgres-unreachable
 pattern as the other apps/api integration tests; fixtures live in
 conftest.py.
+
+change-password itself stays unprotected (Batch-24 deliberately left it
+that way — see apps/api/routers/identity.py's module docstring), but its
+one success test still needs to activate the identity to prove the new
+password logs in, and activate is now Admin-only.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ def _register(client: TestClient, email: str) -> str:
 
 class TestChangePasswordEndpoint:
     def test_change_password_returns_200_and_the_new_password_authenticates(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
         email = "change.password@example.com"
         identity_id = _register(client, email)
@@ -41,7 +46,10 @@ class TestChangePasswordEndpoint:
 
         # Prove the change actually took effect: activate, then log in
         # with the new password (old one should no longer work).
-        activate_response = client.post(f"/identities/{identity_id}/activate")
+        activate_response = client.post(
+            f"/identities/{identity_id}/activate",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
         assert activate_response.status_code == 200
 
         login_with_new = client.post(

@@ -28,8 +28,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from apps.api.dependencies import get_db_session
 from apps.api.main import app
+from domains.identity.src.aggregates import Identity
+from domains.identity.src.entities.role import Role
+from domains.identity.src.value_objects import ActorType, Description, Email, RoleName
 from infrastructure.config import get_settings
-from infrastructure.persistence import Base, IdentityModel
+from infrastructure.persistence import Base, IdentityModel, SqlAlchemyIdentityRepository
+from infrastructure.security import BcryptPasswordHasher
 
 
 @pytest.fixture(scope="module")
@@ -86,3 +90,46 @@ def client(session: Session) -> Iterator[TestClient]:
         yield test_client
 
     app.dependency_overrides.clear()
+
+
+_ADMIN_PASSWORD = "an-admin-test-password-well-over-thirty-two-bytes"
+
+
+@pytest.fixture
+def admin_token(session: Session, client: TestClient) -> str:
+    """A real bearer token for a real Active Admin identity.
+
+    Batch-24: every test that exercises a `require_admin`-gated endpoint
+    needs one of these. The Admin identity is created the same way
+    `scripts/seed_admin.py` creates the real one — directly through the
+    domain layer (`Identity.create()` + `.activate()`), never through
+    POST /identities, since self-registration can never grant "Admin"
+    (RegisterIdentity.SELF_SERVE_ROLES, Batch-23b). Once the identity
+    exists, this logs in through the real POST /identities/authenticate
+    endpoint, the same way a real Admin would, rather than minting a
+    token directly with JwtTokenService — that way this fixture also
+    doubles as a check that the seeded identity can actually log in.
+    """
+    repository = SqlAlchemyIdentityRepository(session)
+    password_hasher = BcryptPasswordHasher()
+
+    admin_role = Role.create(
+        name=RoleName.from_string("Admin"),
+        description=Description.from_string("Full administrative access."),
+    )
+    identity = Identity.create(
+        email=Email.from_string("admin.fixture@example.com"),
+        actor_type=ActorType.USER,
+        password_hash=password_hasher.hash(_ADMIN_PASSWORD),
+        roles={admin_role},
+    )
+    identity.activate()
+    repository.save(identity)
+
+    response = client.post(
+        "/identities/authenticate",
+        json={"email": "admin.fixture@example.com", "password": _ADMIN_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+
+    return response.json()["access_token"]

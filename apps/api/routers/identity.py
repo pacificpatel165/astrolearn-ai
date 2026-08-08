@@ -11,6 +11,16 @@ endpoint. Batch-23 adds session/auth: authenticate now returns a bearer
 token instead of just identity details, and GET /identities/me is the
 first endpoint that requires one, resolving the caller from their token
 via `get_current_identity` rather than trusting a path parameter.
+Batch-24 adds authorization: activate/deactivate/lock/unlock and
+GET /{identity_id} now all require `require_admin` — closing the gap
+Batch-21 flagged (any caller could fetch any identity's details) and
+making the other four genuinely admin-only instead of open to anyone who
+knew an id. Register, authenticate, and GET /me stay open — those are
+exactly the self-service actions that must work before/without an Admin.
+change-password is deliberately left open too, for now: it already
+requires knowing the current password, which is its own form of proof;
+tightening it to "caller must be self-or-admin" is a real future
+improvement, not silently done here.
 
 Route ordering note: GET /identities/me is registered before
 GET /identities/{identity_id} on purpose. FastAPI/Starlette compiles a
@@ -49,7 +59,12 @@ from apps.identity.use_cases import (
 )
 from domains.identity.src.aggregates import Identity
 
-from ..dependencies import get_current_identity, get_db_session, get_token_service
+from ..dependencies import (
+    get_current_identity,
+    get_db_session,
+    get_token_service,
+    require_admin,
+)
 from ..schemas.identity import (
     AuthenticateIdentityRequestSchema,
     ChangePasswordRequestSchema,
@@ -100,12 +115,18 @@ def register_identity(
     "/{identity_id}/activate",
     response_model=IdentityResponseSchema,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
 )
 def activate_identity(
     identity_id: UUID,
     session: Session = Depends(get_db_session),
 ) -> IdentityResponseSchema:
     """Activate an Identity by id (UC-009).
+
+    Batch-24: Admin-only. This is the endpoint the admin-approval model
+    (agreed on instead of email verification, since this project has no
+    SMTP infra) actually depends on — an Admin reviewing a self-registered
+    identity and deciding to activate it.
 
     No request body — the id in the path is the only input, same as the
     use case itself. Typed as `UUID`, not `str`: FastAPI/Pydantic then
@@ -190,12 +211,15 @@ def get_my_identity(
     "/{identity_id}/deactivate",
     response_model=IdentityResponseSchema,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
 )
 def deactivate_identity(
     identity_id: UUID,
     session: Session = Depends(get_db_session),
 ) -> IdentityResponseSchema:
     """Deactivate an Identity by id (UC-010).
+
+    Batch-24: Admin-only, same rationale as activate_identity above.
 
     Same shape as activate_identity above, including the `UUID` path
     param typing for the same reason (a clean 422 on a malformed id,
@@ -214,6 +238,7 @@ def deactivate_identity(
     "/{identity_id}/lock",
     response_model=IdentityResponseSchema,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
 )
 def lock_identity(
     identity_id: UUID,
@@ -221,6 +246,8 @@ def lock_identity(
     session: Session = Depends(get_db_session),
 ) -> IdentityResponseSchema:
     """Lock an Identity by id (UC-008).
+
+    Batch-24: Admin-only, same rationale as activate_identity above.
 
     `locked_at` is never accepted from the request — LockIdentity sets
     it itself to "now", the same rule the use case already enforces.
@@ -246,6 +273,7 @@ def lock_identity(
     "/{identity_id}/unlock",
     response_model=IdentityResponseSchema,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
 )
 def unlock_identity(
     identity_id: UUID,
@@ -253,6 +281,9 @@ def unlock_identity(
 ) -> IdentityResponseSchema:
     """Unlock an Identity by id — companion to UC-008, not its own
     numbered use case (see UnlockIdentity's own docstring for why).
+
+    Batch-24: Admin-only, same rationale as activate_identity above.
+
     No-ops unless the identity is currently Locked; only real failure
     mode here is IdentityNotFoundError (404).
     """
@@ -267,6 +298,7 @@ def unlock_identity(
     "/{identity_id}",
     response_model=IdentityResponseSchema,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
 )
 def get_identity_details(
     identity_id: UUID,
@@ -277,15 +309,15 @@ def get_identity_details(
     The only GET so far — read-only, no domain service, nothing mutated.
     IdentityNotFoundError (404) is translated by the app-wide handler.
 
-    **Known gap, tracked not hidden:** UC-011's own docstring flags that
-    its second business rule — "caller must be authorized" — has no way
-    to be enforced yet, since there's no authenticated-caller/session
-    concept anywhere in this codebase. This endpoint is the first place
-    that gap becomes reachable over HTTP: right now, *any* caller who
-    knows or guesses a valid identity id can fetch that identity's
-    details. Not fixed here — authorization is its own capability, not
-    something to fake with a placeholder check — but worth being
-    explicit about rather than letting it go unnoticed.
+    **Batch-24 closes the gap this docstring used to flag:** UC-011's own
+    docstring notes its second business rule — "caller must be
+    authorized" — and until now there was no way to enforce it, since
+    there was no authenticated-caller/session concept anywhere in this
+    codebase. Before Batch-23/24, *any* caller who knew or guessed a
+    valid identity id could fetch that identity's details. Now gated by
+    `require_admin`: only an Admin caller can look up another identity's
+    details by id. (A caller looking up their *own* details should use
+    GET /identities/me instead, which requires no special role.)
     """
     use_case = build_get_identity_details(session)
 

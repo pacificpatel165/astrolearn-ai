@@ -14,9 +14,14 @@ from infrastructure.security import JwtTokenService
 _PASSWORD = "a-strong-password"
 
 
-def _register_activate_and_login(client: TestClient, email: str) -> str:
+def _register_activate_and_login(
+    client: TestClient, email: str, admin_token: str
+) -> str:
     """Return a valid bearer token for a freshly registered, activated
     identity.
+
+    Batch-24: activate is now Admin-only, so this needs an admin bearer
+    token to perform the activation step.
     """
     register_response = client.post(
         "/identities",
@@ -25,7 +30,10 @@ def _register_activate_and_login(client: TestClient, email: str) -> str:
     assert register_response.status_code == 201
     identity_id = register_response.json()["id"]
 
-    activate_response = client.post(f"/identities/{identity_id}/activate")
+    activate_response = client.post(
+        f"/identities/{identity_id}/activate",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert activate_response.status_code == 200
 
     login_response = client.post(
@@ -39,10 +47,10 @@ def _register_activate_and_login(client: TestClient, email: str) -> str:
 
 class TestGetMyIdentityEndpoint:
     def test_returns_200_with_the_callers_own_identity(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
         email = "whoami@example.com"
-        token = _register_activate_and_login(client, email)
+        token = _register_activate_and_login(client, email, admin_token)
 
         response = client.get(
             "/identities/me", headers={"Authorization": f"Bearer {token}"}
@@ -65,9 +73,9 @@ class TestGetMyIdentityEndpoint:
         assert response.status_code == 401
 
     def test_rejects_a_token_signed_with_the_wrong_key_with_401(
-        self, client: TestClient
+        self, client: TestClient, admin_token: str
     ) -> None:
-        _register_activate_and_login(client, "wrong.key@example.com")
+        _register_activate_and_login(client, "wrong.key@example.com", admin_token)
 
         forged_service = JwtTokenService(
             secret_key="a-completely-different-secret-32-bytes-plus",

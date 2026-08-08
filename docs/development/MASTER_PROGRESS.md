@@ -891,18 +891,77 @@ listing needs to surface role, not just identity/email/status.
 
 ---
 
+## Batch-24 — Admin bootstrap + authorization
+
+**Goal:** an Admin identity can now exist (seeded, never registered) and
+five endpoints that used to be reachable by anyone are now Admin-only.
+
+- [✅] `scripts/seed_admin.py` — new. Creates exactly one Active Admin
+      identity, straight through the domain layer (`Identity.create()` +
+      `.activate()`), never through HTTP — there is no request body
+      anywhere that can produce an "Admin" role
+      (`RegisterIdentity.SELF_SERVE_ROLES`, Batch-23b, excludes it).
+      Idempotent (`find_by_email()` guard first). Reads
+      `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD` straight from
+      `os.environ`, deliberately not from `ApplicationSettings` — adding
+      required settings fields for a one-off bootstrap script would
+      repeat the Batch-23 breaking-change pain for every other script
+      and test.
+- [✅] `apps/api/dependencies.py` — `require_admin`, layered on top of
+      `get_current_identity` (Batch-23): resolves the caller, then
+      checks `"Admin" in {role.name for role in identity.roles}`. 403,
+      not 401 — the caller has already proven who they are by this
+      point (a valid token resolving to a real identity); the problem is
+      "not allowed," not "who are you," so collapsing it back into 401
+      would be actively misleading (unlike `get_current_identity`'s own
+      deliberate 401-for-everything, which protects against
+      enumeration).
+- [✅] `apps/api/routers/identity.py` — `dependencies=[Depends(require_admin)]`
+      added to `activate`, `deactivate`, `lock`, `unlock`, and
+      `GET /{identity_id}`. The last one closes the exact gap flagged in
+      Batch-21: before this, any caller who knew or guessed a valid
+      identity id could fetch that identity's details. `register`,
+      `authenticate`, `GET /me` stay open (self-service, must work
+      before/without an Admin existing). `change-password` stays open
+      too, for now — it already requires knowing the current password,
+      which is its own form of proof; tightening it to "self-or-admin"
+      is a real future improvement, not silently done here.
+- [✅] `apps/api/tests/conftest.py` — new `admin_token` fixture: creates
+      an Active Admin identity directly (same pattern as
+      `seed_admin.py`), then logs in through the real
+      `POST /identities/authenticate` endpoint for a real bearer token —
+      so the fixture doubles as a check that the seeded identity can
+      actually log in, not just that it exists.
+- [✅] Every test that called `/activate` (or another now-protected
+      endpoint) without auth updated to pass `admin_token`:
+      `test_activate_endpoint.py`, `test_deactivate_endpoint.py`,
+      `test_lock_unlock_endpoints.py`,
+      `test_get_identity_details_endpoint.py`,
+      `test_authenticate_endpoint.py`'s `_register_and_activate`,
+      `test_me_endpoint.py`'s `_register_activate_and_login`,
+      `test_change_password_endpoint.py`'s success test.
+- [✅] New coverage per protected endpoint: missing token → 401, and
+      (for activate and GET details) a non-admin caller's own valid
+      token → 403 — proving `require_admin` actually discriminates, not
+      just that `get_current_identity` runs first.
+
+**Known gap, tracked not hidden:** `change-password` is not yet
+self-or-admin gated — anyone who knows the current password can change
+it regardless of whose identity it is. Acceptable for now (current
+password is itself a real credential check), but not the same guarantee
+`require_admin` gives the other five endpoints.
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-23 and Batch-23b ready to commit together (or
-  separately, if preferred — Batch-23b applies cleanly on top of
-  Batch-23 either way). **Remember to add `AUTH__SECRET_KEY` (and
-  friends) to your real `.env` before running anything.**
+➡ Batch-24 code complete, awaiting Prashant's `pytest` run and commit.
 
 ---
 
 ## Next Task
 
-➡ Batch-24 — Admin bootstrap + authorization (seed one Admin identity,
-  `require_admin` dependency, lock down the admin-only endpoints).
-  Batch-25's "list pending identities" endpoint must include each
-  identity's requested role so an Admin can actually review it.
+➡ Batch-25 — List pending identities (Admin-only endpoint + use case +
+  repository method). Must include each identity's requested role (a
+  Batch-23b-discovered requirement) so an Admin has something real to
+  evaluate, not just an id and a timestamp.
