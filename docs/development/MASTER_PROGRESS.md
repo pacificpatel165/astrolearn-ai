@@ -661,14 +661,36 @@ later.
 
 ---
 
+## Batch-19 — Activate endpoint ✅ Complete (2026-08-07)
+
+- [✅] `apps/api/routers/identity.py` — `POST /identities/{identity_id}/activate`
+      (UC-009). No request body, path param only, same thin shape as
+      the other two endpoints
+- [✅] **Real gap found and fixed while wiring it:** the path param was
+      first typed `str`, which would let a malformed id (e.g.
+      `/identities/not-a-uuid/activate`) reach `IdentityId.from_string()`
+      and raise `InvalidIdentityIdError` — a plain `ValueError`, not an
+      `IdentityDomainError`, so `errors.py`'s app-wide handler doesn't
+      cover it and it would have surfaced as an unhandled 500. Fixed by
+      typing the param `UUID` instead, so FastAPI/Pydantic rejects a
+      malformed id with a 422 before the use case ever runs — no new
+      exception-handler mapping needed
+- [✅] `apps/api/tests/test_activate_endpoint.py` — 200 success, 404
+      unknown id, 422 malformed id
+- [✅] `apps/api/tests/test_authenticate_endpoint.py` — `_register_and_activate`
+      now calls the real `POST /identities/{id}/activate` endpoint
+      instead of reaching into `SqlAlchemyIdentityRepository` directly —
+      the workaround flagged in Batch-17/Session 22 as temporary is gone
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-18 ready to commit.
+➡ None in progress — Batch-19 ready to commit.
 
 ---
 
 ## Next Task
 
-➡ Story 04 continues: wire the Activate endpoint (removes the test
-  workaround from Batch-17), or move on to another endpoint. Decide with
-  Prashant.
+➡ Story 04 continues: pick the next endpoint (Change Password, Lock,
+  Unlock, Get Identity Details, or Deactivate). Decide with Prashant.

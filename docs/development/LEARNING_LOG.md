@@ -12,6 +12,30 @@
 
 ---
 
+## Session 25 — 2026-08-07 — Batch-19: Activate endpoint, and a near-miss 500
+
+Wired `POST /identities/{identity_id}/activate` — same thin shape as the
+other two endpoints, no request body. Caught a real gap before it shipped:
+the path param was first typed `str`, which meant a malformed id would
+reach `IdentityId.from_string()` and raise `InvalidIdentityIdError`. That
+exception is a plain `ValueError`, not an `IdentityDomainError` — so
+`errors.py`'s app-wide handler, which only listens for the
+`IdentityDomainError` hierarchy, would never have caught it, and the
+request would have surfaced as an unhandled 500 instead of a sensible
+4xx. Fixed by typing the parameter `UUID` instead of `str` — FastAPI/
+Pydantic then rejects a malformed id automatically, with a 422, before
+the use case (or any domain exception) is ever involved. No new
+exception-handler mapping needed; the fix was choosing a more precise
+type at the boundary, not adding another `except`.
+
+Also made good on the note from Session 22: `test_authenticate_endpoint.py`'s
+`_register_and_activate` helper used to activate a row by reaching
+directly into `SqlAlchemyIdentityRepository`, because Activate had no
+endpoint yet. Now that it does, the helper just calls the real endpoint —
+one less place in the test suite that goes around the HTTP layer.
+
+---
+
 ## Session 24 — 2026-08-07 — Alembic deep-dive: how it actually works
 
 Before committing Batch-18, walked through Alembic's mechanics in detail

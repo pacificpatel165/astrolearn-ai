@@ -4,48 +4,39 @@ test_register_endpoint.py; `engine`/`session`/`client` fixtures live in
 conftest.py.
 
 AuthenticateIdentity requires an Active identity (Identity.record_login()
-refuses anything else), but Activate Identity has no HTTP endpoint yet
-(that's a later batch). So each test that needs a successful login
-registers via the real HTTP endpoint, then activates the resulting row
-directly through the domain/repository layer using the same `session`
-the test's `client` is wired to — going around the HTTP layer only for
-setup a real endpoint can't yet provide, not as a shortcut around what's
-actually being tested.
+refuses anything else). Batch-17 originally had to activate the
+registered row directly through the repository, since Activate had no
+HTTP endpoint yet. Batch-19 added POST /identities/{id}/activate, so this
+now goes through the real endpoint end to end — no more reaching around
+the HTTP layer for setup.
 """
 
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
-
-from domains.identity.src.value_objects import IdentityId
-from infrastructure.persistence import SqlAlchemyIdentityRepository
 
 _PASSWORD = "a-strong-password"
 
 
-def _register_and_activate(client: TestClient, session: Session, email: str) -> None:
-    response = client.post(
+def _register_and_activate(client: TestClient, email: str) -> None:
+    register_response = client.post(
         "/identities",
         json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
     )
-    assert response.status_code == 201
-    identity_id = response.json()["id"]
+    assert register_response.status_code == 201
+    identity_id = register_response.json()["id"]
 
-    repository = SqlAlchemyIdentityRepository(session)
-    identity = repository.find_by_id(IdentityId.from_string(identity_id))
-    assert identity is not None
-
-    identity.activate()
-    repository.save(identity)
+    activate_response = client.post(f"/identities/{identity_id}/activate")
+    assert activate_response.status_code == 200
+    assert activate_response.json()["status"] == "ACTIVE"
 
 
 class TestAuthenticateEndpoint:
     def test_authenticate_returns_200_with_the_identity(
-        self, client: TestClient, session: Session
+        self, client: TestClient
     ) -> None:
         email = "active.learner@example.com"
-        _register_and_activate(client, session, email)
+        _register_and_activate(client, email)
 
         response = client.post(
             "/identities/authenticate",
@@ -58,10 +49,10 @@ class TestAuthenticateEndpoint:
         assert body["status"] == "ACTIVE"
 
     def test_authenticate_rejects_wrong_password_with_401(
-        self, client: TestClient, session: Session
+        self, client: TestClient
     ) -> None:
         email = "wrong.password@example.com"
-        _register_and_activate(client, session, email)
+        _register_and_activate(client, email)
 
         response = client.post(
             "/identities/authenticate",
