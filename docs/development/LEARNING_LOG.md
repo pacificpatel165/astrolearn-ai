@@ -12,6 +12,31 @@
 
 ---
 
+## Session 28 — 2026-08-07 — Batch-22: Change Password, closing out the Identity endpoint sweep
+
+Last of the eight Identity use cases to get an HTTP endpoint. Nothing
+architecturally new — the request schema follows the same asymmetric
+pattern established for login (`current_password` isn't policy-checked
+at the schema level, only `new_password` is, matching how a presented
+credential and a set credential are different concerns), and every
+exception this endpoint can raise was already mapped in `errors.py`
+back in Batch-16. The success test is worth calling out on its own: it
+doesn't just assert 200, it activates the identity afterward and proves
+the *new* password logs in while the *old* one now gets a 401 — actually
+exercising the behavior change, not just trusting the status code.
+
+With this, every use case built under `apps/identity/` this whole
+project — eight of them, across 22 batches — is reachable over HTTP.
+Register, Authenticate, Activate, Deactivate, Lock, Unlock, Get Identity
+Details, Change Password. What's left in Identity's own catalogue
+(Verify Identity, Reset Password, Assign/Revoke Role) all need a
+capability that doesn't exist yet (verification tokens, real Role
+management) — genuinely separate pieces of work, not something to rush
+into to "finish" this sweep. Story 04's Identity slice is functionally
+done; next decision is where to point effort next.
+
+---
+
 ## Session 27 — 2026-08-07 — Batch-21: Get Identity Details, and a gap made visible on purpose
 
 Wired the first GET endpoint. Mechanically identical to every other

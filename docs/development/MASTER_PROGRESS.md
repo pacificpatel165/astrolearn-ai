@@ -729,15 +729,46 @@ the pattern three more times.
 
 ---
 
+## Batch-22 — Change Password endpoint ✅ Complete (2026-08-07) — Identity API surface complete
+
+- [✅] `apps/api/schemas/identity.py` — `ChangePasswordRequestSchema`.
+      Same asymmetry as `RegisterIdentityRequestSchema` vs.
+      `AuthenticateIdentityRequestSchema`: `current_password` has no
+      `min_length` (it's presented, like a login credential — wrong
+      should read 401, not 422); `new_password` only rules out an empty
+      string at the schema boundary, real policy stays in the domain
+      (`PlainPassword.from_string()`)
+- [✅] `apps/api/routers/identity.py` — `POST /identities/{id}/change-password`
+      (UC-004). Most exception paths of any endpoint so far, all already
+      covered by the existing app-wide handler — no new mapping needed:
+      404 (unknown id), 401 (wrong current password —
+      `CurrentPasswordIncorrectError`), 422 ×2 (weak new password,
+      new-password-same-as-current)
+- [✅] Tests — `test_change_password_endpoint.py`. The success test goes
+      further than "200 returned": it activates the identity and proves
+      the *new* password authenticates while the *old* one now gets
+      rejected with 401 — actual behavior change, not just a status code
+
+**All eight Identity use cases built in `apps/identity/` are now
+reachable over HTTP** (Register, Authenticate, Activate, Deactivate,
+Lock, Unlock, Get Identity Details, Change Password). Still pending, as
+tracked since Batch-16 (see `USE_CASES.md`'s catalogue): Verify Identity
+and Reset Password (need a verification-token capability), Assign/Revoke
+Role (need real Role management) — neither blocks anything built so far.
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-21 ready to commit.
+➡ None in progress — Batch-22 ready to commit. This closes out the
+  Identity endpoint sweep.
 
 ---
 
 ## Next Task
 
-➡ Story 04 continues: Batch-22 (Change Password) — the last remaining
-  Identity endpoint, needs its own request schema and has the most
-  exception cases (401 wrong current password, 422 weak/unchanged new
-  password).
+➡ TBD — decide with Prashant: Alembic migration for a real schema change
+  (nothing pending yet), the verification-token capability (unlocks
+  UC-002/005), real Role management (unlocks UC-006/007), a second
+  domain, or the GUI (the project's own stated "last" step, now that a
+  real API surface exists to build one against).

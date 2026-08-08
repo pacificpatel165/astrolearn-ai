@@ -51,6 +51,23 @@ class LockIdentityRequestSchema(BaseModel):
     locked_by: str = Field(min_length=1)
 
 
+class ChangePasswordRequestSchema(BaseModel):
+    """HTTP request body for POST /identities/{identity_id}/change-password.
+
+    Same asymmetry as registration vs. login: `current_password` has no
+    `min_length` (it's being *presented*, like a login password — a wrong
+    one should read as 401 CurrentPasswordIncorrectError, not a 422); the
+    real policy check (min length, and "must differ from current") is
+    still enforced by the domain via `PlainPassword.from_string()` and
+    `PasswordChangeService`, not duplicated here. `min_length=1` on
+    `new_password` only rules out an empty string at the schema boundary,
+    the same reasoning `RegisterIdentityRequestSchema.password` uses.
+    """
+
+    current_password: str
+    new_password: str = Field(min_length=1)
+
+
 class IdentityResponseSchema(BaseModel):
     """HTTP response body representing an Identity.
 

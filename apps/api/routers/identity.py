@@ -4,9 +4,11 @@ Batch-16 wired POST /identities (Register Identity, UC-001). Batch-17
 added POST /identities/authenticate (Authenticate Identity, UC-003).
 Batch-19 added POST /identities/{identity_id}/activate (Activate
 Identity, UC-009). Batch-20 added deactivate, lock, unlock. Batch-21
-adds GET /identities/{identity_id} (Get Identity Details, UC-011) — the
-last remaining endpoint, Change Password, gets its own batch since it
-needs its own request schema.
+added GET /identities/{identity_id} (Get Identity Details, UC-011).
+Batch-22 adds POST /identities/{identity_id}/change-password (UC-004) —
+the last of the eight use cases built in apps/identity/ to get an
+endpoint. Every Identity use case built so far is now reachable over
+HTTP.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from sqlalchemy.orm import Session
 from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
+    build_change_password,
     build_deactivate_identity,
     build_get_identity_details,
     build_lock_identity,
@@ -28,6 +31,7 @@ from apps.identity.composition import (
 from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
+    ChangePasswordRequest,
     DeactivateIdentityRequest,
     GetIdentityDetailsRequest,
     LockIdentityRequest,
@@ -38,6 +42,7 @@ from apps.identity.use_cases import (
 from ..dependencies import get_db_session
 from ..schemas.identity import (
     AuthenticateIdentityRequestSchema,
+    ChangePasswordRequestSchema,
     IdentityResponseSchema,
     LockIdentityRequestSchema,
     RegisterIdentityRequestSchema,
@@ -240,5 +245,40 @@ def get_identity_details(
     use_case = build_get_identity_details(session)
 
     result = use_case.execute(GetIdentityDetailsRequest(identity_id=str(identity_id)))
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/change-password",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def change_password(
+    identity_id: UUID,
+    body: ChangePasswordRequestSchema,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Change an Identity's password (UC-004).
+
+    The most exception paths of any endpoint so far, all already mapped
+    by the app-wide handler in errors.py: IdentityNotFoundError (404),
+    CurrentPasswordIncorrectError (401 — wrong current password, same
+    status family as a failed login, for the same reason: it's a
+    rejected credential), InvalidPasswordPolicyError (422 — new password
+    too short) and NewPasswordMustDifferFromCurrentError (422 — new
+    password same as current, checked by re-verifying the new plaintext
+    against the old hash, since bcrypt salts every hash so hash equality
+    never works — see PasswordChangeService's own docstring).
+    """
+    use_case = build_change_password(session)
+
+    result = use_case.execute(
+        ChangePasswordRequest(
+            identity_id=str(identity_id),
+            current_password=body.current_password,
+            new_password=body.new_password,
+        )
+    )
 
     return IdentityResponseSchema.from_identity(result.identity)
