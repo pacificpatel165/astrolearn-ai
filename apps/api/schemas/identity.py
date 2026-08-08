@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, EmailStr, Field
 
-from domains.identity.src.value_objects import ActorType
+from domains.identity.src.value_objects import ActorType, LockReason
 
 if TYPE_CHECKING:
     from domains.identity.src.aggregates import Identity
@@ -34,6 +34,21 @@ class AuthenticateIdentityRequestSchema(BaseModel):
 
     email: EmailStr
     password: str
+
+
+class LockIdentityRequestSchema(BaseModel):
+    """HTTP request body for POST /identities/{identity_id}/lock.
+
+    `reason` typed as the domain's own `LockReason` enum (same reasoning
+    as `RegisterIdentityRequestSchema.actor_type`) — FastAPI/Pydantic
+    rejects a value outside the closed set with a 422 automatically,
+    before `LockIdentity.execute()` ever runs. No `locked_at` field: the
+    use case sets that itself to "now", never trusting a caller-supplied
+    timestamp (see LockIdentity's own docstring).
+    """
+
+    reason: LockReason
+    locked_by: str = Field(min_length=1)
 
 
 class IdentityResponseSchema(BaseModel):

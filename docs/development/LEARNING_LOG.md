@@ -12,6 +12,26 @@
 
 ---
 
+## Session 26 — 2026-08-07 — Batch-20: three endpoints in one pass
+
+Prashant asked to plan out the five remaining endpoints and group the
+small ones together. Split into three batches: this one (Deactivate,
+Lock, Unlock — all mechanically identical to Batch-19's Activate, no new
+design questions), then Get Identity Details on its own (a GET, a
+different enough shape), then Change Password on its own (needs its own
+request schema and has the most exception cases of anything left).
+
+Nothing new architecturally here — every decision (UUID-typed path
+params, letting the app-wide handler cover domain exceptions, enums on
+request schemas so Pydantic rejects bad values before the endpoint body
+runs) was already established in Batch-19/20's earlier siblings. The one
+new schema, `LockIdentityRequestSchema`, reuses the `LockReason` enum
+directly as the field type — same trick as `actor_type` on registration
+— so an invalid lock reason gets rejected as a 422 by Pydantic itself,
+never reaching `LockIdentity.execute()` at all.
+
+---
+
 ## Session 25 — 2026-08-07 — Batch-19: Activate endpoint, and a near-miss 500
 
 Wired `POST /identities/{identity_id}/activate` — same thin shape as the

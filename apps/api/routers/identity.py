@@ -2,11 +2,11 @@
 
 Batch-16 wired POST /identities (Register Identity, UC-001). Batch-17
 added POST /identities/authenticate (Authenticate Identity, UC-003).
-Batch-19 adds POST /identities/{identity_id}/activate (Activate Identity,
-UC-009). The remaining five use cases already built in apps/identity/
-(Change Password, Lock, Unlock, Get Identity Details, Deactivate) each
-get their own endpoint in a later batch — one at a time, same as every
-other batch this project has done, rather than wiring all eight at once.
+Batch-19 added POST /identities/{identity_id}/activate (Activate
+Identity, UC-009). Batch-20 adds three more: deactivate, lock, unlock.
+Get Identity Details (GET) and Change Password each get their own
+later batch — one GET endpoint and one endpoint needing its own request
+schema are different enough shapes to warrant separate passes.
 """
 
 from __future__ import annotations
@@ -19,18 +19,25 @@ from sqlalchemy.orm import Session
 from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
+    build_deactivate_identity,
+    build_lock_identity,
     build_register_identity,
+    build_unlock_identity,
 )
 from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
+    DeactivateIdentityRequest,
+    LockIdentityRequest,
     RegisterIdentityRequest,
+    UnlockIdentityRequest,
 )
 
 from ..dependencies import get_db_session
 from ..schemas.identity import (
     AuthenticateIdentityRequestSchema,
     IdentityResponseSchema,
+    LockIdentityRequestSchema,
     RegisterIdentityRequestSchema,
 )
 
@@ -123,5 +130,82 @@ def authenticate_identity(
     result = use_case.execute(
         AuthenticateIdentityRequest(email=body.email, password=body.password)
     )
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/deactivate",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def deactivate_identity(
+    identity_id: UUID,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Deactivate an Identity by id (UC-010).
+
+    Same shape as activate_identity above, including the `UUID` path
+    param typing for the same reason (a clean 422 on a malformed id,
+    not an unhandled 500). Unlike activate, `Identity.deactivate()` has
+    no "must currently be X" precondition — it works from any status —
+    so the only failure mode here is IdentityNotFoundError (404).
+    """
+    use_case = build_deactivate_identity(session)
+
+    result = use_case.execute(DeactivateIdentityRequest(identity_id=str(identity_id)))
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/lock",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def lock_identity(
+    identity_id: UUID,
+    body: LockIdentityRequestSchema,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Lock an Identity by id (UC-008).
+
+    `locked_at` is never accepted from the request — LockIdentity sets
+    it itself to "now", the same rule the use case already enforces.
+    IdentityNotFoundError (404) and InvalidIdentityStateError (409 — only
+    Active identities can be locked) are translated by the app-wide
+    handler; a malformed `reason` is rejected by the schema itself (422)
+    before this function body even runs.
+    """
+    use_case = build_lock_identity(session)
+
+    result = use_case.execute(
+        LockIdentityRequest(
+            identity_id=str(identity_id),
+            reason=body.reason,
+            locked_by=body.locked_by,
+        )
+    )
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/unlock",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def unlock_identity(
+    identity_id: UUID,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Unlock an Identity by id — companion to UC-008, not its own
+    numbered use case (see UnlockIdentity's own docstring for why).
+    No-ops unless the identity is currently Locked; only real failure
+    mode here is IdentityNotFoundError (404).
+    """
+    use_case = build_unlock_identity(session)
+
+    result = use_case.execute(UnlockIdentityRequest(identity_id=str(identity_id)))
 
     return IdentityResponseSchema.from_identity(result.identity)

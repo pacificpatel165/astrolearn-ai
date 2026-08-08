@@ -684,13 +684,39 @@ later.
 
 ---
 
+## Batch-20 — Deactivate + Lock + Unlock endpoints ✅ Complete (2026-08-07)
+
+- [✅] `apps/api/routers/identity.py` — three new endpoints:
+      `POST /identities/{id}/deactivate` (UC-010, no body),
+      `POST /identities/{id}/lock` (UC-008, body: reason + locked_by),
+      `POST /identities/{id}/unlock` (companion to UC-008, no body).
+      All three follow the `UUID`-typed path param pattern established
+      in Batch-19 (malformed id -> automatic 422, not an unhandled 500)
+- [✅] `apps/api/schemas/identity.py` — `LockIdentityRequestSchema`.
+      `reason` is typed as the domain's own `LockReason` enum (same
+      pattern as `actor_type` on registration) — an invalid reason
+      string is rejected by Pydantic with a 422 before the endpoint body
+      even runs, no extra exception mapping needed. No `locked_at`
+      field — the use case sets that itself, request can't override it
+- [✅] Tests — `test_deactivate_endpoint.py` (200, works from Pending
+      without activating first — the HTTP-level proof of
+      `deactivate()`'s deliberately-no-precondition rule, 404, 422),
+      `test_lock_unlock_endpoints.py` (lock 200/409-not-Active/
+      422-bad-reason/404, unlock 200/404)
+
+Planned as one batch since all three are mechanically identical to
+Batch-19's Activate endpoint — no new design decisions, just repeating
+the pattern three more times.
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-19 ready to commit.
+➡ None in progress — Batch-20 ready to commit.
 
 ---
 
 ## Next Task
 
-➡ Story 04 continues: pick the next endpoint (Change Password, Lock,
-  Unlock, Get Identity Details, or Deactivate). Decide with Prashant.
+➡ Story 04 continues: Batch-21 (Get Identity Details, GET endpoint),
+  then Batch-22 (Change Password, needs its own request schema).
