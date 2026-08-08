@@ -69,3 +69,70 @@ class TestRegisterEndpoint:
 
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
+
+
+class TestRequestedRole:
+    """Batch-23b: self-serve role selection.
+
+    IdentityResponseSchema doesn't expose role yet (a known gap — Batch-25's
+    admin-facing "list pending" endpoint is where role actually needs to
+    become visible, so an Admin can review what's being claimed). These
+    tests can only confirm accept/reject at the HTTP boundary, not that
+    the specific requested role landed on the identity — that's covered
+    at the domain level in apps/identity/tests/test_register_identity.py.
+    """
+
+    def test_omitting_requested_role_still_succeeds(self, client: TestClient) -> None:
+        response = client.post(
+            "/identities",
+            json={
+                "email": "default.role@example.com",
+                "password": "a-strong-password",
+                "actor_type": "USER",
+            },
+        )
+
+        assert response.status_code == 201
+
+    def test_accepts_parent_and_teacher(self, client: TestClient) -> None:
+        for role, email in [
+            ("Parent", "parent.role@example.com"),
+            ("Teacher", "teacher.role@example.com"),
+        ]:
+            response = client.post(
+                "/identities",
+                json={
+                    "email": email,
+                    "password": "a-strong-password",
+                    "actor_type": "USER",
+                    "requested_role": role,
+                },
+            )
+
+            assert response.status_code == 201, role
+
+    def test_rejects_admin_with_422(self, client: TestClient) -> None:
+        response = client.post(
+            "/identities",
+            json={
+                "email": "aspiring.admin@example.com",
+                "password": "a-strong-password",
+                "actor_type": "USER",
+                "requested_role": "Admin",
+            },
+        )
+
+        assert response.status_code == 422
+
+    def test_rejects_an_unrecognized_role_with_422(self, client: TestClient) -> None:
+        response = client.post(
+            "/identities",
+            json={
+                "email": "nonsense.role@example.com",
+                "password": "a-strong-password",
+                "actor_type": "USER",
+                "requested_role": "Astronaut",
+            },
+        )
+
+        assert response.status_code == 422

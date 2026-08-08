@@ -841,11 +841,62 @@ time.
 
 ---
 
+**Post-Batch-23 fixes (2026-08-07):** `.env.example` had carried stale
+flat-style keys (`APP_NAME`, `POSTGRES_HOST`, ...) since before this
+session that never actually matched `env_nested_delimiter="__"` —
+rewritten to match the real `.env` convention exactly
+(`APP__NAME`, `PERSISTENCE__HOST`, ...), including the Redis/MinIO/Qdrant
+sections that were missing the corresponding real-config names entirely.
+Also fixed 8 `InsecureKeyLengthWarning`s in the JWT tests — the literal
+test secret keys were under PyJWT's 32-byte recommended minimum for
+HS256; lengthened them, which is both the fix and the actually-correct
+practice (not a suppression).
+
+---
+
+## Batch-23b — Self-serve role selection ✅ Complete (2026-08-07)
+
+Prashant's scalability question (how do Parent/Teacher fit in later)
+surfaced a real gap: `RegisterIdentity` always hardcoded the "Student"
+role regardless of what the caller asked for — `ActorType` was already
+caller-supplied, but the actual role never was.
+
+- [✅] `domains/identity/src/exceptions/identity_exceptions.py` —
+      `RoleNotEligibleForSelfRegistrationError`, raised when a
+      self-registering caller requests a role outside the safe subset
+- [✅] `apps/identity/use_cases/register_identity.py` —
+      `SELF_SERVE_ROLES = frozenset({"Student", "Parent", "Teacher"})`
+      (Admin deliberately excluded — self-registration choosing its own
+      privilege level would defeat the whole point of the Admin-approval
+      model). `RegisterIdentityRequest.requested_role: str = "Student"` —
+      defaults preserve every existing call site's old behavior
+      unchanged, nothing breaks by omitting it
+- [✅] `apps/api/schemas/identity.py` — `SelfServeRole` enum (Student/
+      Parent/Teacher only) on `RegisterIdentityRequestSchema`, giving an
+      automatic 422 for "Admin" or anything else at the HTTP boundary,
+      before the use case's own check (defense-in-depth, not redundant —
+      the use case is reachable from things that aren't this API too)
+- [✅] `apps/api/errors.py` — `RoleNotEligibleForSelfRegistrationError`
+      mapped to 422
+- [✅] Tests — domain-level (`test_register_identity.py`: defaults to
+      Student, accepts Student/Parent/Teacher, rejects Admin, rejects an
+      unrecognized role) and HTTP-level (`test_register_endpoint.py`:
+      same coverage, plus confirms omitting the field still works)
+
+**Known gap, tracked not hidden:** `IdentityResponseSchema` still doesn't
+expose role at all — an Admin reviewing the pending queue (Batch-25) has
+no way yet to see what role someone claimed at signup, which is exactly
+the information that review is supposed to be based on. Batch-25's
+listing needs to surface role, not just identity/email/status.
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-23 ready to commit. **Remember to add
-  `AUTH__SECRET_KEY` (and friends) to your real `.env` before running
-  anything** — see the breaking-change note above.
+➡ None in progress — Batch-23 and Batch-23b ready to commit together (or
+  separately, if preferred — Batch-23b applies cleanly on top of
+  Batch-23 either way). **Remember to add `AUTH__SECRET_KEY` (and
+  friends) to your real `.env` before running anything.**
 
 ---
 
@@ -853,3 +904,5 @@ time.
 
 ➡ Batch-24 — Admin bootstrap + authorization (seed one Admin identity,
   `require_admin` dependency, lock down the admin-only endpoints).
+  Batch-25's "list pending identities" endpoint must include each
+  identity's requested role so an Admin can actually review it.

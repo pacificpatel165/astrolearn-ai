@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from domains.identity.src.aggregates import Identity
 from domains.identity.src.entities import Role
 from domains.identity.src.events import DomainEvent
+from domains.identity.src.exceptions import RoleNotEligibleForSelfRegistrationError
 from domains.identity.src.repositories import IdentityRepository, PasswordHasher
 from domains.identity.src.services import EmailUniquenessChecker
 from domains.identity.src.value_objects import (
@@ -26,14 +27,35 @@ from domains.identity.src.value_objects import (
     RoleName,
 )
 
+# Batch-23b: the closed set of roles a self-registering identity may
+# claim for itself. Admin is deliberately excluded — self-registration
+# choosing its own privilege level would defeat the entire point of the
+# Admin-approval model this project settled on (see MASTER_PROGRESS.md's
+# "Roadmap Checkpoint — Admin-Approval Direction"). Every self-registered
+# identity, regardless of claimed role, still lands in
+# PENDING_VERIFICATION and needs an Admin to activate it — that approval
+# step is where "is this person actually a Teacher" gets checked, not
+# here. Lives on the use case, not RoleName itself: this is a UC-001-
+# specific policy about self-registration, not a general constraint on
+# what a role name can be (RoleName remains free text, since Admin can
+# still assign arbitrary roles once real Role management exists).
+SELF_SERVE_ROLES: frozenset[str] = frozenset({"Student", "Parent", "Teacher"})
+
 
 @dataclass(frozen=True, slots=True)
 class RegisterIdentityRequest:
-    """Input for the Register Identity use case."""
+    """Input for the Register Identity use case.
+
+    `requested_role` defaults to "Student" — the behavior every caller
+    got before this field existed — so no existing call site breaks by
+    omitting it. Must be one of SELF_SERVE_ROLES; anything else
+    (including "Admin") raises RoleNotEligibleForSelfRegistrationError.
+    """
 
     email: str
     password: str
     actor_type: ActorType
+    requested_role: str = "Student"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,15 +108,23 @@ class RegisterIdentity:
         plain_password = PlainPassword.from_string(request.password)
         password_hash = self._password_hasher.hash(plain_password.value)
 
+        if request.requested_role not in SELF_SERVE_ROLES:
+            raise RoleNotEligibleForSelfRegistrationError(
+                f"'{request.requested_role}' cannot be self-assigned at "
+                f"registration. Allowed: {sorted(SELF_SERVE_ROLES)}."
+            )
+
         # NOTE: Role management doesn't exist as its own capability yet
-        # (no RoleRepository, no way to look up a shared "Student" role).
-        # Every self-registered identity gets a freshly constructed
-        # Student role inline, as a deliberate placeholder — revisit once
-        # Role/Permission management is built out as a real use case.
-        default_role = Role.create(
-            name=RoleName.from_string("Student"),
+        # (no RoleRepository, no way to look up a shared, pre-existing
+        # Role by name). Every self-registered identity gets a freshly
+        # constructed Role inline, as a deliberate placeholder — revisit
+        # once Role/Permission management is built out as a real use
+        # case (e.g. so two Students share one "Student" Role row rather
+        # than each getting their own).
+        requested_role = Role.create(
+            name=RoleName.from_string(request.requested_role),
             description=Description.from_string(
-                "Default role assigned on self-registration."
+                f"{request.requested_role} role assigned on self-registration."
             ),
         )
 
@@ -102,7 +132,7 @@ class RegisterIdentity:
             email=email,
             actor_type=request.actor_type,
             password_hash=password_hash,
-            roles={default_role},
+            roles={requested_role},
         )
 
         self._repository.save(identity)

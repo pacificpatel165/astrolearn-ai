@@ -12,6 +12,48 @@
 
 ---
 
+## Session 30 — 2026-08-07 — .env drift fixed, JWT warnings fixed, self-serve roles
+
+Cleaned up two loose ends from Batch-23 before moving on. First, a real
+`.env` failure: `get_settings()` came back with every section except
+`auth` missing, which turned out to be Prashant catching his own
+mid-edit `.env` before it was fully restored — his actual file was
+correct once shared in full. Used it as the reference to finally fix
+`.env.example`'s long-standing drift (flat `APP_NAME`-style keys that
+never matched `env_nested_delimiter="__"`, present since before this
+session) — rewritten to match the real nested convention, including
+Redis/MinIO/Qdrant sections that were incomplete. Second, 8
+`InsecureKeyLengthWarning`s from PyJWT — fixed by lengthening the
+literal test secret keys past 32 bytes, which is the actually-correct
+practice, not a suppressed warning.
+
+Then Prashant raised a real scalability question: how does this support
+Parent/Teacher later, not just Student? Turned out `ActorType` was
+already caller-supplied, but the *role* (Student/Teacher/Parent/Admin —
+a different concept entirely) was hardcoded in `RegisterIdentity` this
+whole time. Letting self-registration freely choose a role would reopen
+the exact hole the Admin-approval decision just closed — anyone could
+register as "Admin" directly. Landed on a safe subset: Student, Parent,
+and Teacher are self-selectable (defaulting to Student, unchanged
+behavior for every existing caller); Admin never is. Enforced twice,
+deliberately not redundantly: a `SelfServeRole` enum at the API schema
+boundary (fast 422, keeps bad values out of the OpenAPI docs entirely),
+and a `SELF_SERVE_ROLES` allow-list inside `RegisterIdentity` itself
+(the actual enforcement, reachable by anything that calls the use case,
+not just this API).
+
+The interesting design question wasn't "how to validate a role" — it was
+"who actually vets a claimed role like Teacher?" Answer: nobody does at
+registration time. Every self-registered identity, whatever role it
+claims, still lands in `PENDING_VERIFICATION` and needs an Admin to
+activate it — that approval step *is* the vetting, not a separate check.
+Which means Batch-25's pending-identities list has a new requirement
+that wasn't obvious before this conversation: it needs to show the
+requested role, or an Admin has nothing to actually evaluate when
+deciding whether to approve someone claiming to be a Teacher.
+
+---
+
 ## Session 29 — 2026-08-07 — GUI direction settled, and Batch-23: real sessions
 
 Long planning conversation before any code this session. Prashant's

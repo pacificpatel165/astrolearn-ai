@@ -75,8 +75,11 @@ def register_identity(
 
     Thin by design: parse -> build the real use case from the composition
     root -> execute -> project the result. No business logic lives here;
-    EmailAlreadyRegisteredError and InvalidPasswordPolicyError (raised
-    deeper in RegisterIdentity) are translated to HTTP responses by the
+    EmailAlreadyRegisteredError, InvalidPasswordPolicyError, and
+    RoleNotEligibleForSelfRegistrationError (raised deeper in
+    RegisterIdentity — the latter defense-in-depth, since
+    `body.requested_role`'s `SelfServeRole` type already keeps "Admin"
+    out at the schema level) are translated to HTTP responses by the
     app-wide handler in errors.py, not caught here.
     """
     use_case = build_register_identity(session)
@@ -86,6 +89,7 @@ def register_identity(
             email=body.email,
             password=body.password,
             actor_type=body.actor_type,
+            requested_role=body.requested_role,
         )
     )
 

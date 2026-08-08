@@ -22,6 +22,7 @@ from .identity_exceptions import (
     InvalidLockReasonError,
     InvalidPasswordPolicyError,
     NewPasswordMustDifferFromCurrentError,
+    RoleNotEligibleForSelfRegistrationError,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "InvalidLockReasonError",
     "InvalidPasswordPolicyError",
     "NewPasswordMustDifferFromCurrentError",
+    "RoleNotEligibleForSelfRegistrationError",
 ]

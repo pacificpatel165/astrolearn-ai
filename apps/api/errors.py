@@ -20,8 +20,13 @@ Status choices, and why:
 - CurrentPasswordIncorrectError -> 401 Unauthorized: wrong credential
   supplied for a known identity.
 - InvalidPasswordPolicyError, InvalidLockReasonError,
-  NewPasswordMustDifferFromCurrentError -> 422 Unprocessable Entity: the
+  NewPasswordMustDifferFromCurrentError,
+  RoleNotEligibleForSelfRegistrationError -> 422 Unprocessable Entity: the
   request was well-formed JSON but the *value* fails a domain rule.
+  (RoleNotEligibleForSelfRegistrationError is defense-in-depth here —
+  `SelfServeRole` at the schema boundary already keeps "Admin" out with
+  its own 422, so this mapping mostly matters for callers that bypass
+  the schema, e.g. a future script calling RegisterIdentity directly.)
 - InvalidIdentityStateError -> 409 Conflict: the operation is valid in
   general but not for this identity's current state (e.g. activating a
   Locked identity).
@@ -44,6 +49,7 @@ from domains.identity.src.exceptions import (
     InvalidLockReasonError,
     InvalidPasswordPolicyError,
     NewPasswordMustDifferFromCurrentError,
+    RoleNotEligibleForSelfRegistrationError,
 )
 
 _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
@@ -54,6 +60,7 @@ _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     InvalidPasswordPolicyError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidLockReasonError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NewPasswordMustDifferFromCurrentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    RoleNotEligibleForSelfRegistrationError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidIdentityStateError: status.HTTP_409_CONFLICT,
 }
 

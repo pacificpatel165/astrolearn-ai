@@ -15,6 +15,7 @@ from domains.identity.src.events import IdentityRegistered
 from domains.identity.src.exceptions import (
     EmailAlreadyRegisteredError,
     InvalidPasswordPolicyError,
+    RoleNotEligibleForSelfRegistrationError,
 )
 from domains.identity.src.services import EmailUniquenessChecker
 from domains.identity.src.value_objects import ActorType, IdentityStatus
@@ -97,6 +98,62 @@ class TestRegisterIdentity:
         )
 
         assert len(result.identity.roles) == 1
+
+    def test_defaults_to_student_when_no_role_is_requested(
+        self, register_identity
+    ) -> None:
+        result = register_identity.execute(
+            RegisterIdentityRequest(
+                email="student@example.com",
+                password="correct horse battery staple",
+                actor_type=ActorType.USER,
+            )
+        )
+
+        (role,) = result.identity.roles
+        assert role.name.value == "Student"
+
+    @pytest.mark.parametrize("requested_role", ["Student", "Parent", "Teacher"])
+    def test_accepts_every_self_serve_role(
+        self, register_identity, requested_role: str
+    ) -> None:
+        result = register_identity.execute(
+            RegisterIdentityRequest(
+                email=f"{requested_role.lower()}@example.com",
+                password="correct horse battery staple",
+                actor_type=ActorType.USER,
+                requested_role=requested_role,
+            )
+        )
+
+        (role,) = result.identity.roles
+        assert role.name.value == requested_role
+
+    def test_raises_when_admin_is_requested_at_self_registration(
+        self, register_identity
+    ) -> None:
+        with pytest.raises(RoleNotEligibleForSelfRegistrationError):
+            register_identity.execute(
+                RegisterIdentityRequest(
+                    email="aspiring.admin@example.com",
+                    password="correct horse battery staple",
+                    actor_type=ActorType.USER,
+                    requested_role="Admin",
+                )
+            )
+
+    def test_raises_when_an_unrecognized_role_is_requested(
+        self, register_identity
+    ) -> None:
+        with pytest.raises(RoleNotEligibleForSelfRegistrationError):
+            register_identity.execute(
+                RegisterIdentityRequest(
+                    email="nonsense.role@example.com",
+                    password="correct horse battery staple",
+                    actor_type=ActorType.USER,
+                    requested_role="Astronaut",
+                )
+            )
 
     def test_returns_identity_registered_event(self, register_identity) -> None:
         result = register_identity.execute(

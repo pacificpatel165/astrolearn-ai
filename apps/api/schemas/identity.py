@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, EmailStr, Field
@@ -13,12 +14,31 @@ if TYPE_CHECKING:
     from domains.identity.src.aggregates import Identity
 
 
+class SelfServeRole(StrEnum):
+    """The closed set of roles choosable at self-registration — Batch-23b.
+
+    Deliberately a *separate* enum from the domain's `RoleName` (which
+    stays free text, since an Admin can grant arbitrary roles once real
+    Role management exists) and from `apps.identity.use_cases
+    .register_identity.SELF_SERVE_ROLES` (the use case's own plain-string
+    allow-list, checked again there as the real enforcement — this enum
+    only makes the *safe* subset visible in the OpenAPI schema and
+    rejects anything else, including "Admin", with an automatic 422
+    before the request even reaches the use case).
+    """
+
+    STUDENT = "Student"
+    PARENT = "Parent"
+    TEACHER = "Teacher"
+
+
 class RegisterIdentityRequestSchema(BaseModel):
     """HTTP request body for POST /identities."""
 
     email: EmailStr
     password: str = Field(min_length=1)
     actor_type: ActorType = ActorType.USER
+    requested_role: SelfServeRole = SelfServeRole.STUDENT
 
 
 class AuthenticateIdentityRequestSchema(BaseModel):

@@ -67,6 +67,21 @@ class CurrentPasswordIncorrectError(IdentityDomainError):
     """
 
 
+class RoleNotEligibleForSelfRegistrationError(IdentityDomainError):
+    """Raised when a self-registering identity requests a role outside
+    the safe self-serve allow-list (see RegisterIdentity's own
+    docstring).
+
+    Not the same problem InvalidRoleNameError guards: that one is about
+    a role name failing basic structural validity (empty, too long).
+    This one is about a *structurally valid* role name that a
+    self-registering caller simply isn't allowed to grant themselves —
+    Admin above all. Elevated roles are only ever assigned by an Admin
+    after the fact (once real Role management exists), never claimed at
+    signup.
+    """
+
+
 class NewPasswordMustDifferFromCurrentError(IdentityDomainError):
     """Raised by Change Password when the new password matches the
     current one.
