@@ -12,6 +12,29 @@
 
 ---
 
+## Session 27 — 2026-08-07 — Batch-21: Get Identity Details, and a gap made visible on purpose
+
+Wired the first GET endpoint. Mechanically identical to every other
+by-id endpoint (UUID path param, app-wide exception handler), but worth
+noting for a different reason: `GetIdentityDetails`' own docstring, since
+Batch-14, has flagged that UC-011's "caller must be authorized" rule has
+nothing to enforce it — there's no authenticated-caller concept anywhere
+in this codebase. That gap was inert while the use case was only
+reachable from a script or pytest. The moment it became an HTTP GET
+endpoint, it turned into something real: right now, anyone who knows or
+can guess a UUID can fetch that identity's details, no auth required.
+
+Deliberately not fixed here. Bolting on a fake "is authorized" check
+with nothing behind it would be worse than leaving it explicit — it
+would look like the gap was addressed when it wasn't. Documented directly
+in the endpoint's own docstring instead, so it's visible to anyone
+reading the code, not just buried in a much older batch's notes. Real
+authorization (whatever that ends up meaning — API keys, sessions,
+something else) is its own capability to design deliberately, not
+something to fake as a side effect of wiring an unrelated endpoint.
+
+---
+
 ## Session 26 — 2026-08-07 — Batch-20: three endpoints in one pass
 
 Prashant asked to plan out the five remaining endpoints and group the

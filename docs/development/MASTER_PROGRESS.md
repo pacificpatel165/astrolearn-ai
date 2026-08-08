@@ -710,13 +710,34 @@ the pattern three more times.
 
 ---
 
+## Batch-21 — Get Identity Details endpoint ✅ Complete (2026-08-07)
+
+- [✅] `apps/api/routers/identity.py` — `GET /identities/{identity_id}`
+      (UC-011). The first GET endpoint: read-only, no body, `UUID`-typed
+      path param same as every other by-id endpoint. `IdentityNotFoundError`
+      -> 404 via the app-wide handler
+- [✅] **Gap made explicit, not fixed:** `GetIdentityDetails`' own
+      docstring already flagged UC-011's "caller must be authorized" rule
+      as unenforced (no authenticated-caller/session concept exists yet).
+      This endpoint is the first place that gap becomes reachable over
+      HTTP — any caller who knows or guesses a valid id can fetch its
+      details. Documented directly in the endpoint's own docstring rather
+      than silently shipping it; not fixed here, since authorization is
+      its own capability, not a placeholder check to bolt on
+- [✅] Tests — `test_get_identity_details_endpoint.py` (200 with correct
+      body, 404 unknown id, 422 malformed id)
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-20 ready to commit.
+➡ None in progress — Batch-21 ready to commit.
 
 ---
 
 ## Next Task
 
-➡ Story 04 continues: Batch-21 (Get Identity Details, GET endpoint),
-  then Batch-22 (Change Password, needs its own request schema).
+➡ Story 04 continues: Batch-22 (Change Password) — the last remaining
+  Identity endpoint, needs its own request schema and has the most
+  exception cases (401 wrong current password, 422 weak/unchanged new
+  password).

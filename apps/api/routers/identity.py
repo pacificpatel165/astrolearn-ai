@@ -3,10 +3,10 @@
 Batch-16 wired POST /identities (Register Identity, UC-001). Batch-17
 added POST /identities/authenticate (Authenticate Identity, UC-003).
 Batch-19 added POST /identities/{identity_id}/activate (Activate
-Identity, UC-009). Batch-20 adds three more: deactivate, lock, unlock.
-Get Identity Details (GET) and Change Password each get their own
-later batch — one GET endpoint and one endpoint needing its own request
-schema are different enough shapes to warrant separate passes.
+Identity, UC-009). Batch-20 added deactivate, lock, unlock. Batch-21
+adds GET /identities/{identity_id} (Get Identity Details, UC-011) — the
+last remaining endpoint, Change Password, gets its own batch since it
+needs its own request schema.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from apps.identity.composition import (
     build_activate_identity,
     build_authenticate_identity,
     build_deactivate_identity,
+    build_get_identity_details,
     build_lock_identity,
     build_register_identity,
     build_unlock_identity,
@@ -28,6 +29,7 @@ from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AuthenticateIdentityRequest,
     DeactivateIdentityRequest,
+    GetIdentityDetailsRequest,
     LockIdentityRequest,
     RegisterIdentityRequest,
     UnlockIdentityRequest,
@@ -207,5 +209,36 @@ def unlock_identity(
     use_case = build_unlock_identity(session)
 
     result = use_case.execute(UnlockIdentityRequest(identity_id=str(identity_id)))
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.get(
+    "/{identity_id}",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def get_identity_details(
+    identity_id: UUID,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Get an Identity's details by id (UC-011).
+
+    The only GET so far — read-only, no domain service, nothing mutated.
+    IdentityNotFoundError (404) is translated by the app-wide handler.
+
+    **Known gap, tracked not hidden:** UC-011's own docstring flags that
+    its second business rule — "caller must be authorized" — has no way
+    to be enforced yet, since there's no authenticated-caller/session
+    concept anywhere in this codebase. This endpoint is the first place
+    that gap becomes reachable over HTTP: right now, *any* caller who
+    knows or guesses a valid identity id can fetch that identity's
+    details. Not fixed here — authorization is its own capability, not
+    something to fake with a placeholder check — but worth being
+    explicit about rather than letting it go unnoticed.
+    """
+    use_case = build_get_identity_details(session)
+
+    result = use_case.execute(GetIdentityDetailsRequest(identity_id=str(identity_id)))
 
     return IdentityResponseSchema.from_identity(result.identity)
