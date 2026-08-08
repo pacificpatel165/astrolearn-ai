@@ -9,6 +9,13 @@ availability wasn't confirmed when this batch started (see
 `MASTER_PROGRESS.md`), so every test in this module is *skipped*, not
 failed, if the database configured by `PERSISTENCE__*` in `.env` isn't
 reachable.
+
+**Batch-18 note:** the `engine` fixture below still builds its own schema
+via `Base.metadata.create_all()` rather than running Alembic migrations —
+same reasoning as `apps/api/tests/conftest.py`: Alembic
+(`alembic/versions/`) governs real schema evolution, tests build a
+throwaway schema straight from current ORM metadata for speed and
+independence from migration state.
 """
 
 from __future__ import annotations

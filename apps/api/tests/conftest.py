@@ -3,6 +3,16 @@
 Extracted out of test_register_endpoint.py once a second endpoint test
 module needed the exact same real-Postgres-backed TestClient setup —
 one `engine`/`client` fixture pair, not copy-pasted per test file.
+
+**Batch-18 note:** this still calls `Base.metadata.create_all()`
+directly, on purpose, rather than running Alembic migrations before each
+test session. Alembic (alembic/versions/) is the source of truth for
+*real* dev/local-run schema evolution; tests build their own throwaway
+schema straight from the current ORM metadata because that's faster and
+because a test run failing due to an out-of-date migration would be
+confusing a hermetic-enough test suite shouldn't have to reason about.
+The two are expected to describe the same schema — if they ever drift,
+that's a sign a migration is missing, not that this fixture is wrong.
 """
 
 from __future__ import annotations

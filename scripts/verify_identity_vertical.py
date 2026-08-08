@@ -1,22 +1,29 @@
 # Run this script to see the Identity vertical run end-to-end against real
 # infrastructure — real bcrypt hashing, a real Postgres-backed repository —
 # not the fakes the automated test suite uses. Requires a reachable
-# Postgres at the PERSISTENCE__* settings configured in .env; unlike the
+# Postgres at the PERSISTENCE__* settings configured in .env, with the
+# schema already migrated: `uv run alembic upgrade head`. Unlike the
 # pytest integration tests (which skip gracefully if that's not the case),
 # this script fails loudly, since demonstrating it actually works is the
 # entire point of running it.
+#
+# Batch-18: this script used to create its own schema via
+# `Base.metadata.create_all()` on every run. That's gone now — Alembic
+# migrations (alembic/versions/) are the one source of truth for schema,
+# same database every use case's composition root already talks to. If
+# the table doesn't exist yet, this script now fails with a clear
+# SQLAlchemy error telling you so, rather than silently creating it.
 #
 # Deliberately NOT wired into scripts/verify.py's "all" suite: every
 # existing verify_*.py step is safe to run without a live database (even
 # verify_persistence.py never issues a query), and this script would be
 # the first to break that property. Run it on demand instead.
 # -----------------------------------------------------------------------
+# uv run alembic upgrade head
 # uv run python -m scripts.verify_identity_vertical
 # -----------------------------------------------------------------------
 
 from uuid import uuid4
-
-from sqlalchemy import create_engine
 
 from apps.identity.composition import (
     build_activate_identity,
@@ -44,8 +51,7 @@ from domains.identity.src.exceptions import (
 )
 from domains.identity.src.value_objects import ActorType
 from infrastructure.bootstrap import initialize_application, shutdown_application
-from infrastructure.config import get_settings
-from infrastructure.persistence import Base, IdentityModel, get_session
+from infrastructure.persistence import IdentityModel, get_session
 
 _PASSWORD = "correct horse battery staple"
 
@@ -62,9 +68,6 @@ def verify() -> None:
     """
 
     initialize_application()
-
-    settings = get_settings()
-    Base.metadata.create_all(create_engine(settings.persistence.database_url))
 
     session = get_session()
     email = f"vertical-check+{uuid4().hex[:8]}@example.com"

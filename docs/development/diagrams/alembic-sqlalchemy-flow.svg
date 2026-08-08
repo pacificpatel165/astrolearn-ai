@@ -1,0 +1,88 @@
+<svg viewBox="0 0 900 620" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>How SQLAlchemy and Alembic share the same config and models but act independently</title>
+<desc>Two parallel flows both start from .env and the ORM models. The left flow is the application runtime, which uses SQLAlchemy Sessions to read and write rows. The right flow is the Alembic CLI, which uses migration files to change the table structure itself. Both act on the same Postgres database but never call each other directly.</desc>
+
+<style>
+  .box { fill: #f5f5f5; stroke: #d0d0d0; stroke-width: 1; }
+  .box-accent { fill: #f5f5f5; stroke: #4a72c4; stroke-width: 1.5; }
+  .title { fill: #1a1a1a; font-family: sans-serif; font-size: 13px; font-weight: 600; }
+  .sub { fill: #555555; font-family: sans-serif; font-size: 11px; }
+  .label { fill: #888888; font-family: sans-serif; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .arrow { stroke: #999999; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+  .db { fill: #eef2fb; stroke: #4a72c4; stroke-width: 2; }
+</style>
+
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#999999"/>
+  </marker>
+</defs>
+
+<!-- Shared source row -->
+<text x="450" y="26" text-anchor="middle" class="label">shared, but never call each other</text>
+
+<rect x="120" y="40" width="220" height="52" rx="8" class="box"/>
+<text x="230" y="61" text-anchor="middle" class="title">.env</text>
+<text x="230" y="78" text-anchor="middle" class="sub">read by get_settings()</text>
+
+<rect x="560" y="40" width="220" height="52" rx="8" class="box"/>
+<text x="670" y="61" text-anchor="middle" class="title">ORM models</text>
+<text x="670" y="78" text-anchor="middle" class="sub">IdentityModel on Base</text>
+
+<!-- connectors down to two branches -->
+<path class="arrow" d="M230,92 L230,120 L180,120 L180,148"/>
+<path class="arrow" d="M230,92 L230,120 L560,120 L560,148"/>
+<path class="arrow" d="M670,92 L670,120 L560,120"/>
+<path class="arrow" d="M670,92 L670,120 L780,120 L780,148"/>
+
+<!-- Column headers -->
+<text x="235" y="140" text-anchor="middle" class="label">Application runtime</text>
+<text x="705" y="140" text-anchor="middle" class="label">Alembic CLI</text>
+
+<!-- LEFT COLUMN -->
+<rect x="120" y="150" width="230" height="52" rx="8" class="box-accent"/>
+<text x="235" y="171" text-anchor="middle" class="title">Session / engine</text>
+<text x="235" y="188" text-anchor="middle" class="sub">sessionmaker bound to DB url</text>
+
+<path class="arrow" d="M235,202 L235,228"/>
+
+<rect x="120" y="230" width="230" height="52" rx="8" class="box"/>
+<text x="235" y="251" text-anchor="middle" class="title">SqlAlchemyIdentityRepository</text>
+<text x="235" y="268" text-anchor="middle" class="sub">save / find_by_id / find_by_email</text>
+
+<path class="arrow" d="M235,282 L235,308"/>
+
+<rect x="120" y="310" width="230" height="52" rx="8" class="box"/>
+<text x="235" y="331" text-anchor="middle" class="title">SELECT / INSERT / UPDATE</text>
+<text x="235" y="348" text-anchor="middle" class="sub">rows, not schema</text>
+
+<!-- RIGHT COLUMN -->
+<rect x="590" y="150" width="230" height="52" rx="8" class="box-accent"/>
+<text x="705" y="171" text-anchor="middle" class="title">alembic.ini + env.py</text>
+<text x="705" y="188" text-anchor="middle" class="sub">sets target_metadata</text>
+
+<path class="arrow" d="M705,202 L705,228"/>
+
+<rect x="590" y="230" width="230" height="52" rx="8" class="box"/>
+<text x="705" y="251" text-anchor="middle" class="title">alembic/versions/*.py</text>
+<text x="705" y="268" text-anchor="middle" class="sub">upgrade() / downgrade()</text>
+
+<path class="arrow" d="M705,282 L705,308"/>
+
+<rect x="590" y="310" width="230" height="52" rx="8" class="box"/>
+<text x="705" y="331" text-anchor="middle" class="title">CREATE / ALTER / DROP TABLE</text>
+<text x="705" y="348" text-anchor="middle" class="sub">schema, not rows</text>
+
+<!-- converge on DB -->
+<path class="arrow" d="M235,362 L235,420 L440,420 L440,448"/>
+<path class="arrow" d="M705,362 L705,420 L460,420 L460,448"/>
+
+<rect x="300" y="450" width="300" height="70" rx="10" class="db"/>
+<text x="450" y="475" text-anchor="middle" class="title">Postgres</text>
+<text x="450" y="493" text-anchor="middle" class="sub">identities table + alembic_version table</text>
+<text x="450" y="509" text-anchor="middle" class="sub">one database, two independent writers</text>
+
+<!-- bottom note -->
+<text x="450" y="560" text-anchor="middle" class="sub">verify_identity_vertical.py only ever used the left flow —</text>
+<text x="450" y="578" text-anchor="middle" class="sub">it never imported anything from alembic/, and still doesn't</text>
+</svg>
