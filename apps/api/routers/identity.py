@@ -5,10 +5,19 @@ added POST /identities/authenticate (Authenticate Identity, UC-003).
 Batch-19 added POST /identities/{identity_id}/activate (Activate
 Identity, UC-009). Batch-20 added deactivate, lock, unlock. Batch-21
 added GET /identities/{identity_id} (Get Identity Details, UC-011).
-Batch-22 adds POST /identities/{identity_id}/change-password (UC-004) —
+Batch-22 added POST /identities/{identity_id}/change-password (UC-004) —
 the last of the eight use cases built in apps/identity/ to get an
-endpoint. Every Identity use case built so far is now reachable over
-HTTP.
+endpoint. Batch-23 adds session/auth: authenticate now returns a bearer
+token instead of just identity details, and GET /identities/me is the
+first endpoint that requires one, resolving the caller from their token
+via `get_current_identity` rather than trusting a path parameter.
+
+Route ordering note: GET /identities/me is registered before
+GET /identities/{identity_id} on purpose. FastAPI/Starlette compiles a
+`UUID`-typed path param into a regex that "me" wouldn't match anyway, so
+this likely isn't load-bearing — but putting the static path first is
+the conventional, don't-rely-on-converter-internals way to avoid any
+ambiguity between a literal segment and a dynamic one.
 """
 
 from __future__ import annotations
@@ -38,14 +47,16 @@ from apps.identity.use_cases import (
     RegisterIdentityRequest,
     UnlockIdentityRequest,
 )
+from domains.identity.src.aggregates import Identity
 
-from ..dependencies import get_db_session
+from ..dependencies import get_current_identity, get_db_session, get_token_service
 from ..schemas.identity import (
     AuthenticateIdentityRequestSchema,
     ChangePasswordRequestSchema,
     IdentityResponseSchema,
     LockIdentityRequestSchema,
     RegisterIdentityRequestSchema,
+    TokenResponseSchema,
 )
 
 router = APIRouter(prefix="/identities", tags=["identities"])
@@ -114,23 +125,27 @@ def activate_identity(
 
 @router.post(
     "/authenticate",
-    response_model=IdentityResponseSchema,
+    response_model=TokenResponseSchema,
     status_code=status.HTTP_200_OK,
 )
 def authenticate_identity(
     body: AuthenticateIdentityRequestSchema,
     session: Session = Depends(get_db_session),
-) -> IdentityResponseSchema:
+) -> TokenResponseSchema:
     """Authenticate an Identity by email and password (UC-003).
 
-    Same thin shape as register_identity above. No session/token concept
-    exists yet (that's future work, not faked here) — a successful call
-    just returns the authenticated Identity's projection, same response
-    shape as registration. InvalidCredentialsError (bad email or
-    password, collapsed into one message deliberately — see the
-    exception's own docstring) and InvalidIdentityStateError (identity
-    exists and credentials match, but isn't Active) are both translated
-    to HTTP responses by the app-wide handler in errors.py.
+    Batch-23: now issues a bearer token on success instead of just
+    returning identity details — the token is what every future
+    protected endpoint (starting with GET /identities/me) actually
+    checks. Token issuance happens here, in the API layer, after
+    AuthenticateIdentity has already done all the real work; the use
+    case itself is untouched and still knows nothing about tokens or
+    HTTP (see JwtTokenService's own docstring for why that split exists).
+    InvalidCredentialsError (bad email or password, collapsed into one
+    message deliberately — see the exception's own docstring) and
+    InvalidIdentityStateError (identity exists and credentials match,
+    but isn't Active) are both translated to HTTP responses by the
+    app-wide handler in errors.py, same as before.
     """
     use_case = build_authenticate_identity(session)
 
@@ -138,7 +153,33 @@ def authenticate_identity(
         AuthenticateIdentityRequest(email=body.email, password=body.password)
     )
 
-    return IdentityResponseSchema.from_identity(result.identity)
+    token_service = get_token_service()
+    access_token = token_service.issue_token(str(result.identity.id))
+
+    return TokenResponseSchema(
+        access_token=access_token,
+        identity=IdentityResponseSchema.from_identity(result.identity),
+    )
+
+
+@router.get(
+    "/me",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def get_my_identity(
+    current_identity: Identity = Depends(get_current_identity),
+) -> IdentityResponseSchema:
+    """Return the caller's own Identity, resolved from their bearer token.
+
+    The first protected endpoint: no id in the path or body at all — who
+    you are comes entirely from `Authorization: Bearer <token>`, verified
+    by `get_current_identity`. A missing, malformed, expired, or
+    otherwise invalid token means this dependency itself raises a 401
+    before this function body ever runs; there's nothing left for the
+    endpoint to check.
+    """
+    return IdentityResponseSchema.from_identity(current_identity)
 
 
 @router.post(

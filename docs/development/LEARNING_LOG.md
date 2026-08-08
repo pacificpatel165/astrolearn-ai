@@ -12,6 +12,57 @@
 
 ---
 
+## Session 29 — 2026-08-07 — GUI direction settled, and Batch-23: real sessions
+
+Long planning conversation before any code this session. Prashant's
+instinct — self-registration plus Admin approval, no email verification
+needed — turned out to be the right call once we actually checked: there
+is no SMTP/email infrastructure anywhere in this project
+(`infrastructure/config/settings.py` has no email section at all), so a
+token-based email-verification flow (the original UC-002 plan) would
+have meant building real email-sending infrastructure for a small local
+app that doesn't need it. Admin-approval reuses `PENDING_VERIFICATION`
+(already how `RegisterIdentity` works) and the already-built Activate
+endpoint — the missing pieces are entirely about *authorization*, not
+verification: proving who's calling, proving they're an Admin, and
+giving an Admin something to approve. That expanded into three batches
+(23/24/25) instead of one "finish Verify Identity" batch.
+
+Frontend: settled on SvelteKit over React (which Prashant already knows
+and didn't want to repeat), Solid.js (thinner ecosystem for the payoff),
+and Vue (conceptually too close to React to teach much new) — a
+genuinely different reactivity model was the deciding factor, not just
+a different flavor of the same ideas.
+
+Batch-23 built the session piece: `JwtTokenService` in
+`infrastructure/security/`, deliberately *not* wired as a domain port —
+the Identity domain has no business reason to know sessions exist, so
+this is used directly by `apps/api/`, never by `domains/identity` or
+`apps/identity`. Stateless JWTs, documented as a real tradeoff (can't
+revoke before expiry) rather than pretending it's free. `authenticate`
+now returns a token; `GET /identities/me` is the first endpoint that
+actually requires one, resolved through a new `get_current_identity`
+dependency.
+
+Two real bugs caught during this batch, both before they shipped, not
+after:
+1. A module-level `HTTPException` singleton reused for every 401 would
+   have had its `__cause__`/`__traceback__` mutated by concurrent
+   requests — replaced with a factory function building a fresh
+   exception each call.
+2. A forged token's `sub` claim isn't guaranteed to be a valid UUID —
+   `IdentityId.from_string()` would raise an uncaught `ValueError` on a
+   malformed one, the exact same class of gap Batch-19 fixed for the
+   `{identity_id}` path param, just reachable through a token payload
+   this time instead of a URL. Caught and wrapped before it shipped.
+
+**Breaking change worth remembering:** `ApplicationSettings` now has a
+required `auth` section. Nothing — no script, no test, no API run —
+works until `AUTH__SECRET_KEY` is set in the real `.env`. Documented
+loudly in `MASTER_PROGRESS.md` rather than assuming it'll be noticed.
+
+---
+
 ## Session 28 — 2026-08-07 — Batch-22: Change Password, closing out the Identity endpoint sweep
 
 Last of the eight Identity use cases to get an HTTP endpoint. Nothing

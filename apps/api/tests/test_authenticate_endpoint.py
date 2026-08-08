@@ -32,7 +32,7 @@ def _register_and_activate(client: TestClient, email: str) -> None:
 
 
 class TestAuthenticateEndpoint:
-    def test_authenticate_returns_200_with_the_identity(
+    def test_authenticate_returns_200_with_a_token_and_the_identity(
         self, client: TestClient
     ) -> None:
         email = "active.learner@example.com"
@@ -45,8 +45,30 @@ class TestAuthenticateEndpoint:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["email"] == email
-        assert body["status"] == "ACTIVE"
+        assert body["token_type"] == "bearer"
+        assert isinstance(body["access_token"], str) and body["access_token"]
+        assert body["identity"]["email"] == email
+        assert body["identity"]["status"] == "ACTIVE"
+
+    def test_authenticate_returns_a_token_that_get_my_identity_accepts(
+        self, client: TestClient
+    ) -> None:
+        email = "token.round.trip@example.com"
+        _register_and_activate(client, email)
+
+        login_response = client.post(
+            "/identities/authenticate",
+            json={"email": email, "password": _PASSWORD},
+        )
+        assert login_response.status_code == 200
+        token = login_response.json()["access_token"]
+
+        me_response = client.get(
+            "/identities/me", headers={"Authorization": f"Bearer {token}"}
+        )
+
+        assert me_response.status_code == 200
+        assert me_response.json()["email"] == email
 
     def test_authenticate_rejects_wrong_password_with_401(
         self, client: TestClient

@@ -95,3 +95,20 @@ class IdentityResponseSchema(BaseModel):
             status=identity.status.value,
             created_at=identity.created_at,
         )
+
+
+class TokenResponseSchema(BaseModel):
+    """HTTP response body for POST /identities/authenticate — Batch-23.
+
+    Replaces the plain `IdentityResponseSchema` that endpoint returned
+    before: a successful login now needs to hand back something the
+    client can use on every future request, not just describe who logged
+    in. `token_type` is always "bearer" (lowercase, matching the
+    `Authorization: Bearer <token>` header format) — included so the
+    shape is self-describing, the same reason OAuth2 responses do it,
+    even though this project doesn't implement OAuth2 itself.
+    """
+
+    access_token: str
+    token_type: str = "bearer"
+    identity: IdentityResponseSchema

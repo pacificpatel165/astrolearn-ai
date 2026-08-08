@@ -50,6 +50,23 @@ class LoggingSettings(BaseModel):
     level: str
 
 
+class AuthSettings(BaseModel):
+    """Batch-23: session-token settings.
+
+    `secret_key` signs every issued token — anyone who has it can forge a
+    valid token for any identity, so it belongs only in `.env`, never a
+    hardcoded fallback (same "config that can change belongs only in
+    .env" reasoning every other settings section here already follows).
+    No default is given for `secret_key` on purpose: a missing value
+    should fail loudly at startup, not silently fall back to something
+    guessable.
+    """
+
+    secret_key: str
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+
+
 class ApplicationSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -65,3 +82,4 @@ class ApplicationSettings(BaseSettings):
     vector_store: VectorStoreSettings
     ai_provider: AIProviderSettings
     logging: LoggingSettings
+    auth: AuthSettings

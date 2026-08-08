@@ -758,17 +758,98 @@ Role (need real Role management) — neither blocks anything built so far.
 
 ---
 
+## Roadmap Checkpoint — Admin-Approval Direction (2026-08-07)
+
+Long discussion on what comes before the GUI. Landed on: self-registered
+Students land in `PENDING_VERIFICATION` (already true today) and an
+**Admin manually approves them** — no email/SMTP infrastructure needed
+(none exists — checked `infrastructure/config/settings.py`, no SMTP
+section at all), simpler than a token-based email-verification flow, and
+a better fit for a small, local, single-admin educational app than a
+stranger-facing public signup flow. This fully replaces the earlier
+token/email "Verify Identity" (UC-002) plan.
+
+That decision, plus the standing "no real session/authorization exists"
+gap flagged since Batch-21, expands into three batches before the GUI:
+
+- **Batch-23** (this one) — minimal session/auth: login issues a token,
+  a dependency resolves the caller from it
+- **Batch-24** — Admin bootstrap + authorization: one seeded Admin
+  identity, a `require_admin` dependency, lock down
+  Activate/Lock/Unlock/Deactivate to Admin-only
+- **Batch-25** — list-pending-identities: the query an Admin actually
+  needs to see who's waiting for approval (`IdentityRepository` only has
+  `save`/`find_by_id`/`find_by_email` today — nothing to list by status)
+
+Frontend decision made alongside this: **SvelteKit** — Prashant already
+knows React, so a different reactivity model (compiled, no virtual DOM)
+teaches more than another JSX-based framework would; mature and
+lightweight enough to fit the project's own "lightweight framework"
+framing from the original scope note.
+
+---
+
+## Batch-23 — Minimal session/auth capability ✅ Complete (2026-08-07)
+
+- [✅] Added `pyjwt>=2.9.0` to `pyproject.toml` — **run `uv sync`**
+- [✅] **Breaking config change — action required:** `infrastructure/config/settings.py`
+      gained a new required `AuthSettings` section (`secret_key`,
+      `algorithm`, `access_token_expire_minutes`) on `ApplicationSettings`.
+      `get_settings()` will now fail at startup for *any* script, test,
+      or the API itself until `.env` has `AUTH__SECRET_KEY` (and
+      optionally `AUTH__ALGORITHM`, `AUTH__ACCESS_TOKEN_EXPIRE_MINUTES`)
+      set. `.env.example` updated with the new keys and a one-liner to
+      generate a real secret (`python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+      **Add this to your real `.env` before running anything.**
+- [✅] `infrastructure/security/jwt_token_service.py` — `JwtTokenService`
+      (`issue_token`/`decode_token`) and `InvalidSessionTokenError`.
+      Deliberately does **not** implement a domain port the way
+      `BcryptPasswordHasher` does — the Identity domain has no business
+      reason to know sessions exist; this lives in infrastructure and is
+      used directly by `apps/api/`, never by `domains/identity` or
+      `apps/identity`. Stateless (the signed token itself is the only
+      session record — no session table), so it can't be revoked before
+      expiry; documented as a tracked simplification, acceptable for a
+      local single-admin learning project
+- [✅] `apps/api/dependencies.py` — `get_token_service()` and
+      `get_current_identity()`. The latter is the actual auth gate: three
+      distinct failure modes (invalid/expired token; a forged token whose
+      `sub` claim isn't a valid UUID — same class of gap Batch-19 fixed
+      for the `{identity_id}` path param, here reachable through a
+      token's payload instead; token names an identity that no longer
+      exists) all collapse into the same generic 401, same
+      no-enumeration principle `InvalidCredentialsError` already follows
+- [✅] `apps/api/schemas/identity.py` — `TokenResponseSchema`
+      (`access_token`, `token_type`, `identity`)
+- [✅] `apps/api/routers/identity.py` — `POST /identities/authenticate`
+      now returns `TokenResponseSchema` instead of just identity details;
+      new `GET /identities/me`, the first protected endpoint — no id in
+      the path or body, the caller is entirely determined by their token
+- [✅] Tests — `tests/infrastructure/security/test_jwt_token_service.py`
+      (hermetic unit tests: round-trip, wrong key, expired, malformed),
+      `apps/api/tests/test_me_endpoint.py` (200 success, 401 missing/
+      malformed/wrong-key/unknown-identity token), updated
+      `test_authenticate_endpoint.py` for the new response shape plus a
+      token round-trip test through `/me`
+
+**Real bug caught and fixed while building this, not after:** a
+module-level `HTTPException` singleton reused across every 401 response
+would have its `__cause__`/`__traceback__` mutated by every `raise ...
+from exc` — unsafe under concurrent async requests. Replaced with a
+`_unauthorized()` factory function that builds a fresh exception each
+time.
+
+---
+
 ## Current Task
 
-➡ None in progress — Batch-22 ready to commit. This closes out the
-  Identity endpoint sweep.
+➡ None in progress — Batch-23 ready to commit. **Remember to add
+  `AUTH__SECRET_KEY` (and friends) to your real `.env` before running
+  anything** — see the breaking-change note above.
 
 ---
 
 ## Next Task
 
-➡ TBD — decide with Prashant: Alembic migration for a real schema change
-  (nothing pending yet), the verification-token capability (unlocks
-  UC-002/005), real Role management (unlocks UC-006/007), a second
-  domain, or the GUI (the project's own stated "last" step, now that a
-  real API surface exists to build one against).
+➡ Batch-24 — Admin bootstrap + authorization (seed one Admin identity,
+  `require_admin` dependency, lock down the admin-only endpoints).
