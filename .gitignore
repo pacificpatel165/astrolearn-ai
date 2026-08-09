@@ -22,6 +22,19 @@ wheels/
 .env.production
 
 # ----------------------------------------------------------
+# Node / SvelteKit (apps/web/) — package.json's equivalent of .venv above:
+# node_modules/ is regenerated from package-lock.json by `npm install`,
+# same reasoning as .venv being regenerated from uv.lock. .svelte-kit/ is
+# SvelteKit's own generated build cache (types, route manifest) — never
+# hand-written, always safe to delete and regenerate via `npm run dev`.
+# ----------------------------------------------------------
+node_modules/
+.svelte-kit/
+.env.local
+.env.*.local
+npm-debug.log*
+
+# ----------------------------------------------------------
 # IDE
 # ----------------------------------------------------------
 .vscode/

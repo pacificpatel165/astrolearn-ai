@@ -12,6 +12,49 @@
 
 ---
 
+## Session 33 — 2026-08-09 — Batch-26: SvelteKit scaffold, and a Python-vs-Node detour
+
+The GUI phase officially starts. Before touching Svelte at all, spent
+real time on a question worth having answered once and remembered:
+why does `npm install` never need anything like `uv`'s `.venv`? Python's
+default is a single global `site-packages` per interpreter, so isolating
+a project's dependencies is opt-in work (create a venv, activate it,
+`uv run` into it). Node's module resolution walks up the directory tree
+looking for a folder literally named `node_modules` before ever checking
+anywhere global — so `npm install`, run inside a project folder,
+produces isolation automatically, with no activation step. Same
+underlying need (per-project dependency isolation), solved by two
+genuinely different mechanisms, not just two different command names.
+
+Local environment needed a stop before any of that mattered: no `npm`/
+`npx` at all in WSL. `apt install npm` got a *usable* Node (v22.22.1,
+comfortably above SvelteKit's floor), so no need to reach for `nvm` this
+time — flagged as the fallback if a future machine's `apt` Node turns
+out too old, but not worth the extra tool today.
+
+Scaffolded `apps/web/` with `npx sv create` — the current CLI (`npm
+create svelte` is deprecated as of sometime this year). Add-on choices
+mirrored the backend's own logic rather than defaults: `prettier` +
+`eslint` because the Python side already holds itself to ruff/mypy
+discipline, so the frontend should too; `vitest` added even though
+nothing exists to test yet, on the theory that retrofitting tests later
+is more friction than including the tool now. Explicitly skipped
+`drizzle` and `better-auth` for an architectural reason, not just "not
+needed yet" — both would give the SvelteKit app its own direct line to
+a database or its own session/auth logic, which would quietly create a
+second path into the system alongside the FastAPI API. The whole point
+of the backend's layering (Batch-23's `JwtTokenService`, the repository
+ports, all of it) is that there's exactly one way in. A frontend-side
+ORM or auth library would undermine that, not complement it.
+
+Confirmed working end to end: `npm install`, `npm run dev`, welcome page
+rendered at `localhost:5173`. Nothing built yet on purpose — this batch
+was entirely about proving the toolchain, the same discipline every
+backend batch has followed (learn → design → code → test → checkpoint,
+never skipping ahead). First real screen — a login page — is next.
+
+---
+
 ## Session 32 — 2026-08-09 — Batch-25: the pending queue becomes visible
 
 Straight continuation: "Lets move to Batch-25." Batch-24 built the gate

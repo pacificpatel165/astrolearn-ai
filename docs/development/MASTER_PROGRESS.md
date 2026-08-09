@@ -1007,15 +1007,50 @@ is exactly what turns "here's a list" into "click to approve."
 
 ---
 
+## Batch-26 — SvelteKit project scaffold
+
+**Goal:** get a working SvelteKit + TypeScript project running locally
+at `apps/web/`, with nothing built yet beyond the default welcome page —
+learn the tooling before building any real screen, same one-concept-
+at-a-time approach every backend batch has followed.
+
+- [✅] `apps/web/` created via `npx sv create apps/web` — template
+      **minimal**, type checking **TypeScript**, add-ons **prettier**,
+      **eslint**, **vitest** (unit + component testing). Deliberately
+      skipped: `playwright` (nothing to e2e-test yet), `tailwindcss` (a
+      styling decision, not a scaffolding one), `sveltekit-adapter` (the
+      project's standing local-only/no-hosting rule makes the default
+      dev adapter sufficient), `drizzle`/`better-auth` (both would open
+      a second, competing data-access/auth path against the database or
+      session model — the GUI's only backend contact must be the FastAPI
+      HTTP API, never the database directly, and auth already lives in
+      `JwtTokenService`), `mdsvex`/`paraglide`/`storybook`/`ai-tools`/
+      `experimental` (not applicable to this project).
+- [✅] `npm install` + `npm run dev` confirmed working — welcome page
+      rendered at `http://localhost:5173/`.
+- [✅] `.gitignore` — new Node/SvelteKit section: `node_modules/`,
+      `.svelte-kit/` (generated build cache, same role as `__pycache__/`),
+      `.env.local`/`.env.*.local` (Vite's per-machine env override
+      convention), `npm-debug.log*`.
+
+No application code yet — `src/routes/+page.svelte` is still the
+generated default. That's the point of this batch: prove the toolchain
+before spending any of it on a real screen.
+
+---
+
 ## Current Task
 
-➡ Batch-25 code complete, awaiting Prashant's `pytest` run and commit.
+➡ Batch-26 code complete — scaffold verified working locally by
+  Prashant, awaiting commit.
 
 ---
 
 ## Next Task
 
-➡ SvelteKit GUI kickoff — per the earlier agreed sequencing (Batch-23 →
-  Batch-24 → Batch-25 → GUI), the Identity vertical now has everything a
-  first GUI screen needs: register, login, "who am I," and an
-  Admin-only pending-approval queue to build a real screen against.
+➡ Batch-27 — first real screen. Candidates already scoped in earlier
+  discussion: a login page (calls `POST /identities/authenticate`,
+  stores the token) is the natural first pick, since every other screen
+  (register, pending-approval queue) either needs a caller to be logged
+  in or is easiest to build once the token-storage pattern already
+  exists.
