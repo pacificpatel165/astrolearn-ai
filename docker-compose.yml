@@ -1,0 +1,56 @@
+# Batch-29: Postgres, containerized — the first step of moving the whole
+# dev stack onto Docker Compose (see docs/development/MASTER_PROGRESS.md's
+# "Next Task" note on Batch-28's close). Scope is deliberately just
+# Postgres for now; the API and web app join in later batches, one at a
+# time, same incremental approach as everything else in this project.
+#
+# Replaces the manual, no-volume `docker run -d -p 5432:5432 ...` command
+# that was in use before — that command's exact gap (no `-v` flag) is
+# what caused this project's one real data-loss incident (the
+# `relation "identities" does not exist` error). The named volume below
+# is the actual fix; Compose is the convenience on top of it.
+#
+# Credentials are deliberately NOT hardcoded here — `${PERSISTENCE__*}`
+# are substituted from this project's own root `.env` (Compose reads a
+# `.env` file next to this one automatically, no extra config needed),
+# so `.env` stays the single source of truth for these values, same
+# "config belongs only in .env, never duplicated" rule CLAUDE.md already
+# holds the Python side to.
+#
+# Usage:
+#   docker compose up -d      # start Postgres in the background
+#   docker compose down       # stop it (the named volume survives this)
+#   docker compose down -v    # stop it AND delete the volume (full reset)
+#   docker compose logs -f    # tail Postgres's logs
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: astrolearn-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PERSISTENCE__USERNAME}
+      POSTGRES_PASSWORD: ${PERSISTENCE__PASSWORD}
+      POSTGRES_DB: ${PERSISTENCE__DATABASE}
+    ports:
+      - '${PERSISTENCE__PORT}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Batch-29 has nothing depending on this yet (Postgres is the only
+      # service), but it's cheap to add now and is exactly what a future
+      # `api` service's `depends_on: postgres: condition: service_healthy`
+      # will need — Postgres accepting a TCP connection isn't the same
+      # moment as Postgres being ready to actually serve queries.
+      test: ['CMD-SHELL', 'pg_isready -U ${PERSISTENCE__USERNAME} -d ${PERSISTENCE__DATABASE}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  # Named, not bind-mounted to a host path — Docker manages where this
+  # actually lives on disk. Survives `docker compose down` and container
+  # recreation; only `docker compose down -v` or `docker volume rm`
+  # removes it. This is the one line that actually fixes the data-loss
+  # problem; everything else in this file is convenience on top of it.
+  postgres_data:

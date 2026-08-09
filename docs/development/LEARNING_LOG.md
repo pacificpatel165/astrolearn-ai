@@ -12,6 +12,56 @@
 
 ---
 
+## Session 36 — 2026-08-09 — Batch-29: Postgres finally persists
+
+Same session as Batch-28's Docker pivot, continued straight through —
+Prashant wanted to start the Dockerization work immediately rather than
+wait for "next session." First step, per the plan: find out exactly how
+Postgres was actually being run before designing anything. The answer
+confirmed the suspicion outright — `docker run -d -p 5432:5432 -e
+POSTGRES_PASSWORD=postgres -e POSTGRES_DB=astrolearn postgres`, no `-v`
+anywhere. That one missing flag is the entire root cause of the
+`relation "identities" does not exist` incident from several sessions
+back — not a fluke, not a Postgres bug, just a container with nowhere
+to put its data that survives being recreated.
+
+`docker-compose.yml` fixes it with a named volume, but the more
+interesting design decision was where credentials should live.
+Hardcoding `POSTGRES_PASSWORD: postgres` directly into the compose file
+would have duplicated what's already in `.env` as
+`PERSISTENCE__PASSWORD` — exactly the kind of drift CLAUDE.md's own rule
+already warns against on the Python side ("config that can change
+belongs only in `.env`, never duplicated as a hardcoded fallback").
+Turns out Compose already has the mechanism for this: it auto-reads a
+`.env` file sitting next to the compose file for `${VAR}` substitution,
+no extra `env_file:` directive needed. So `docker-compose.yml` never
+hardcodes a single credential — it pulls `${PERSISTENCE__USERNAME}`,
+`${PERSISTENCE__PASSWORD}`, `${PERSISTENCE__DATABASE}`, and
+`${PERSISTENCE__PORT}` straight from the same `.env` the app itself
+reads. One source of truth, extended to a second consumer, not two
+sources that happen to agree today and drift tomorrow.
+
+Also added a `pg_isready` healthcheck even though nothing in this
+Compose file depends on it yet — cheap to add now, and exactly the shape
+a future `api` service will need (`depends_on: postgres: condition:
+service_healthy`, since "Postgres accepted a TCP connection" and
+"Postgres is ready to actually serve queries" are genuinely different
+moments during startup).
+
+The real test wasn't "does `docker compose up -d` work" — it was proving
+the actual fix. `docker compose restart postgres` followed by `pytest`
+passing again without touching migrations or the seeded Admin is the
+first time this project's Postgres data has survived a restart at all.
+`docker ps` showing `(healthy)` confirmed the healthcheck itself works,
+not just that the container is running.
+
+Scope stayed deliberately narrow — Postgres only. The API and web app
+join Compose in later batches, same one-piece-at-a-time discipline this
+whole project has followed from Batch-01 onward, even for infrastructure
+work that isn't code in the usual sense.
+
+---
+
 ## Session 35 — 2026-08-09 — Batch-28: pending-approval screen, and a Docker pivot
 
 The screen Batch-24 and Batch-25 existed to support finally got built:

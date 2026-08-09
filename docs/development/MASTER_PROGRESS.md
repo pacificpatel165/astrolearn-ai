@@ -1161,28 +1161,54 @@ passed), and `npm run test` (15 passed) all green.
 
 ---
 
+## Batch-29 — Postgres in Docker Compose
+
+**Goal:** first step of the Dockerization direction flagged at Batch-28's
+close — replace the manual, no-volume `docker run` with a
+`docker-compose.yml` that actually persists data across restarts.
+Scope deliberately limited to Postgres alone; the API and web app join
+Compose in later batches.
+
+- [✅] `docker-compose.yml` (new, repo root) — one `postgres:16` service,
+      a named volume (`postgres_data:/var/lib/postgresql/data` — the
+      actual fix; everything else in the file is convenience on top of
+      it), and a `pg_isready` healthcheck (nothing depends on it yet,
+      but it's what a future `api` service's
+      `depends_on: postgres: condition: service_healthy` will need).
+      Credentials come from `${PERSISTENCE__*}` — Compose auto-reads the
+      repo-root `.env` for variable substitution, so nothing is
+      duplicated between `.env` and this file; same "config belongs only
+      in `.env`" rule the Python side already follows.
+- [✅] `.env.example` — comment added noting these values now have two
+      consumers (`ApplicationSettings` and Compose's Postgres image),
+      not one.
+
+**Root cause confirmed, not just guessed:** Prashant's actual command
+in use was `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres
+-e POSTGRES_DB=astrolearn postgres` — no `-v` at all, so every container
+recreation started from empty storage. That's the exact mechanism behind
+the `relation "identities" does not exist` incident several sessions
+back.
+
+Verified end to end by Prashant: `docker compose up -d` (image pulled,
+network + volume + container created), `alembic upgrade head` +
+`seed_admin.py` against the new container, `pytest` (450 passed). Then
+the actual persistence proof — `docker compose restart postgres`
+followed by `pytest` again (450 passed, no reseed needed) — and
+`docker ps` confirming the healthcheck reports `(healthy)`.
+
+---
+
 ## Current Task
 
-➡ Batch-28 complete and verified — committing next.
+➡ Batch-29 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ **Direction change, flagged by Prashant:** move the whole stack —
-  Postgres, the FastAPI backend (uvicorn), and the SvelteKit frontend —
-  onto Docker/Docker Compose, so the entire dev environment starts with
-  one command and stops depending on what's installed natively on the
-  host. Immediate trigger: Postgres has been running as a bare
-  `docker run` (no persistent volume), so its data has already been
-  lost once this project (the `relation "identities" does not exist`
-  incident) — a proper `docker-compose.yml` with a named volume fixes
-  that as a side effect, not just the "one command" convenience.
-  `scripts/run_uvicorn_and_web.py` (Batch-27) was the local-process
-  answer to "one command starts everything"; Docker Compose is the
-  more durable version of that same goal and will likely replace or
-  wrap it. Not yet scoped into a batch — first step next session is
-  probably auditing what Postgres command Prashant currently runs, then
-  designing the compose file batch by batch (Postgres first, alone;
-  then the API; then the web app), same incremental approach as every
-  other part of this project.
+➡ Batch-30 — bring the FastAPI backend into `docker-compose.yml` as a
+  second service (`api`), depending on `postgres`'s healthcheck. The web
+  app (SvelteKit) follows as its own batch after that — same incremental
+  approach, one service at a time, not one big-bang Dockerfile-for-
+  everything batch.
