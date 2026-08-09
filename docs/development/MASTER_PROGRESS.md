@@ -1111,17 +1111,78 @@ scripts.verify` suite green.
 
 ---
 
+## Batch-28 — Admin pending-approval screen
+
+**Goal:** the screen Batch-24 (`require_admin`) and Batch-25
+(`GET /identities/pending`, with roles) were built specifically to
+support — an Admin sees who's waiting for approval and activates them
+from the GUI, no id-copying required.
+
+- [✅] `apps/web/src/lib/api/authed-client.ts` — new `authedFetch()`,
+      layered on top of Batch-27's `apiFetch`. Attaches the stored
+      bearer token and centrally handles a 401 (clear token, redirect to
+      `/login`) — extracted now because this is the *second* page that
+      needs that exact logic (Batch-27's `/me` had it inline first);
+      `/me` refactored to use it too, so there's exactly one place it
+      lives. A 403 is deliberately **not** handled centrally — "logged
+      in but not allowed" means different things on different pages, so
+      that decision stays with the caller.
+- [✅] `apps/web/src/routes/pending/+page.svelte` — new. Lists pending
+      identities in a table (email, actor type, requested role,
+      registered date) with a per-row **Activate** button
+      (`POST /identities/{id}/activate`). No client-side "am I an
+      Admin" check before rendering — `require_admin` is the only real
+      enforcement, so the page just reacts to whatever the server
+      returns: data (200), an in-page "Admin access required" message
+      (403), or a redirect to `/login` (401, via `authedFetch`).
+- [✅] `apps/web/src/routes/me/+page.svelte` — added a link to
+      `/pending`.
+- [✅] Tests: `apps/web/src/lib/api/authed-client.spec.ts` — token
+      attachment, the no-token short-circuit, 401 handling, and (the
+      important negative case) confirms a 403 is passed through
+      untouched rather than silently handled the same way a 401 is.
+- [✅] Picked up a real `eslint-plugin-svelte` rule along the way:
+      `svelte/no-navigation-without-resolve`, which requires every
+      internal `goto()`/`<a href>` to go through SvelteKit's `resolve()`
+      (`$app/paths`) rather than a raw string — type-checks the route
+      exists and correctly prefixes any base path. Fixed across
+      `authed-client.ts`, `+page.svelte`, `login/+page.svelte`, and
+      `me/+page.svelte`.
+
+**Known gap, tracked not hidden:** no component-level render tests for
+either `.svelte` page this batch — only the pure-logic `authedFetch` is
+tested. A heavier lift (mocking `authedFetch` inside a rendered
+component, asserting DOM output) not judged worth the time yet at two
+screens; revisit once there are enough screens that a visual regression
+would be easy to miss by eye.
+
+Verified end to end by Prashant: `npm run lint`, `uv run pytest` (450
+passed), and `npm run test` (15 passed) all green.
+
+---
+
 ## Current Task
 
-➡ Batch-27 complete and verified — committing next.
+➡ Batch-28 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-28 — not yet scoped. Candidates: a register page (mirrors
-  login's shape, posts to `POST /identities`), or the Admin-only
-  pending-approval screen (`GET /identities/pending` + an "Activate"
-  action per row) — the latter is arguably the more valuable next
-  screen, since it's the one Batch-24/25 were built specifically to
-  support.
+➡ **Direction change, flagged by Prashant:** move the whole stack —
+  Postgres, the FastAPI backend (uvicorn), and the SvelteKit frontend —
+  onto Docker/Docker Compose, so the entire dev environment starts with
+  one command and stops depending on what's installed natively on the
+  host. Immediate trigger: Postgres has been running as a bare
+  `docker run` (no persistent volume), so its data has already been
+  lost once this project (the `relation "identities" does not exist`
+  incident) — a proper `docker-compose.yml` with a named volume fixes
+  that as a side effect, not just the "one command" convenience.
+  `scripts/run_uvicorn_and_web.py` (Batch-27) was the local-process
+  answer to "one command starts everything"; Docker Compose is the
+  more durable version of that same goal and will likely replace or
+  wrap it. Not yet scoped into a batch — first step next session is
+  probably auditing what Postgres command Prashant currently runs, then
+  designing the compose file batch by batch (Postgres first, alone;
+  then the API; then the web app), same incremental approach as every
+  other part of this project.

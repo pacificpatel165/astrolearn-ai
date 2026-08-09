@@ -4,10 +4,16 @@
 	// the first place the frontend proves a round trip end to end:
 	// register/activate an identity, log in here, land here, see real
 	// data that came from Postgres through FastAPI through fetch.
+	//
+	// Batch-28: refactored to use authedFetch — token-attach and
+	// dead-token handling (a 401 here means "log in again") now lives in
+	// one shared place instead of being reimplemented per protected page.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { apiFetch, ApiError } from '$lib/api/client';
-	import { getToken, clearToken } from '$lib/auth/session.svelte';
+	import { resolve } from '$app/paths';
+	import { authedFetch } from '$lib/api/authed-client';
+	import { ApiError } from '$lib/api/client';
+	import { clearToken } from '$lib/auth/session.svelte';
 
 	type IdentityResponse = {
 		id: string;
@@ -21,26 +27,13 @@
 	let errorMessage = $state<string | null>(null);
 
 	onMount(async () => {
-		const token = getToken();
-
-		if (token === null) {
-			await goto('/login');
-			return;
-		}
-
 		try {
-			identity = await apiFetch<IdentityResponse>('/identities/me', {
-				headers: { Authorization: `Bearer ${token}` }
-			});
+			identity = await authedFetch<IdentityResponse>('/identities/me');
 		} catch (error) {
+			// A 401 is already handled by authedFetch itself (token cleared,
+			// redirected to /login) — anything that reaches here is some
+			// other failure worth surfacing on the page.
 			if (error instanceof ApiError && error.status === 401) {
-				// The stored token is expired, forged, or points at an
-				// identity that no longer exists — get_current_identity's
-				// three collapsed failure modes (Batch-23). Whatever the
-				// cause, it's no longer usable, so drop it and send the
-				// caller back to log in again rather than show a dead page.
-				clearToken();
-				await goto('/login');
 				return;
 			}
 
@@ -50,13 +43,14 @@
 
 	async function handleLogout() {
 		clearToken();
-		await goto('/login');
+		await goto(resolve('/login'));
 	}
 </script>
 
 {#if identity}
 	<h1>Welcome, {identity.email}</h1>
 	<p>Status: {identity.status}</p>
+	<p><a href={resolve('/pending')}>Pending approvals</a></p>
 	<button onclick={handleLogout}>Log out</button>
 {:else if errorMessage}
 	<p role="alert">{errorMessage}</p>

@@ -5,6 +5,7 @@
 	// /me — which is what actually proves the token works, not just that
 	// login "succeeded."
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { apiFetch, ApiError } from '$lib/api/client';
 	import { setToken } from '$lib/auth/session.svelte';
 
@@ -37,7 +38,7 @@
 			});
 
 			setToken(result.access_token);
-			await goto('/me');
+			await goto(resolve('/me'));
 		} catch (error) {
 			// InvalidCredentialsError and InvalidIdentityStateError (a
 			// PENDING_VERIFICATION identity not yet Admin-approved) both

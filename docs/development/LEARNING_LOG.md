@@ -12,6 +12,47 @@
 
 ---
 
+## Session 35 — 2026-08-09 — Batch-28: pending-approval screen, and a Docker pivot
+
+The screen Batch-24 and Batch-25 existed to support finally got built:
+`/pending` lists everyone waiting for approval, with an Activate button
+per row. The main design decision was where the "attach the token,
+react to a dead one" logic should live — Batch-27's `/me` page had it
+written inline, and this page needed the identical thing, so rather than
+copy-paste it a second time it got extracted into `authedFetch()`. The
+one thing that stayed *out* of that shared helper on purpose: a 403.
+A 401 always means the same thing everywhere ("this token is dead, go
+log in again"), but a 403 means "you're logged in, just not allowed
+here" — and what a page should *do* with that varies (this page shows an
+in-page message; a different page might do something else), so that
+stayed the caller's decision rather than being baked into the shared
+helper.
+
+Also hit a real `eslint-plugin-svelte` rule for the first time —
+`svelte/no-navigation-without-resolve` — which turned out to be a good
+one to run into rather than suppress: SvelteKit's `resolve()` (from
+`$app/paths`) type-checks that a route id actually exists at compile
+time and correctly handles a configured base path, so a raw string like
+`goto('/login')` is a real, if minor, foot-gun `resolve('/login')`
+closes. Fixed across all four places it showed up.
+
+Bigger-picture: Prashant flagged that Postgres is currently just a bare
+`docker run` with no persistent volume — which is exactly why its data
+got wiped once earlier this project (the `relation "identities" does
+not exist` incident, several sessions back). Rather than patch that one
+flag, the actual ask is bigger: put the *whole* stack — Postgres, the
+FastAPI backend, the SvelteKit frontend — behind Docker Compose, so
+"start everything" becomes one command that also happens to fix the
+data-loss problem as a side effect. This reframes `scripts/run_
+uvicorn_and_web.py` (Batch-27's answer to the same "one command" goal,
+just for local processes) as a stepping stone rather than the final
+answer. Not scoped into a batch yet — next session starts with
+understanding the current Postgres command in actual use, then building
+the compose file up incrementally, same one-piece-at-a-time discipline
+as everything else in this project rather than one big Docker batch.
+
+---
+
 ## Session 34 — 2026-08-09 — Batch-27: the first real round trip
 
 The GUI stopped being a scaffold today — `/login` calls the real API and
