@@ -12,6 +12,55 @@
 
 ---
 
+## Session 32 — 2026-08-09 — Batch-25: the pending queue becomes visible
+
+Straight continuation: "Lets move to Batch-25." Batch-24 built the gate
+(`require_admin`) and the person who can pass it (`seed_admin.py`), but
+gave that Admin nothing to actually *do* — activate/lock/deactivate all
+still need an id handed to them from somewhere. Today built that
+somewhere: `GET /identities/pending`.
+
+The interesting design question was where role visibility belongs.
+`IdentityResponseSchema` has stayed deliberately role-less since it was
+first built — role isn't every caller's business, and `GET /me` or a
+registration response has no reason to leak it. But Batch-23b's own
+"known gap" note (written back when the self-serve role feature landed)
+flagged this exact moment: an Admin reviewing a signup has nothing to
+approve or reject against without seeing what was claimed. Rather than
+bolt a `roles` field onto the general-purpose schema and have it show up
+everywhere, this endpoint got its own `PendingIdentityResponseSchema` —
+role visibility is the entire point of *this* response, not an
+afterthought on a shared one.
+
+On the domain side, `IdentityRepository`'s docstring used to boast about
+having "only three operations, deliberately." That framing had to go —
+Batch-25 needed a fourth, `find_by_status()`. Kept the naming general
+(a status filter, not `find_pending()` specifically) since the same
+query shape is obviously reusable for a future "list locked identities"
+view, while still being honest that it only exists now because a real
+use case (`ListPendingIdentities`) needs it today — the port's own "not
+speculative" rule stayed intact, just the operation count changed.
+`ListPendingIdentities` itself is the first use case in the codebase
+with no request object at all: every other use case takes some kind of
+caller input, but "give me everyone PENDING_VERIFICATION" needs nothing
+— the status being filtered on is the use case's fixed concern, not a
+parameter a caller should ever get to vary.
+
+One easy-to-miss detail: `find_by_status` returns oldest-`created_at`
+first, both in the real SQLAlchemy adapter (`ORDER BY created_at ASC`)
+and the in-memory test fake (sorted equivalently) — so whoever has been
+waiting longest for approval naturally surfaces first, instead of an
+unspecified ordering that happens to follow insertion order today and
+silently stops tomorrow.
+
+With this, the Identity vertical now has everything a first real GUI
+screen needs end to end: register, log in, see your own identity, and —
+for an Admin — see who's waiting and (via the existing activate
+endpoint) approve them. That's the trigger for the SvelteKit kickoff
+next.
+
+---
+
 ## Session 31 — 2026-08-08 — Batch-24: an Admin finally exists
 
 Straight continuation of Session 30's roadmap: "Lets move to Batch-24."

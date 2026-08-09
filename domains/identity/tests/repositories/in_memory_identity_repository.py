@@ -12,6 +12,7 @@ from __future__ import annotations
 from domains.identity.src.aggregates.identity import Identity
 from domains.identity.src.value_objects.email import Email
 from domains.identity.src.value_objects.identity_id import IdentityId
+from domains.identity.src.value_objects.identity_status import IdentityStatus
 
 
 class InMemoryIdentityRepository:
@@ -35,3 +36,15 @@ class InMemoryIdentityRepository:
                 return identity
 
         return None
+
+    def find_by_status(self, status: IdentityStatus) -> list[Identity]:
+        """Return every Identity currently in the given status, oldest
+        `created_at` first — matching the real ordering
+        SqlAlchemyIdentityRepository applies via `ORDER BY created_at ASC`.
+        """
+        matches = [
+            identity
+            for identity in self._identities.values()
+            if identity.status == status
+        ]
+        return sorted(matches, key=lambda identity: identity.created_at)

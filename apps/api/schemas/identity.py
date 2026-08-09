@@ -117,6 +117,44 @@ class IdentityResponseSchema(BaseModel):
         )
 
 
+class PendingIdentityResponseSchema(BaseModel):
+    """HTTP response body representing one entry in Batch-25's Admin-only
+    pending-identities queue (GET /identities/pending).
+
+    Deliberately a *separate* schema from `IdentityResponseSchema`, not
+    that schema plus an extra field: `IdentityResponseSchema` is the
+    general-purpose Identity projection returned from register/authenticate/
+    me/get-details, and Batch-23b's own "known gap" note is explicit that
+    it stays role-less there on purpose (role isn't every caller's
+    business). Here, role visibility is the *entire point* — an Admin
+    reviewing a self-registered signup has nothing to approve or reject
+    against without seeing what was claimed. `roles` is a list, matching
+    the aggregate's real shape (`Identity.roles: frozenset[Role]`), even
+    though exactly one role exists per identity today (self-registration
+    only ever assigns the single requested role) — this doesn't
+    presuppose that stays true once real Role management exists.
+    """
+
+    id: str
+    email: str
+    actor_type: ActorType
+    status: str
+    roles: list[str]
+    created_at: datetime
+
+    @classmethod
+    def from_identity(cls, identity: "Identity") -> "PendingIdentityResponseSchema":
+        """Build the response projection from a real Identity aggregate."""
+        return cls(
+            id=str(identity.id),
+            email=str(identity.email),
+            actor_type=identity.actor_type,
+            status=identity.status.value,
+            roles=sorted(role.name.value for role in identity.roles),
+            created_at=identity.created_at,
+        )
+
+
 class TokenResponseSchema(BaseModel):
     """HTTP response body for POST /identities/authenticate — Batch-23.
 

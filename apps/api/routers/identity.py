@@ -22,12 +22,18 @@ requires knowing the current password, which is its own form of proof;
 tightening it to "caller must be self-or-admin" is a real future
 improvement, not silently done here.
 
-Route ordering note: GET /identities/me is registered before
-GET /identities/{identity_id} on purpose. FastAPI/Starlette compiles a
-`UUID`-typed path param into a regex that "me" wouldn't match anyway, so
-this likely isn't load-bearing — but putting the static path first is
-the conventional, don't-rely-on-converter-internals way to avoid any
-ambiguity between a literal segment and a dynamic one.
+Batch-25 adds GET /identities/pending (List Pending Identities) —
+Admin-only, and the first endpoint whose whole purpose is exposing role,
+which IdentityResponseSchema deliberately never has (see that schema's
+own docstring, and Batch-23b's "known gap" note in MASTER_PROGRESS.md).
+
+Route ordering note: GET /identities/me and GET /identities/pending are
+both registered before GET /identities/{identity_id} on purpose.
+FastAPI/Starlette compiles a `UUID`-typed path param into a regex that
+neither "me" nor "pending" would match anyway, so this likely isn't
+load-bearing — but putting static paths first is the conventional,
+don't-rely-on-converter-internals way to avoid any ambiguity between a
+literal segment and a dynamic one.
 """
 
 from __future__ import annotations
@@ -43,6 +49,7 @@ from apps.identity.composition import (
     build_change_password,
     build_deactivate_identity,
     build_get_identity_details,
+    build_list_pending_identities,
     build_lock_identity,
     build_register_identity,
     build_unlock_identity,
@@ -70,6 +77,7 @@ from ..schemas.identity import (
     ChangePasswordRequestSchema,
     IdentityResponseSchema,
     LockIdentityRequestSchema,
+    PendingIdentityResponseSchema,
     RegisterIdentityRequestSchema,
     TokenResponseSchema,
 )
@@ -205,6 +213,40 @@ def get_my_identity(
     endpoint to check.
     """
     return IdentityResponseSchema.from_identity(current_identity)
+
+
+@router.get(
+    "/pending",
+    response_model=list[PendingIdentityResponseSchema],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def list_pending_identities(
+    session: Session = Depends(get_db_session),
+) -> list[PendingIdentityResponseSchema]:
+    """List every Identity currently awaiting Admin approval (Batch-25).
+
+    Admin-only, same as activate/deactivate/lock/unlock/get-details. No
+    request body or query params — the filter (PENDING_VERIFICATION) is
+    the use case's own fixed concern, not something a caller varies.
+    Ordered oldest-first by `find_by_status` (see
+    SqlAlchemyIdentityRepository's own docstring), so whoever has been
+    waiting longest for review appears first.
+
+    Uses `PendingIdentityResponseSchema`, not `IdentityResponseSchema` —
+    this is the one place `roles` is actually exposed over HTTP, since an
+    Admin reviewing a signup needs to see what role was claimed
+    (Student/Parent/Teacher, Batch-23b) to have anything to approve or
+    reject against.
+    """
+    use_case = build_list_pending_identities(session)
+
+    result = use_case.execute()
+
+    return [
+        PendingIdentityResponseSchema.from_identity(identity)
+        for identity in result.identities
+    ]
 
 
 @router.post(

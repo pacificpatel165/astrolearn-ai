@@ -953,15 +953,69 @@ password is itself a real credential check), but not the same guarantee
 
 ---
 
+## Batch-25 — List pending identities
+
+**Goal:** an Admin can finally *see* the approval queue — every identity
+sitting in PENDING_VERIFICATION, role included, so there's something
+real to approve or reject.
+
+- [✅] `domains/identity/src/repositories/identity_repository.py` —
+      `find_by_status(status: IdentityStatus) -> list[Identity]` added
+      to the port. Named around the general concept ("identities in a
+      status"), not `find_pending()`, since the shape is reusable (e.g.
+      a future "list locked identities" view) — but still only added now
+      because a real use case needs it today, not speculatively. Port's
+      previous "only three ops exist" framing retired; it's four now,
+      each still driven by an actual use case.
+- [✅] `infrastructure/persistence/sqlalchemy_identity_repository.py` —
+      real implementation, `ORDER BY created_at ASC` (oldest-waiting
+      first). `domains/identity/tests/repositories/in_memory_identity_repository.py`
+      got the matching fake (Protocol satisfaction requires it now).
+- [✅] `apps/identity/use_cases/list_pending_identities.py` — new
+      `ListPendingIdentities`, no request object at all (unlike every
+      other use case here — "give me everyone PENDING_VERIFICATION"
+      needs no caller input, the status filter is the use case's own
+      fixed concern). Same query-use-case shape as `GetIdentityDetails`:
+      no domain service, no `save()`, no events.
+- [✅] `apps/api/schemas/identity.py` — new
+      `PendingIdentityResponseSchema`, deliberately separate from
+      `IdentityResponseSchema` rather than that schema plus a field:
+      `IdentityResponseSchema` stays role-less everywhere else on
+      purpose (Batch-23b's own "known gap" note), but role visibility is
+      the entire point of this endpoint. `roles: list[str]`, matching
+      `Identity.roles: frozenset[Role]`'s real (multi-role-capable)
+      shape, even though self-registration only ever assigns one today.
+- [✅] `apps/api/routers/identity.py` — `GET /identities/pending`,
+      Admin-only (`require_admin`, same as Batch-24's five), registered
+      before `GET /{identity_id}` (same static-before-dynamic ordering
+      as `GET /me`).
+- [✅] Tests: use-case level (`apps/identity/tests/test_list_pending_identities.py`
+      — only-pending filtering, empty case, role survives the round
+      trip) and HTTP level (`apps/api/tests/test_list_pending_endpoint.py`
+      — pending-vs-active filtering, `roles` present in the response,
+      401 with no token, 403 for a non-admin caller) plus repository
+      contract/integration coverage for `find_by_status` (ordering,
+      filtering, empty result) in both
+      `domains/identity/tests/repositories/test_identity_repository_contract.py`
+      and `tests/infrastructure/persistence/test_sqlalchemy_identity_repository.py`.
+
+**Known gap, tracked not hidden:** this is a list, not yet a *queue*
+workflow — no pagination, and no way for an Admin to act on an entry
+from this response (approving still means a separate `POST .../activate`
+call with the id copied over). Fine for now: the GUI, once it exists,
+is exactly what turns "here's a list" into "click to approve."
+
+---
+
 ## Current Task
 
-➡ Batch-24 code complete, awaiting Prashant's `pytest` run and commit.
+➡ Batch-25 code complete, awaiting Prashant's `pytest` run and commit.
 
 ---
 
 ## Next Task
 
-➡ Batch-25 — List pending identities (Admin-only endpoint + use case +
-  repository method). Must include each identity's requested role (a
-  Batch-23b-discovered requirement) so an Admin has something real to
-  evaluate, not just an id and a timestamp.
+➡ SvelteKit GUI kickoff — per the earlier agreed sequencing (Batch-23 →
+  Batch-24 → Batch-25 → GUI), the Identity vertical now has everything a
+  first GUI screen needs: register, login, "who am I," and an
+  Admin-only pending-approval queue to build a real screen against.

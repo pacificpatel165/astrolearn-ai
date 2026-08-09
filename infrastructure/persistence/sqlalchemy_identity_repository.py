@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from domains.identity.src.aggregates.identity import Identity
 from domains.identity.src.value_objects.email import Email
 from domains.identity.src.value_objects.identity_id import IdentityId
+from domains.identity.src.value_objects.identity_status import IdentityStatus
 from infrastructure.exceptions.translation import translate_sqlalchemy_exception
 
 from .identity_mapper import apply_to_model, to_domain, to_model
@@ -77,3 +78,23 @@ class SqlAlchemyIdentityRepository:
             translate_sqlalchemy_exception(exc)
 
         return to_domain(model) if model is not None else None
+
+    def find_by_status(self, status: IdentityStatus) -> list[Identity]:
+        """Return every Identity currently in the given status.
+
+        Ordered by `created_at` ascending — oldest-first, so an Admin
+        working through Batch-25's pending queue naturally sees whoever
+        has been waiting longest at the top, rather than an
+        unspecified/insertion-order-dependent ordering.
+        """
+        try:
+            statement = (
+                select(IdentityModel)
+                .where(IdentityModel.status == status.value)
+                .order_by(IdentityModel.created_at.asc())
+            )
+            models = self._session.execute(statement).scalars().all()
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return [to_domain(model) for model in models]

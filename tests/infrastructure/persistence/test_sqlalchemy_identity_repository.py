@@ -36,6 +36,7 @@ from domains.identity.src.value_objects import (
     ActorType,
     Description,
     Email,
+    IdentityStatus,
     LockMetadata,
     LockReason,
     PasswordHash,
@@ -166,6 +167,49 @@ class TestSaveUpdatesExistingRow:
         assert found.status == identity.status
         assert found.version == identity.version
         assert row_count == 1
+
+
+class TestFindByStatus:
+    def test_find_by_status_returns_only_matching_identities(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyIdentityRepository(session)
+        pending = _make_identity(email="still.pending@example.com")
+        active = _make_identity(email="already.active@example.com")
+        active.activate()
+        repository.save(pending)
+        repository.save(active)
+
+        found = repository.find_by_status(IdentityStatus.PENDING_VERIFICATION)
+
+        assert [identity.id for identity in found] == [pending.id]
+
+    def test_find_by_status_returns_empty_list_when_nothing_matches(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyIdentityRepository(session)
+
+        assert repository.find_by_status(IdentityStatus.PENDING_VERIFICATION) == []
+
+    def test_find_by_status_orders_oldest_created_at_first(
+        self, session: Session
+    ) -> None:
+        # Both identities are PENDING_VERIFICATION by default (Identity.create()).
+        # Saved in reverse chronological order on purpose, to prove the
+        # ORDER BY created_at ASC clause — not insertion order — decides
+        # the result order.
+        repository = SqlAlchemyIdentityRepository(session)
+        first_registered = _make_identity(email="first.in.line@example.com")
+        second_registered = _make_identity(email="second.in.line@example.com")
+        repository.save(second_registered)
+        repository.save(first_registered)
+
+        found = repository.find_by_status(IdentityStatus.PENDING_VERIFICATION)
+
+        assert [identity.id for identity in found] == [
+            min(first_registered, second_registered, key=lambda i: i.created_at).id,
+            max(first_registered, second_registered, key=lambda i: i.created_at).id,
+        ]
 
 
 class TestLockMetadataRoundTrips:

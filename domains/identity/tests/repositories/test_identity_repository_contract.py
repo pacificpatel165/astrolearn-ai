@@ -9,8 +9,11 @@ satisfy.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
+from domains.identity.src.aggregates import Identity
 from domains.identity.src.repositories import IdentityRepository
-from domains.identity.src.value_objects import Email
+from domains.identity.src.value_objects import Email, IdentityId, IdentityStatus
 
 from .in_memory_identity_repository import InMemoryIdentityRepository
 
@@ -77,3 +80,45 @@ class TestFindByEmail:
         other_email = Email.from_string("someone-else@example.com")
 
         assert repository.find_by_email(other_email) is None
+
+
+class TestFindByStatus:
+    def test_find_by_status_returns_only_matching_identities(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)  # PENDING_VERIFICATION by default
+
+        pending = repository.find_by_status(IdentityStatus.PENDING_VERIFICATION)
+        active = repository.find_by_status(IdentityStatus.ACTIVE)
+
+        assert pending == [identity]
+        assert active == []
+
+    def test_find_by_status_returns_empty_list_when_nothing_matches(self) -> None:
+        repository = InMemoryIdentityRepository()
+
+        assert repository.find_by_status(IdentityStatus.PENDING_VERIFICATION) == []
+
+    def test_find_by_status_orders_oldest_created_at_first(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+
+        newer = identity
+        older = Identity(
+            id=IdentityId.new(),
+            email=Email.from_string("older@example.com"),
+            actor_type=newer.actor_type,
+            password_hash=newer.password_hash,
+            status=newer.status,
+            roles=set(newer.roles),
+            lock_metadata=None,
+            created_at=newer.created_at - timedelta(days=1),
+            updated_at=None,
+            last_login_at=None,
+            version=1,
+        )
+
+        repository.save(newer)
+        repository.save(older)
+
+        results = repository.find_by_status(IdentityStatus.PENDING_VERIFICATION)
+
+        assert [found.id for found in results] == [older.id, newer.id]

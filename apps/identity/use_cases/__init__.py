@@ -27,6 +27,10 @@ from .get_identity_details import (
     GetIdentityDetailsRequest,
     GetIdentityDetailsResult,
 )
+from .list_pending_identities import (
+    ListPendingIdentities,
+    ListPendingIdentitiesResult,
+)
 from .lock_identity import (
     LockIdentity,
     LockIdentityRequest,
@@ -59,6 +63,8 @@ __all__ = [
     "GetIdentityDetails",
     "GetIdentityDetailsRequest",
     "GetIdentityDetailsResult",
+    "ListPendingIdentities",
+    "ListPendingIdentitiesResult",
     "LockIdentity",
     "LockIdentityRequest",
     "LockIdentityResult",
