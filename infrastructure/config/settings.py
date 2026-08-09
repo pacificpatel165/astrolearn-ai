@@ -50,6 +50,42 @@ class LoggingSettings(BaseModel):
     level: str
 
 
+class CorsSettings(BaseModel):
+    """Batch-27: which origins a browser is allowed to call this API from.
+
+    Needed the moment a browser-based client exists at all — `apps/web/`
+    (the SvelteKit GUI) runs on its own dev-server origin
+    (`localhost:5173`), a *different* origin than the API's own
+    (`localhost:8000`), so without this, the browser's own same-origin
+    policy blocks every request before it even reaches FastAPI, no
+    matter how correct the request is.
+
+    `allowed_origins` is a single comma-separated string, not a `list[str]`
+    field — pydantic-settings needs a JSON-encoded value from the
+    environment to populate a native list field automatically, which
+    would make `.env` write `CORS__ALLOWED_ORIGINS=["http://localhost:5173"]`
+    instead of the plain comma-separated value every other multi-value
+    `.env` entry in this project uses. `allowed_origins_list` is the
+    parsed, actually-usable form — same `str`-field-plus-derived-property`
+    pattern `PersistenceSettings.database_url` already established.
+
+    Defaulted (unlike `AuthSettings.secret_key`), since an empty/missing
+    CORS config isn't a security hole waiting to happen the way a missing
+    signing secret would be — it just means "no browser client configured
+    yet," which was already true before this setting existed at all.
+    """
+
+    allowed_origins: str = "http://localhost:5173"
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.allowed_origins.split(",")
+            if origin.strip()
+        ]
+
+
 class AuthSettings(BaseModel):
     """Batch-23: session-token settings.
 
@@ -83,3 +119,4 @@ class ApplicationSettings(BaseSettings):
     ai_provider: AIProviderSettings
     logging: LoggingSettings
     auth: AuthSettings
+    cors: CorsSettings = CorsSettings()

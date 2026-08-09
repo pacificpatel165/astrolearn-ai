@@ -1,0 +1,75 @@
+<script lang="ts">
+	// Batch-27: the first real screen. Calls POST /identities/authenticate
+	// (Batch-23's token-issuing endpoint) and, on success, stores the
+	// returned bearer token via session.svelte.ts before moving on to
+	// /me — which is what actually proves the token works, not just that
+	// login "succeeded."
+	import { goto } from '$app/navigation';
+	import { apiFetch, ApiError } from '$lib/api/client';
+	import { setToken } from '$lib/auth/session.svelte';
+
+	type TokenResponse = {
+		access_token: string;
+		token_type: string;
+		identity: {
+			id: string;
+			email: string;
+			actor_type: string;
+			status: string;
+			created_at: string;
+		};
+	};
+
+	let email = $state('');
+	let password = $state('');
+	let errorMessage = $state<string | null>(null);
+	let submitting = $state(false);
+
+	async function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		errorMessage = null;
+		submitting = true;
+
+		try {
+			const result = await apiFetch<TokenResponse>('/identities/authenticate', {
+				method: 'POST',
+				body: JSON.stringify({ email, password })
+			});
+
+			setToken(result.access_token);
+			await goto('/me');
+		} catch (error) {
+			// InvalidCredentialsError and InvalidIdentityStateError (a
+			// PENDING_VERIFICATION identity not yet Admin-approved) both
+			// land here as an ApiError — see apps/api/errors.py for why
+			// the former is deliberately vague ("wrong email or
+			// password", never which one).
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
+		} finally {
+			submitting = false;
+		}
+	}
+</script>
+
+<h1>Log in</h1>
+
+<form onsubmit={handleSubmit}>
+	<label>
+		Email
+		<input type="email" bind:value={email} required autocomplete="email" />
+	</label>
+
+	<label>
+		Password
+		<input type="password" bind:value={password} required autocomplete="current-password" />
+	</label>
+
+	{#if errorMessage}
+		<p role="alert">{errorMessage}</p>
+	{/if}
+
+	<button type="submit" disabled={submitting}>
+		{submitting ? 'Logging in…' : 'Log in'}
+	</button>
+</form>

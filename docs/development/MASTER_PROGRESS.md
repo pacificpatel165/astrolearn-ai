@@ -1039,18 +1039,89 @@ before spending any of it on a real screen.
 
 ---
 
+## Batch-27 — Login page + /me checkpoint (first real GUI screen)
+
+**Goal:** the first real, end-to-end round trip through the browser —
+log in via the SvelteKit GUI, land on a page that proves the returned
+token actually works against the real API.
+
+- [✅] `infrastructure/config/settings.py` — new `CorsSettings`
+      (`allowed_origins`, defaulted to `http://localhost:5173`, comma-
+      separated + parsed via `allowed_origins_list`, same
+      str-field-plus-derived-property pattern as
+      `PersistenceSettings.database_url`). Added to `ApplicationSettings`
+      as `cors`, with a default instance — non-breaking, unlike
+      `AuthSettings.secret_key`, since a missing/default CORS origin
+      isn't a security hole the way a missing signing secret would be.
+      `.env.example` updated with the optional `CORS__ALLOWED_ORIGINS`.
+- [✅] `apps/api/main.py` — `CORSMiddleware` registered from that
+      setting. Without this, apps/web's browser-based requests never
+      reach a route handler at all — the browser's same-origin policy
+      blocks them first, before any application code runs.
+      `allow_credentials` left at its default `False` on purpose: the
+      GUI authenticates via a bearer token it attaches itself
+      (`Authorization` header, Batch-23), never a cookie the browser
+      would send automatically.
+- [✅] `apps/web/.env.example` — new `PUBLIC_API_BASE_URL`. The `PUBLIC_`
+      prefix is required for SvelteKit to expose a var to browser-side
+      code at all (`$env/static/public`); anything without it stays
+      server-only.
+- [✅] `apps/web/src/lib/api/client.ts` — `apiFetch()`, the one shared
+      place every future screen makes an HTTP call from, and `ApiError`
+      (carries the HTTP status, not just a message, so callers can
+      branch on it — used by `/me`'s 401 handling below).
+- [✅] `apps/web/src/lib/auth/session.svelte.ts` — the reactive bearer-
+      token store (`getToken`/`setToken`/`clearToken`/`isLoggedIn`),
+      backed by `localStorage` so a page reload doesn't silently log
+      someone out. A `.svelte.ts` file (not plain `.ts`) because it uses
+      Svelte 5's `$state` rune — those only compile inside
+      `.svelte`/`.svelte.js`/`.svelte.ts` files.
+- [✅] `apps/web/src/routes/login/+page.svelte` — calls
+      `POST /identities/authenticate`, stores the token, navigates to
+      `/me`.
+- [✅] `apps/web/src/routes/me/+page.svelte` — calls
+      `GET /identities/me` with the stored token; this is the page that
+      actually proves the round trip works, not the login page itself.
+      A 401 here (expired/forged/stale token — `get_current_identity`'s
+      three collapsed failure modes, Batch-23) clears the token and
+      bounces back to `/login` instead of showing a dead page.
+- [✅] `apps/web/src/routes/+page.svelte` — one added link to `/login`.
+- [✅] Tests: `tests/infrastructure/config/test_settings.py` and
+      `apps/api/tests/test_cors.py` (settings parsing + a real CORS
+      preflight-request check) on the backend;
+      `apps/web/src/lib/api/client.spec.ts` (mocked-`fetch`, plain Node)
+      and `apps/web/src/lib/auth/session.svelte.test.ts` (real
+      `localStorage`, hence the `.svelte.test.ts` naming that routes it
+      to vite.config.ts's Playwright-backed vitest project) on the
+      frontend.
+- [✅] `scripts/run_uvicorn_and_web.py` — new dev-only launcher, starts
+      both `uvicorn` and `npm run dev` together with prefixed,
+      concurrently-streamed output, Ctrl+C stops both. Deliberately
+      **not** added to `scripts/verify.py`'s "all" suite — every
+      `VERIFICATIONS` entry is a one-shot check that runs and returns; a
+      dev server never exits on its own, so it would hang the suite
+      forever on that step (same reasoning `verify_identity_vertical.py`
+      already documents for why *it* stays out of that suite too).
+
+Verified end to end by Prashant: browser login → `/me` showing the real
+Admin identity's email and `ACTIVE` status; `uv run pytest` (450 passed)
+and `npm run test` (11 passed, including the Playwright-backed
+`session.svelte.test.ts`) both green; full `uv run python -m
+scripts.verify` suite green.
+
+---
+
 ## Current Task
 
-➡ Batch-26 code complete — scaffold verified working locally by
-  Prashant, awaiting commit.
+➡ Batch-27 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-27 — first real screen. Candidates already scoped in earlier
-  discussion: a login page (calls `POST /identities/authenticate`,
-  stores the token) is the natural first pick, since every other screen
-  (register, pending-approval queue) either needs a caller to be logged
-  in or is easiest to build once the token-storage pattern already
-  exists.
+➡ Batch-28 — not yet scoped. Candidates: a register page (mirrors
+  login's shape, posts to `POST /identities`), or the Admin-only
+  pending-approval screen (`GET /identities/pending` + an "Activate"
+  action per row) — the latter is arguably the more valuable next
+  screen, since it's the one Batch-24/25 were built specifically to
+  support.

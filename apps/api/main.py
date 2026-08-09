@@ -15,9 +15,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from domains.identity.src.exceptions import IdentityDomainError
 from infrastructure.bootstrap import initialize_application, shutdown_application
+from infrastructure.config import get_settings
 
 from .errors import identity_domain_error_handler
 from .routers.identity import router as identity_router
@@ -42,6 +44,20 @@ app = FastAPI(
 )
 
 app.add_exception_handler(IdentityDomainError, identity_domain_error_handler)
+
+# Batch-27: without this, apps/web's browser-based requests never even
+# reach a route handler — the browser's same-origin policy blocks them
+# first. `allow_credentials=False` (the default) is correct here, not an
+# oversight: the GUI authenticates with a bearer token it attaches to an
+# `Authorization` header itself (Batch-23), never a cookie the browser
+# would need to send automatically, so there's no credentialed-request
+# mode to opt into.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors.allowed_origins_list,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(identity_router)
 

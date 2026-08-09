@@ -12,6 +12,67 @@
 
 ---
 
+## Session 34 — 2026-08-09 — Batch-27: the first real round trip
+
+The GUI stopped being a scaffold today — `/login` calls the real API and
+`/me` proves the token it gets back actually works. Getting there
+surfaced a piece of plumbing the backend never needed until now: CORS.
+Every backend batch so far only ever had to satisfy `pytest`'s
+`TestClient` or a script talking to it directly — nothing enforces
+same-origin policy there. A real browser does, the instant `apps/web`
+(port 5173) tries to call `apps/api` (port 8000), so `CORSMiddleware`
+had to land as part of this batch, not a later "polish" pass — it's not
+optional plumbing, it's the thing that makes the rest of the batch even
+reachable.
+
+Landed on `CorsSettings.allowed_origins` having a *default*
+(`http://localhost:5173`), unlike `AuthSettings.secret_key`'s "must fail
+loudly if missing." Prashant asked about this directly — good
+catch to double check, since the project has an explicit rule against
+hardcoded fallbacks drifting from `.env.example`. The distinction that
+actually matters: a missing signing secret is a security hole waiting to
+happen (better to crash than guess), while a missing CORS origin just
+means "no browser client configured yet," which was already true before
+`CorsSettings` existed at all. Same category as `AuthSettings.algorithm`
+already defaulting to `"HS256"` — a sensible convenience default, not a
+secret, and still fully overridable via `.env` either way.
+
+Three real debugging stops, each teaching something about how far
+"working code" is from "working environment": the login page 500'd
+before the form even rendered, because `apps/web/.env` didn't exist yet
+— `$env/static/public` throws at server-render time on a missing
+required var, and SvelteKit's dev-mode error page hides the real
+message from the browser (it's in the terminal, not the page). Then
+`npm run test`'s browser-backed suite failed twice in a row for two
+*different* reasons that looked similar at first glance: first, the
+Playwright Chromium binary itself was never downloaded (`npx playwright
+install chromium`); then, once that worked, the binary launched but
+immediately crashed on a missing OS shared library (`libnspr4.so`) —
+Playwright ships the browser binary but not the underlying Linux
+libraries it links against, which apt normally provides on a desktop
+but a minimal WSL Ubuntu doesn't have by default (`sudo npx playwright
+install-deps chromium` pulls those in). Three different failure classes
+— missing app config, missing tool download, missing OS package — that
+all happen to show up as "the tests don't pass," worth keeping distinct
+when diagnosing rather than treating as one generic "something's wrong."
+
+Closed with a real quality-of-life addition: `scripts/run_uvicorn_and_web.py`,
+a launcher that starts both dev servers together with labeled,
+interleaved output, Ctrl+C stops both. Explicitly *not* folded into
+`scripts/verify.py`'s suite — that suite's contract is "every step runs
+and returns pass/fail," and a dev server never returns on its own, so
+it would hang the whole suite forever on that one step. Same reasoning
+`verify_identity_vertical.py` already carries for staying out of that
+suite; this is a second, clean example of the same architectural
+boundary (checks vs. long-running processes), not a new rule.
+
+Verified end to end: real browser login against the seeded Admin,
+landing on `/me` with real data from Postgres through FastAPI through
+`fetch`. `pytest` (450 passed), `npm run test` (11 passed), and the full
+`scripts.verify` suite all green.
+
+---
+
 ## Session 33 — 2026-08-09 — Batch-26: SvelteKit scaffold, and a Python-vs-Node detour
 
 The GUI phase officially starts. Before touching Svelte at all, spent
