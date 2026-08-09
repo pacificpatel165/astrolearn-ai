@@ -1,9 +1,10 @@
 # Batch-29 added Postgres, containerized — the first step of moving the
 # whole dev stack onto Docker Compose (see
 # docs/development/MASTER_PROGRESS.md's "Next Task" note on Batch-28's
-# close). Batch-30 adds the FastAPI backend (`api`) as a second service.
-# The web app (SvelteKit) joins in a later batch — one service at a
-# time, same incremental approach as everything else in this project.
+# close). Batch-30 added the FastAPI backend (`api`) as a second service.
+# Batch-31 adds the SvelteKit web app (`web`) as the third and final
+# service — `docker compose up -d --build` alone now starts the whole
+# stack: Postgres, API, web.
 #
 # Postgres replaces the manual, no-volume `docker run -d -p 5432:5432
 # ...` command that was in use before — that command's exact gap (no
@@ -22,8 +23,15 @@
 #   docker compose up -d --build   # build (if needed) and start everything
 #   docker compose up -d postgres  # start just Postgres
 #   docker compose logs -f api     # tail the API's logs
+#   docker compose logs -f web     # tail the web app's logs
 #   docker compose down            # stop everything (the named volume survives this)
 #   docker compose down -v         # stop everything AND delete the volume (full reset)
+#
+# The web app is served at http://localhost:3000 in this Docker setup —
+# not :5173. Port 5173 is Vite's *dev* server (`npm run dev`, unchanged,
+# still the fast local edit loop via scripts/run_uvicorn_and_web.py);
+# :3000 is adapter-node's default for the *built* app this container
+# actually runs. Different port, same app, different run mode.
 #
 # Migrations are still a manual step, on purpose — nothing runs them
 # automatically on container start (see Dockerfile.api's own comment):
@@ -85,6 +93,24 @@ services:
         # connection. Without this, the api container could start and
         # try to connect before Postgres has finished initializing.
         condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: astrolearn-web
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    depends_on:
+      # Not service_healthy — the api service has no healthcheck defined
+      # (yet), so this can only mean "api container has started," not
+      # "api is actually accepting requests." Harmless here: the web
+      # container serves static-ish SSR pages that call the API from the
+      # *browser*, not from inside this container at startup, so there's
+      # no startup-order race to protect against the way there was for
+      # api → postgres.
+      - api
 
 volumes:
   # Named, not bind-mounted to a host path — Docker manages where this

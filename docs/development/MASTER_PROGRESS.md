@@ -1243,19 +1243,91 @@ returning `{"status":"ok"}`.
 
 ---
 
+## Batch-31 — SvelteKit web app in Docker Compose
+
+**Goal:** third and final step of the Dockerization direction — the web
+app now runs as a `docker compose` service too. `docker compose up -d
+--build` alone starts the entire stack: Postgres, API, web.
+
+- [✅] `apps/web/vite.config.ts` — swapped the scaffold's default
+      `adapter-auto` for `@sveltejs/adapter-node`. adapter-auto only
+      knows how to target specific hosting platforms (Vercel, Netlify,
+      Cloudflare) by detecting their env vars at build time — inside a
+      generic Docker container it has nothing to detect and fails the
+      build outright. adapter-node instead produces a small standalone
+      Node server (`node build`), which is exactly what a container
+      needs.
+- [✅] `Dockerfile.web` (new, repo root) — two-stage build. Stage 1
+      (`node:22-slim`) runs `npm ci` + `npm run build` with the full
+      toolchain; stage 2 copies only the built `build/` output. This
+      project has no runtime `dependencies` in `package.json` (Vite
+      bundles everything), so the final image needs no `npm install` at
+      all — just `node` and the output directory. Named `Dockerfile.web`
+      to match `Dockerfile.api`'s precedent.
+- [✅] `docker-compose.yml` — new `web` service, port `3000:3000`
+      (adapter-node's default — deliberately different from Vite dev's
+      `5173`; both stay valid, one per run mode). `depends_on: api`
+      (no `service_healthy` — the browser calls the API directly at
+      runtime, not this container at startup, so there's no
+      startup-order race to guard against here the way there was for
+      `api → postgres`).
+- [✅] `.dockerignore` — the old blanket `apps/web/` exclusion (fine when
+      only Postgres/API were containerized) removed; `.env`/`.env.*`
+      anchored to the repo root (`/.env`) instead of matching anywhere,
+      so `apps/web/.env` stays includable — `Dockerfile.web` needs it
+      present at build time, since `PUBLIC_API_BASE_URL` gets baked into
+      the client JS bundle by `vite build`, not read when the container
+      starts. Safe to include: `PUBLIC_`-prefixed vars are meant to ship
+      to the browser, unlike the root `.env`'s secrets, which still never
+      enter any image.
+- [✅] `CORS__ALLOWED_ORIGINS` (`.env`, `.env.example`) — widened to
+      `http://localhost:5173,http://localhost:3000`. The web app now
+      runs at two different origins depending on launch mode (`npm run
+      dev` vs. the `web` Compose service), and the API needs to accept
+      browser requests from either.
+
+**Design note carried over from Batch-30, worth restating:**
+`PUBLIC_API_BASE_URL=http://localhost:8000` did *not* need to change to
+a Docker service name the way `PERSISTENCE__HOST` did. That override
+existed because Postgres and the API talk to each other *container to
+container*, inside the Docker network. This value is different — it's
+read by JavaScript running in the user's own browser, which hits the
+api container's *published* port from outside Docker entirely, exactly
+as it would without Docker at all. Same "does this call cross the
+Docker network, or not" question, opposite answer.
+
+**Known gap, tracked not hidden:** same shape as Batch-30's — no
+live-reload inside the container; editing code requires `docker compose
+build web` + `docker compose up -d web`. `scripts/run_uvicorn_and_web.py`
+(Batch-27) remains the fast local edit loop for both api and web; this
+Dockerfile's job was proving the built app runs in Compose at all, not
+building a pleasant Docker dev experience.
+
+Verified end to end by Prashant: `docker compose up -d --build`, then
+confirmed in a browser at `http://localhost:3000` — full login flow
+against the containerized API, no CORS errors. Also spot-checked the
+:3000 vs :8000 distinction directly: `curl localhost:8000/health` →
+`{"status":"ok"}` (JSON API), `curl localhost:3000/health` → SvelteKit's
+own rendered 404 *page* (HTML) — expected, since `/health` isn't a page
+route in `apps/web/src/routes/`, and this server renders pages for every
+path, not JSON for unmatched ones.
+
+---
+
 ## Current Task
 
-➡ Batch-30 complete and verified — committing next.
+➡ Batch-31 complete and verified — full stack now runs via
+  `docker compose up -d --build` alone. Committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-31 — bring the SvelteKit web app into `docker-compose.yml` as a
-  third service. Once that lands, `docker compose up -d` alone starts
-  the entire stack — Postgres, API, and web — completing the
-  Dockerization direction flagged at Batch-28's close.
-  `scripts/run_uvicorn_and_web.py` (Batch-27) stays as the lighter-weight
-  local-process alternative, not removed — Compose and that script serve
-  the same goal via two different mechanisms, and both remain valid
-  depending on what's being debugged.
+➡ Not yet decided — the Dockerization initiative (task #58, opened at
+  Batch-28's close) is now complete across all three services (Postgres,
+  API, web). Next session should pick a new direction: likely resuming
+  the DDD/Clean Architecture backend work (a new bounded context, or
+  extending Identity), or a Docker dev-experience improvement (live-
+  reload for `api`/`web`, deliberately deferred at both Batch-30 and
+  Batch-31) if that's higher priority. Revisit with Prashant before
+  starting.

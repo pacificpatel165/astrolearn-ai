@@ -1,12 +1,20 @@
 # Keeps the build context small and fast to upload to the Docker
 # daemon — none of this is needed inside an image; it's either
 # regenerated (.venv, node_modules, __pycache__, caches) or genuinely
-# irrelevant to a container (git history, the frontend's own source,
-# docs).
+# irrelevant to a container (git history, docs).
+#
+# Batch-31: apps/web/ is no longer blanket-excluded — Dockerfile.web
+# needs it in the build context now that the web app is also
+# containerized. Its own build artifacts (node_modules/, .svelte-kit/,
+# build/) get the same "regenerated, don't ship" treatment as .venv/
+# below, just scoped to that subdirectory instead of excluded wholesale.
 
 .git/
 .venv/
-apps/web/
+
+apps/web/node_modules/
+apps/web/.svelte-kit/
+apps/web/build/
 
 __pycache__/
 *.py[oc]
@@ -15,8 +23,14 @@ __pycache__/
 .ruff_cache/
 htmlcov/
 
-.env
-.env.*
+# Batch-31: anchored to the repo root ("/" prefix) rather than matching
+# anywhere in the tree — the un-anchored .env/.env.* used to also catch
+# apps/web/.env, which Dockerfile.web now deliberately needs to COPY in
+# (see that file's header comment for why that's safe: PUBLIC_-prefixed
+# vars are meant to ship to the browser, unlike this root .env's secrets,
+# which still must never enter any image).
+/.env
+/.env.*
 
 # Not README.md — pyproject.toml's `readme = "README.md"` field means
 # `uv sync` needs it present in the build context (it's part of this

@@ -1,0 +1,62 @@
+# Batch-31: containerizes the SvelteKit web app (apps/web) for
+# docker-compose.yml's `web` service — the third and final piece of the
+# Dockerization direction flagged at Batch-28's close. `docker compose up
+# -d --build` now starts the whole stack: Postgres, API, web.
+#
+# **Known simplification, tracked not hidden — same shape as
+# Dockerfile.api's:** no live-reload. Editing code requires `docker
+# compose build web` + `docker compose up -d web` to see the change,
+# unlike the local `npm run dev` workflow scripts/run_uvicorn_and_web.py
+# already gives you. That script remains the fast local edit loop; this
+# Dockerfile's job is proving the built app runs in Compose at all.
+#
+# Multi-stage build: the `build` stage has the full toolchain (Vite,
+# Svelte, TypeScript — all devDependencies) needed to run `npm run
+# build`; the final stage only copies the *output* of that build, not
+# the toolchain that produced it. SvelteKit's adapter-node bundles the
+# app into a self-contained build/ directory (this project has no
+# runtime "dependencies" in package.json — everything is bundled by
+# Vite), so the final stage needs nothing installed via npm at all.
+#
+# adapter-node, not adapter-auto (the scaffold default) — see
+# vite.config.ts's comment for why adapter-auto can't build inside a
+# generic container.
+#
+# PUBLIC_API_BASE_URL is baked into the client JS bundle at *build*
+# time, not read when the container starts — SvelteKit's
+# $env/static/public resolves PUBLIC_-prefixed vars from apps/web/.env
+# during `vite build`, the same as running `npm run build` on the host
+# does. That's why this Dockerfile COPYs apps/web/.env into the image:
+# safe, because PUBLIC_-prefixed vars are meant to ship to the browser —
+# unlike the root .env's secrets, which never enter any image (see
+# .dockerignore). It's also why, unlike PERSISTENCE__HOST for the `api`
+# service, this value does NOT get overridden to a Docker service name:
+# the browser making this request runs on the user's own machine, not
+# inside the Docker network — it hits the api container's *published*
+# port (localhost:8000) exactly as it would without Docker at all.
+
+FROM node:22-slim AS build
+
+WORKDIR /app/apps/web
+
+# package.json before source — Docker layer caching means an unchanged
+# package.json/package-lock.json skips `npm ci` entirely on a rebuild
+# that only touched application code. Same reasoning Dockerfile.api's
+# pyproject.toml-before-source convention already follows, just for npm.
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN npm ci
+
+COPY apps/web/ ./
+RUN npm run build
+
+FROM node:22-slim
+
+WORKDIR /app
+
+# Nothing but the built output — no package.json, no node_modules, no
+# source. adapter-node's build/ directory is a standalone Node app.
+COPY --from=build /app/apps/web/build ./build
+
+EXPOSE 3000
+
+CMD ["node", "build"]

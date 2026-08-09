@@ -12,6 +12,68 @@
 
 ---
 
+## Session 38 — 2026-08-09 — Batch-31: the whole stack runs on `docker compose up`
+
+Closed out the Dockerization initiative that started at Batch-28's
+close — Postgres (29), API (30), and now the web app all run as Compose
+services. `docker compose up -d --build` alone gets the entire project
+running, which was the actual point of this three-batch detour from the
+DDD backend work.
+
+The one build-time wrinkle here that Batch-30 didn't have to deal with:
+`adapter-auto`, SvelteKit's scaffold default, has no idea what a plain
+Docker container is. It works by sniffing env vars that Vercel, Netlify,
+and Cloudflare set on *their* build servers — none of which exist here —
+so it fails the build with an unhelpful "could not detect a supported
+production environment" instead of just doing nothing useful. Swapping
+to `adapter-node` fixed it: rather than targeting a platform, it just
+emits a plain standalone Node server (`build/`, run with `node build`).
+That's a good reminder that "auto" adapters/config in general are a
+convenience for a specific set of known environments, not universal —
+worth checking what they actually detect before assuming they'll work
+somewhere new.
+
+The more interesting design question was `PUBLIC_API_BASE_URL`, and it's
+worth contrasting directly with Batch-30's `PERSISTENCE__HOST`
+adjustment, because they look like the same problem and aren't.
+`PERSISTENCE__HOST` had to become `postgres` inside the `api` container
+because that connection is container-to-container — the API process
+itself, running inside Docker's network, needs Docker's internal DNS to
+find Postgres. `PUBLIC_API_BASE_URL`, by contrast, never got touched —
+it's still `http://localhost:8000`, same as local dev — because that
+request is made by JavaScript running in the *user's browser*, on the
+host machine, hitting the api container's port exactly as published to
+the host. The browser was never inside the Docker network to begin
+with, so there was nothing to redirect. Same surface-level question
+("does this URL need a Docker service name?"), opposite answer,
+depending on which side of the container boundary the code issuing the
+request actually runs on.
+
+Also worth remembering: `PUBLIC_API_BASE_URL` is read at *build* time
+(baked into the client bundle by `vite build` via `$env/static/public`),
+not at container start — which is why `Dockerfile.web` needs
+`apps/web/.env` copied into the build stage, and why `.dockerignore`'s
+blanket `.env`/`.env.*` exclusion had to be narrowed to just the repo
+root. A stray env-file exclusion pattern that was perfectly correct for
+Batch-30's needs turned out to be too broad once a second app joined the
+same build context.
+
+Confirmed the :3000/:8000 split concretely when Prashant asked about it
+directly after verifying: `curl localhost:3000/health` returns
+SvelteKit's own rendered 404 *page* (HTML, since `/health` isn't a route
+under `apps/web/src/routes/` and this server renders a page for every
+path), while `curl localhost:8000/health` returns FastAPI's JSON. Not a
+bug in either — a clean illustration of the actual division of labor:
+:3000 serves the UI a browser loads, :8000 serves the JSON data that
+UI's own JavaScript then fetches.
+
+Dockerization is done — full stack, single command. Next session picks
+a new direction: back to the DDD backend work, or a Docker dev-
+experience pass (live-reload was deferred at both Batch-30 and 31) —
+undecided, revisit before starting.
+
+---
+
 ## Session 37 — 2026-08-09 — Batch-30: the API joins Postgres in Compose
 
 Straight continuation of Batch-29's momentum — Prashant wanted to keep

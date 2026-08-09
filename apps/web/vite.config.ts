@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
-import adapter from '@sveltejs/adapter-auto';
+import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
@@ -12,9 +12,14 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
-			// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
-			// See https://svelte.dev/docs/kit/adapters for more information about adapters.
+			// Batch-31: switched from the scaffold's default adapter-auto to
+			// adapter-node — adapter-auto only knows how to target specific
+			// hosting platforms (Vercel, Netlify, Cloudflare...) by detecting
+			// their env vars at build time; it has no idea what to do inside a
+			// generic Docker container and fails the build with "could not
+			// detect a supported production environment." adapter-node
+			// produces a small standalone Node server instead (`node build`),
+			// which is exactly what Dockerfile.web runs.
 			adapter: adapter()
 		})
 	],
