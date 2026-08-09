@@ -12,6 +12,51 @@
 
 ---
 
+## Session 37 — 2026-08-09 — Batch-30: the API joins Postgres in Compose
+
+Straight continuation of Batch-29's momentum — Prashant wanted to keep
+going on Dockerization rather than stop at just Postgres. This step
+surfaced the one genuinely tricky question containerizing any service
+that talks to another container raises: what does "localhost" even mean
+anymore? On the host, `PERSISTENCE__HOST=localhost` is correct — uv run
+uvicorn connects to Postgres through its published port. Put the API
+*inside* a container, and "localhost" suddenly means the API container
+itself, not Postgres — Docker's internal DNS resolves the Postgres
+*service name* instead. This isn't a special case to special-case away;
+it's a real, permanent fact about container networking that the compose
+file has to encode somewhere.
+
+The design question was where that encoding should live without
+undermining the "config belongs only in .env" rule Batch-29 had just
+finished extending to Compose. Landed on `env_file: .env` (loads
+everything — the api container gets the full settings surface, same as
+running locally) plus exactly one `environment:` override,
+`PERSISTENCE__HOST: postgres`, with a comment explaining why. Not a
+violation of "one source of truth" — it's the one value that's
+genuinely, permanently different depending on *where* the code runs,
+which is a different kind of fact than "a developer forgot to update
+two copies of the same setting."
+
+Also worth remembering for later: `Dockerfile.api` deliberately doesn't
+support live-reload — editing code means rebuilding the image, not just
+saving a file. That's a real regression from the local `--reload`
+workflow, named explicitly as a deferred improvement rather than pretended
+away. The honest reason it's fine for now: this batch's job was proving
+the API *can* run in Docker Compose at all, not making Docker into a
+pleasant daily edit loop — those are different problems, and conflating
+them would have made this batch much bigger for no clear payoff yet.
+
+Verified by curling the container directly (`http://localhost:8000/health`
+returning `{"status":"ok"}` from the *containerized* API, not a local
+`uv run`) — proof the whole chain (build, `env_file`, the `PERSISTENCE__HOST`
+override, `depends_on: service_healthy`) actually works, not just that
+the compose file parses.
+
+Postgres and the API are both in Compose now; the web app is the one
+piece left before `docker compose up -d` alone starts everything.
+
+---
+
 ## Session 36 — 2026-08-09 — Batch-29: Postgres finally persists
 
 Same session as Batch-28's Docker pivot, continued straight through —

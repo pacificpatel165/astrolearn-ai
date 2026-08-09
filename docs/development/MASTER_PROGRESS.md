@@ -1199,16 +1199,63 @@ followed by `pytest` again (450 passed, no reseed needed) — and
 
 ---
 
+## Batch-30 — FastAPI backend in Docker Compose
+
+**Goal:** second step of the Dockerization direction — the API now runs
+as a `docker compose` service, not just Postgres.
+
+- [✅] `.dockerignore` (new, repo root) — keeps `.venv/`, `apps/web/`,
+      caches, and `.git/` out of the build context. `README.md`
+      deliberately kept in (not excluded via a blanket `*.md`) since
+      `pyproject.toml`'s `readme = "README.md"` field means `uv sync`
+      needs it present.
+- [✅] `Dockerfile.api` (new, repo root) — `python:3.14-slim`, `uv`
+      copied in from Astral's own distributable image rather than `pip
+      install uv`, dependencies (`uv sync --frozen --no-dev`) installed
+      before source code for layer-cache efficiency, dev-only deps
+      (pytest/mypy/ruff) excluded from the runtime image. Named
+      `Dockerfile.api`, not a bare `Dockerfile`, since `apps/web` gets
+      its own Dockerfile in a later batch — avoids a rename later.
+- [✅] `docker-compose.yml` — new `api` service: builds from
+      `Dockerfile.api`, `env_file: .env` (loads the full settings surface
+      — `AUTH__*`, `CORS__*`, everything), with one explicit override:
+      `PERSISTENCE__HOST: postgres`. `depends_on: postgres:
+      condition: service_healthy` — waits for the real healthcheck
+      (Batch-29), not just "the container process is running."
+- [✅] `.env.example` — documents the `PERSISTENCE__HOST` override
+      explicitly, warning against "fixing" it to `postgres` in a real
+      `.env` (that would break local, non-Docker `uv run uvicorn` runs
+      instead — `localhost` is correct there).
+
+**Known gap, tracked not hidden:** no live-reload inside the container —
+editing code requires `docker compose build api` + `docker compose up -d
+api` to see the change, unlike the local `uv run uvicorn --reload`
+workflow. A real, natural next improvement (bind-mount source over the
+image), deliberately deferred so this batch stayed scoped to "the API
+runs in Docker Compose at all," not "the API is a great Docker *dev*
+experience." Also still true: migrations are a manual step
+(`uv run alembic upgrade head`), not auto-run on container start —
+unchanged from every prior batch, on purpose.
+
+Verified end to end by Prashant: `docker compose up -d --build`, then
+`curl http://localhost:8000/health` against the *containerized* API
+returning `{"status":"ok"}`.
+
+---
+
 ## Current Task
 
-➡ Batch-29 complete and verified — committing next.
+➡ Batch-30 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-30 — bring the FastAPI backend into `docker-compose.yml` as a
-  second service (`api`), depending on `postgres`'s healthcheck. The web
-  app (SvelteKit) follows as its own batch after that — same incremental
-  approach, one service at a time, not one big-bang Dockerfile-for-
-  everything batch.
+➡ Batch-31 — bring the SvelteKit web app into `docker-compose.yml` as a
+  third service. Once that lands, `docker compose up -d` alone starts
+  the entire stack — Postgres, API, and web — completing the
+  Dockerization direction flagged at Batch-28's close.
+  `scripts/run_uvicorn_and_web.py` (Batch-27) stays as the lighter-weight
+  local-process alternative, not removed — Compose and that script serve
+  the same goal via two different mechanisms, and both remain valid
+  depending on what's being debugged.

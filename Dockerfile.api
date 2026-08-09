@@ -1,0 +1,50 @@
+# Batch-30: containerizes the FastAPI backend (apps/api) for
+# docker-compose.yml's `api` service. Named `Dockerfile.api`, not a bare
+# `Dockerfile`, since apps/web gets its own Dockerfile in a later batch —
+# this naming avoids a rename once that lands.
+#
+# **Known simplification, tracked not hidden:** no live-reload here.
+# Editing code requires `docker compose build api` + `docker compose up
+# -d api` to see the change, unlike the local `uv run uvicorn --reload`
+# workflow scripts/run_uvicorn_and_web.py already gives you. Bind-
+# mounting source over this image for hot reload is a real, natural
+# next improvement — deliberately deferred so this batch stays scoped to
+# "the API runs in Docker Compose at all," not "the API is a great
+# Docker *dev* experience" (a bigger, separate problem).
+#
+# Also deliberately NOT running `alembic upgrade head` automatically on
+# container start — migrations stay an explicit, deliberate step you run
+# yourself (same as every non-Docker session so far), not something that
+# silently happens because a container booted.
+
+FROM python:3.14-slim
+
+# Astral publishes `uv` itself as a tiny distributable image — copying
+# just the binary out is faster and smaller than `pip install uv` (which
+# would need pip/network access baked into a separate step anyway).
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+# Dependencies before source code — Docker layer caching means an
+# unchanged pyproject.toml/uv.lock skips reinstalling every dependency
+# on a rebuild that only touched application code. Same reasoning
+# apps/web's package.json-before-src convention already follows, just
+# for uv instead of npm.
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev
+
+# Only what the running API actually needs — not scripts/, tests/, or
+# apps/web (the frontend has its own Dockerfile later; bundling it here
+# would bloat this image with an entirely unrelated toolchain).
+COPY apps/api/ apps/api/
+COPY apps/identity/ apps/identity/
+COPY apps/__init__.py apps/__init__.py
+COPY domains/ domains/
+COPY infrastructure/ infrastructure/
+COPY alembic/ alembic/
+COPY alembic.ini ./
+
+EXPOSE 8000
+
+CMD ["uv", "run", "uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

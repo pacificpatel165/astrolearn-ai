@@ -1,27 +1,33 @@
-# Batch-29: Postgres, containerized — the first step of moving the whole
-# dev stack onto Docker Compose (see docs/development/MASTER_PROGRESS.md's
-# "Next Task" note on Batch-28's close). Scope is deliberately just
-# Postgres for now; the API and web app join in later batches, one at a
+# Batch-29 added Postgres, containerized — the first step of moving the
+# whole dev stack onto Docker Compose (see
+# docs/development/MASTER_PROGRESS.md's "Next Task" note on Batch-28's
+# close). Batch-30 adds the FastAPI backend (`api`) as a second service.
+# The web app (SvelteKit) joins in a later batch — one service at a
 # time, same incremental approach as everything else in this project.
 #
-# Replaces the manual, no-volume `docker run -d -p 5432:5432 ...` command
-# that was in use before — that command's exact gap (no `-v` flag) is
-# what caused this project's one real data-loss incident (the
-# `relation "identities" does not exist` error). The named volume below
-# is the actual fix; Compose is the convenience on top of it.
+# Postgres replaces the manual, no-volume `docker run -d -p 5432:5432
+# ...` command that was in use before — that command's exact gap (no
+# `-v` flag) is what caused this project's one real data-loss incident
+# (the `relation "identities" does not exist` error). The named volume
+# below is the actual fix; Compose is the convenience on top of it.
 #
-# Credentials are deliberately NOT hardcoded here — `${PERSISTENCE__*}`
-# are substituted from this project's own root `.env` (Compose reads a
-# `.env` file next to this one automatically, no extra config needed),
-# so `.env` stays the single source of truth for these values, same
-# "config belongs only in .env, never duplicated" rule CLAUDE.md already
-# holds the Python side to.
+# Credentials are deliberately NOT hardcoded here — both services read
+# from this project's own root `.env` (Compose reads a `.env` file next
+# to this one automatically, no extra config needed for `${VAR}`
+# substitution), so `.env` stays the single source of truth for these
+# values, same "config belongs only in .env, never duplicated" rule
+# CLAUDE.md already holds the Python side to.
 #
 # Usage:
-#   docker compose up -d      # start Postgres in the background
-#   docker compose down       # stop it (the named volume survives this)
-#   docker compose down -v    # stop it AND delete the volume (full reset)
-#   docker compose logs -f    # tail Postgres's logs
+#   docker compose up -d --build   # build (if needed) and start everything
+#   docker compose up -d postgres  # start just Postgres
+#   docker compose logs -f api     # tail the API's logs
+#   docker compose down            # stop everything (the named volume survives this)
+#   docker compose down -v         # stop everything AND delete the volume (full reset)
+#
+# Migrations are still a manual step, on purpose — nothing runs them
+# automatically on container start (see Dockerfile.api's own comment):
+#   uv run alembic upgrade head
 
 services:
   postgres:
@@ -46,6 +52,39 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: astrolearn-api
+    restart: unless-stopped
+    # Loads every setting the app needs (APP__*, AUTH__*, CORS__*, all
+    # of it) straight from the same .env the rest of the project already
+    # uses — one override on top, below, for the one value that
+    # genuinely differs by run context.
+    env_file:
+      - .env
+    environment:
+      # `.env`'s PERSISTENCE__HOST=localhost is correct for `uv run
+      # uvicorn` on the host, since Postgres's port is published to the
+      # host's own localhost. Inside this container, "localhost" would
+      # mean the api container itself, not Postgres — Docker's internal
+      # DNS resolves the *service name* (`postgres`) to the right
+      # container instead. This is the one legitimate exception to
+      # "everything comes from .env unchanged," not a sign the rule is
+      # being abandoned.
+      PERSISTENCE__HOST: postgres
+    ports:
+      - '8000:8000'
+    depends_on:
+      postgres:
+        # Not just "postgres container is running" — `service_healthy`
+        # waits for the healthcheck above to actually pass, i.e.
+        # Postgres is ready to accept real queries, not merely a TCP
+        # connection. Without this, the api container could start and
+        # try to connect before Postgres has finished initializing.
+        condition: service_healthy
 
 volumes:
   # Named, not bind-mounted to a host path — Docker manages where this

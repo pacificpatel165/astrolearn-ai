@@ -1,0 +1,25 @@
+# Keeps the build context small and fast to upload to the Docker
+# daemon — none of this is needed inside an image; it's either
+# regenerated (.venv, node_modules, __pycache__, caches) or genuinely
+# irrelevant to a container (git history, the frontend's own source,
+# docs).
+
+.git/
+.venv/
+apps/web/
+
+__pycache__/
+*.py[oc]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+
+.env
+.env.*
+
+# Not README.md — pyproject.toml's `readme = "README.md"` field means
+# `uv sync` needs it present in the build context (it's part of this
+# project's own package metadata), so only docs/ is excluded here, not
+# every *.md file.
+docs/
