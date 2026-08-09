@@ -91,18 +91,35 @@ class ChangePasswordRequestSchema(BaseModel):
 class IdentityResponseSchema(BaseModel):
     """HTTP response body representing an Identity.
 
-    A deliberately thin projection (id, email, actor_type, status,
+    A deliberately thin projection (id, email, actor_type, status, roles,
     created_at) — not the full aggregate. UC-011's own docstring already
     flags that a real "Identity Summary" read-model is still owed; this
     is that projection's first, minimal shape, built here because this is
     the first place anything outside a script or pytest actually
     serializes an Identity.
+
+    Batch-33b: `roles` added. Originally left out on purpose ("role isn't
+    every caller's business" — see PendingIdentityResponseSchema's own
+    docstring for the fuller history) — this schema is also what GET /me
+    returns, though, and the SvelteKit GUI's /me page hit a real,
+    concrete need for it: it links to the Admin-only /pending page for
+    every logged-in caller, because the client had no way to know whether
+    the caller was an Admin and so couldn't decide when to hide that
+    link. The 403 /pending itself already returns for non-admins meant
+    nothing was ever actually exposed, but showing a link that only ever
+    dead-ends for most users is still bad UX. The distinction that keeps
+    this consistent with the original reasoning: this is always the
+    caller's *own* roles (from GET /me, resolved from their own bearer
+    token), never someone else's — nothing here lets a caller see another
+    identity's roles, which is still exactly what `require_admin` on
+    GET /pending and GET /{identity_id} continues to gate.
     """
 
     id: str
     email: str
     actor_type: ActorType
     status: str
+    roles: list[str]
     created_at: datetime
 
     @classmethod
@@ -113,6 +130,7 @@ class IdentityResponseSchema(BaseModel):
             email=str(identity.email),
             actor_type=identity.actor_type,
             status=identity.status.value,
+            roles=sorted(role.name.value for role in identity.roles),
             created_at=identity.created_at,
         )
 
@@ -122,13 +140,15 @@ class PendingIdentityResponseSchema(BaseModel):
     pending-identities queue (GET /identities/pending).
 
     Deliberately a *separate* schema from `IdentityResponseSchema`, not
-    that schema plus an extra field: `IdentityResponseSchema` is the
-    general-purpose Identity projection returned from register/authenticate/
-    me/get-details, and Batch-23b's own "known gap" note is explicit that
-    it stays role-less there on purpose (role isn't every caller's
-    business). Here, role visibility is the *entire point* — an Admin
-    reviewing a self-registered signup has nothing to approve or reject
-    against without seeing what was claimed. `roles` is a list, matching
+    that schema plus an extra field — even though both now carry `roles`
+    (Batch-33b added it to `IdentityResponseSchema` too, see that
+    schema's own docstring). The distinction that still matters: this
+    schema exposes *someone else's* roles to an Admin reviewing a signup,
+    gated by `require_admin`; `IdentityResponseSchema` only ever exposes
+    a caller's *own* roles, via GET /me, resolved from their own bearer
+    token. Same field, different authorization story — worth keeping as
+    two schemas so that story stays explicit at each call site rather
+    than implied by which fields happen to be populated. `roles` is a list, matching
     the aggregate's real shape (`Identity.roles: frozenset[Role]`), even
     though exactly one role exists per identity today (self-registration
     only ever assigns the single requested role) — this doesn't

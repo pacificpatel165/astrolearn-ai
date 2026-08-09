@@ -8,6 +8,16 @@
 	// Batch-28: refactored to use authedFetch — token-attach and
 	// dead-token handling (a 401 here means "log in again") now lives in
 	// one shared place instead of being reimplemented per protected page.
+	//
+	// Batch-33b: `roles` added to IdentityResponse. Previously this page
+	// linked to /pending (Admin-only) for every logged-in caller — the
+	// link itself was harmless (the server still returns 403 to anyone
+	// who isn't an Admin), but showing a link that only ever dead-ends
+	// for a Student or Parent is bad UX. The API had no way to expose
+	// "is this caller an Admin" before now; see IdentityResponseSchema's
+	// own docstring for the reasoning on why exposing a caller's *own*
+	// roles here is fine even though someone *else's* roles stay gated
+	// behind require_admin elsewhere.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -20,6 +30,7 @@
 		email: string;
 		actor_type: string;
 		status: string;
+		roles: string[];
 		created_at: string;
 	};
 
@@ -50,7 +61,9 @@
 {#if identity}
 	<h1>Welcome, {identity.email}</h1>
 	<p>Status: {identity.status}</p>
-	<p><a href={resolve('/pending')}>Pending approvals</a></p>
+	{#if identity.roles.includes('Admin')}
+		<p><a href={resolve('/pending')}>Pending approvals</a></p>
+	{/if}
 	<button onclick={handleLogout}>Log out</button>
 {:else if errorMessage}
 	<p role="alert">{errorMessage}</p>

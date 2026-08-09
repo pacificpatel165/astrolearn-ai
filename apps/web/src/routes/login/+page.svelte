@@ -4,10 +4,18 @@
 	// returned bearer token via session.svelte.ts before moving on to
 	// /me — which is what actually proves the token works, not just that
 	// login "succeeded."
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { apiFetch, ApiError } from '$lib/api/client';
 	import { setToken } from '$lib/auth/session.svelte';
+
+	// Batch-33: /register sends a caller here with ?registered=1 right
+	// after a successful signup, since a freshly-registered identity is
+	// always PENDING_VERIFICATION and can't actually log in yet — this
+	// banner explains why, instead of just letting the first login
+	// attempt fail with a confusing "invalid state" error and no context.
+	const justRegistered = page.url.searchParams.get('registered') === '1';
 
 	type TokenResponse = {
 		access_token: string;
@@ -55,6 +63,13 @@
 
 <h1>Log in</h1>
 
+{#if justRegistered}
+	<p>
+		Registration submitted. An admin needs to approve your account before you can log in — check
+		back soon.
+	</p>
+{/if}
+
 <form onsubmit={handleSubmit}>
 	<label>
 		Email
@@ -74,3 +89,5 @@
 		{submitting ? 'Logging in…' : 'Log in'}
 	</button>
 </form>
+
+<p><a href={resolve('/register')}>Don't have an account? Register</a></p>

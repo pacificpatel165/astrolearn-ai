@@ -12,6 +12,59 @@
 
 ---
 
+## Session 40 — 2026-08-09 — Batch-33 (+33b): the register page, and what it uncovered
+
+Started from a good instinct Prashant had: rather than just fixing the
+missing `/register` page, step back and review the *whole* Identity
+Domain — backend and frontend both — before declaring it done and
+moving to the Knowledge Domain. That review was worth doing: the backend
+turned out to be genuinely complete (nine use cases, nine endpoints, all
+correctly gated), but three real GUI gaps existed (register,
+change-password, an admin reject action) alongside one honestly-bigger
+deferred feature (real Role management) that's better tracked than
+rushed. Splitting those into their own batches, and explicitly leaving
+Role management out of this pass, kept "close out Identity Domain" from
+quietly turning into "also build a mini RBAC system this session."
+
+The register page itself was mechanical — same `apiFetch`/error-message
+pattern `/login` already established, one new wrinkle being *not*
+auto-logging in after a successful signup, since a self-registered
+identity is always `PENDING_VERIFICATION` and would just fail the very
+login it triggered. Redirecting to `/login?registered=1` with an
+explanatory message beats letting that predictable failure surface as a
+confusing error on a screen the person just typed into.
+
+The more interesting moment came from Prashant's own verification pass,
+not from planning: after registering and getting approved, they noticed
+a Student saw a "Pending approvals" link on `/me` — a link that only
+ever leads to a permission-denied message for anyone who isn't an Admin.
+Nothing was insecure (`require_admin` on `GET /pending` already blocked
+it), but it's exactly the kind of gap that only shows up by actually
+using the thing, not by reading the code. The root cause traced back to
+a real, deliberate Batch-23b decision — `GET /me`'s response never
+included `roles`, on the theory that "role isn't every caller's
+business." That reasoning wasn't wrong, it was just incomplete: it never
+distinguished between exposing *your own* roles (needed for a client to
+make sane UI decisions about itself) and exposing *someone else's*
+(what `require_admin` on `/pending` actually needs to keep gated). Once
+that distinction was named, the fix was small — add `roles` to
+`IdentityResponseSchema`, keep `PendingIdentityResponseSchema` as the
+separate schema it already was, and let the two docstrings explain why
+having the same field name in both is fine.
+
+Worth remembering as a general pattern, not just an Identity-specific
+fix: "should the API expose X" often isn't really one question — it's
+"expose X to whom, resolved how." A resource can legitimately return
+different information about the *caller* than it returns about *other*
+entities of the same type, and that's not an inconsistency to paper
+over, it's usually the actual authorization model made explicit.
+
+Two more small Identity Domain batches left (change-password page,
+reject action) before the Knowledge Domain review checkpoint closes out
+for real.
+
+---
+
 ## Session 39 — 2026-08-09 — Batch-32: dev mode without the rebuild tax
 
 Direct response to Prashant flagging the real cost of Batch-30/31's

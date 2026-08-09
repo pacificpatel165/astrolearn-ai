@@ -74,12 +74,13 @@ class TestRegisterEndpoint:
 class TestRequestedRole:
     """Batch-23b: self-serve role selection.
 
-    IdentityResponseSchema doesn't expose role yet (a known gap — Batch-25's
-    admin-facing "list pending" endpoint is where role actually needs to
-    become visible, so an Admin can review what's being claimed). These
-    tests can only confirm accept/reject at the HTTP boundary, not that
-    the specific requested role landed on the identity — that's covered
-    at the domain level in apps/identity/tests/test_register_identity.py.
+    Batch-33b added `roles` to IdentityResponseSchema (previously a known
+    gap here — this class used to only confirm accept/reject at the HTTP
+    boundary, not that the specific requested role landed on the
+    identity), so `test_accepts_parent_and_teacher` below now also checks
+    the response body directly, not just the status code. Domain-level
+    coverage for the same behavior still lives separately in
+    apps/identity/tests/test_register_identity.py.
     """
 
     def test_omitting_requested_role_still_succeeds(self, client: TestClient) -> None:
@@ -110,6 +111,7 @@ class TestRequestedRole:
             )
 
             assert response.status_code == 201, role
+            assert response.json()["roles"] == [role]
 
     def test_rejects_admin_with_422(self, client: TestClient) -> None:
         response = client.post(

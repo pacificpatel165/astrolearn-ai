@@ -1362,22 +1362,93 @@ directly, no restart even needed.
 
 ---
 
+## Roadmap Checkpoint — Closing out Identity Domain before Knowledge Domain
+
+Prashant noticed `/register` didn't exist in the GUI despite the backend
+endpoint being complete and tested since Batch-16, and asked to review
+*all* pending Identity Domain work (backend and frontend both) and close
+it out before starting the Knowledge Domain. Review found: backend is
+functionally complete (all nine use cases have endpoints, correctly
+gated self-service vs. admin-only); the real gaps were three missing GUI
+screens (register, change-password, an admin reject action — the last
+turned out to need no new backend, since `Identity.deactivate()` already
+works from any status) plus one genuinely bigger deferred feature, real
+Role management (`RegisterIdentity`'s own comment already flags every
+self-registration creates a fresh `Role` row instead of reusing a shared
+one, and there's no admin-facing assign/revoke capability yet).
+
+Scoped as: Batch-33 (register page), Batch-34 (change-password page),
+Batch-35 (reject action), Batch-36+ (real Role management — bigger,
+closer to a small second domain slice than a gap-fill). Batch-36+
+deliberately stays out of this closing pass and remains tracked,
+deliberate future work, same treatment live-reload got between
+Batch-30/31 and Batch-32.
+
+---
+
+## Batch-33 — /register self-serve signup page (+ Batch-33b: expose own roles on GET /me)
+
+**Goal:** the actual gap Prashant spotted — `POST /identities` (UC-001)
+has been complete and tested since Batch-16; nobody had built the form.
+
+- [✅] `apps/web/src/routes/register/+page.svelte` (new) — email,
+      password, and a role `<select>` restricted to the same
+      Student/Parent/Teacher set the backend enforces (Batch-23b). No
+      `actor_type` field — the schema already defaults it to `USER`, the
+      only sensible value for a human-filled form. Uses `apiFetch`, not
+      `authedFetch` — no token exists yet at signup.
+- [✅] On success, redirects to `/login?registered=1` rather than
+      attempting an auto-login — a freshly-registered identity is always
+      `PENDING_VERIFICATION` regardless of claimed role, so logging in
+      immediately would just fail.
+- [✅] `login/+page.svelte` — reads that flag (`$app/state`'s
+      `page.url.searchParams`) and shows "an admin needs to approve your
+      account" instead of letting the first real login attempt fail with
+      an unexplained error. Register/log-in links added to both pages
+      and the root welcome page.
+
+**Batch-33b, found during Prashant's own verification pass:** logging in
+as a Student surfaced that `/me` linked to the Admin-only `/pending`
+page for *every* logged-in caller, not just Admins — harmless
+(`require_admin` still returned 403 to non-admins) but bad UX, a link
+that only ever dead-ends for most users. Root cause: `GET /me`'s
+response (`IdentityResponseSchema`) never included `roles`, a deliberate
+Batch-23b decision ("role isn't every caller's business") — so the
+client had no way to know who it was even talking to.
+
+- [✅] `IdentityResponseSchema` gains `roles: list[str]`. Kept consistent
+      with the original Batch-23b reasoning by distinguishing *whose*
+      roles are exposed, not whether roles are exposed at all:
+      `IdentityResponseSchema` (via GET /me) only ever returns a
+      caller's *own* roles, resolved from their own bearer token;
+      `PendingIdentityResponseSchema` (via GET /pending) exposes
+      *someone else's*, still gated by `require_admin`. Same field name,
+      two different authorization stories, kept as two schemas so that
+      distinction stays explicit rather than implied.
+- [✅] `me/+page.svelte` — the "Pending approvals" link now only renders
+      `{#if identity.roles.includes('Admin')}`.
+- [✅] Tests updated: `test_me_endpoint.py` asserts a fresh
+      self-registration's `/me` comes back `roles: ["Student"]`;
+      `test_register_endpoint.py`'s Parent/Teacher test now checks the
+      response body's `roles`, not just the status code (closing a
+      "known gap" that test class's own docstring used to flag).
+
+Verified end to end by Prashant: registered a new Student, saw the
+"awaiting approval" message, admin-activated it, logged in as both the
+new Student and the Admin — the Student no longer sees "Pending
+approvals," the Admin still does.
+
+---
+
 ## Current Task
 
-➡ Batch-32 complete and verified — committing next.
+➡ Batch-33 (+ 33b) complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-33 — begin the Knowledge Domain (Milestone 5 in
-  `IMPLEMENTATION_ROADMAP.md`'s original breakdown): the actual
-  astronomy content this project is meant to teach through (facts, quiz
-  questions, flashcards). Identity was the teaching vertical slice for
-  every DDD concept in isolation; Knowledge Domain is where those same
-  concepts (value objects, aggregate, repository port, use cases, API,
-  GUI) get applied to a second bounded context — first real test of
-  whether the patterns actually generalize, not just repeat. Scope the
-  first batch (likely: the core aggregate + a couple of value objects,
-  same one-concept-at-a-time pace as Identity) with Prashant before
-  starting.
+➡ Batch-34 — change-password page (GUI for the already-complete
+  POST /identities/{id}/change-password, reachable from /me). Then
+  Batch-35 (reject action on the pending-approvals page) closes out this
+  Identity Domain review before moving to the Knowledge Domain.

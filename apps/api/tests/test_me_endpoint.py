@@ -57,7 +57,14 @@ class TestGetMyIdentityEndpoint:
         )
 
         assert response.status_code == 200
-        assert response.json()["email"] == email
+        body = response.json()
+        assert body["email"] == email
+        # Batch-33b: GET /me now exposes the caller's own roles — a
+        # self-registered identity always defaults to "Student" when
+        # requested_role is omitted (see RegisterIdentityRequest's own
+        # default), so this doubles as regression coverage for that
+        # default still landing correctly end to end.
+        assert body["roles"] == ["Student"]
 
     def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
         response = client.get("/identities/me")

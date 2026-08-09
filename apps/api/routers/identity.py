@@ -23,9 +23,13 @@ tightening it to "caller must be self-or-admin" is a real future
 improvement, not silently done here.
 
 Batch-25 adds GET /identities/pending (List Pending Identities) —
-Admin-only, and the first endpoint whose whole purpose is exposing role,
-which IdentityResponseSchema deliberately never has (see that schema's
-own docstring, and Batch-23b's "known gap" note in MASTER_PROGRESS.md).
+Admin-only, and the first endpoint whose whole purpose is exposing
+role — *someone else's*, gated by require_admin. Batch-33b later added
+`roles` to IdentityResponseSchema too (so GET /me can expose a caller's
+own roles, letting the GUI decide what to show them), but that's a
+different authorization story than this endpoint's: see
+IdentityResponseSchema's and PendingIdentityResponseSchema's own
+docstrings for how those two stay distinct despite sharing a field name.
 
 Route ordering note: GET /identities/me and GET /identities/pending are
 both registered before GET /identities/{identity_id} on purpose.
