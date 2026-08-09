@@ -3,14 +3,15 @@
 # `Dockerfile`, since apps/web gets its own Dockerfile in a later batch —
 # this naming avoids a rename once that lands.
 #
-# **Known simplification, tracked not hidden:** no live-reload here.
-# Editing code requires `docker compose build api` + `docker compose up
-# -d api` to see the change, unlike the local `uv run uvicorn --reload`
-# workflow scripts/run_uvicorn_and_web.py already gives you. Bind-
-# mounting source over this image for hot reload is a real, natural
-# next improvement — deliberately deferred so this batch stays scoped to
-# "the API runs in Docker Compose at all," not "the API is a great
-# Docker *dev* experience" (a bigger, separate problem).
+# **Known simplification at the time this file was written:** no
+# live-reload — editing code required a full `docker compose build api`.
+# Batch-32's docker-compose.override.yml fixes this by bind-mounting
+# source over this same image and overriding the CMD with a --reload
+# variant, so the gap described here no longer applies once that overlay
+# is in play (it's the default `docker compose up` now). This
+# Dockerfile's own CMD below is still deliberately reload-free — it's
+# what runs when the override is *not* present, i.e. the plain,
+# immutable build.
 #
 # Also deliberately NOT running `alembic upgrade head` automatically on
 # container start — migrations stay an explicit, deliberate step you run

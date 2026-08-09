@@ -1314,20 +1314,70 @@ path, not JSON for unmatched ones.
 
 ---
 
+## Batch-32 — Docker live-reload dev overlay
+
+**Goal:** fix the rebuild-per-edit cost from Batch-30/31's deliberately
+simple Dockerfiles — Prashant flagged that rebuilding an image for every
+code change burns real time and CPU unnecessarily for a project this
+size. `docker compose up -d --build` (the default invocation established
+since Batch-29) should support editing code without a rebuild.
+
+- [✅] `docker-compose.override.yml` (new, repo root) — Compose
+      auto-merges this into `docker-compose.yml` whenever it's present,
+      no `-f` flag needed, so it's active by default. For `api`: bind-
+      mounts `apps/api`, `apps/identity`, `domains`, `infrastructure`
+      over the image's baked-in copies, and replaces the CMD with a
+      `--reload` variant scoped via `--reload-dir` to just those
+      directories (so uvicorn's watcher never touches `.venv/`). For
+      `web`: targets `Dockerfile.web`'s `build` stage instead of the
+      minimal final stage (the build stage already has the full Vite/
+      Svelte toolchain `npm run dev` needs), bind-mounts `apps/web`,
+      protects the container's own `node_modules/` from being shadowed
+      by the host's via an anonymous volume, and runs `npm run dev
+      --host 0.0.0.0` instead of the built app — which moves the web
+      app back to port `:5173` (Vite's dev default) while this overlay
+      is active, distinct from `:3000` for the plain built image.
+- [✅] `docker-compose.yml` — usage comment updated to explain the
+      auto-merge and how to opt out (`docker compose -f
+      docker-compose.yml up -d --build` for the plain, immutable build
+      Batch-30/31 verified).
+- [✅] `Dockerfile.api` / `Dockerfile.web` — "known simplification"
+      comments updated: still true for the base file alone, resolved by
+      the override when it's in play.
+
+**Design note:** nothing about the images built by `Dockerfile.api` /
+`Dockerfile.web` changed — the override only changes what a *running
+container* sees (bind-mounted host files instead of the COPY'd
+snapshot) and how it's started (reload-enabled command). A rebuild is
+only needed when an actual dependency changes
+(pyproject.toml/uv.lock, package.json/package-lock.json), never for an
+ordinary source edit.
+
+Verified end to end by Prashant: `docker compose up -d --build`, then
+`docker compose logs -f api` while editing `apps/api/main.py` — showed
+WatchFiles detecting the change and uvicorn restarting automatically,
+no rebuild. Same for `web`: `docker compose logs -f web` while editing
+`apps/web/src/routes/+page.svelte` — showed Vite's HMR update firing
+directly, no restart even needed.
+
+---
+
 ## Current Task
 
-➡ Batch-31 complete and verified — full stack now runs via
-  `docker compose up -d --build` alone. Committing next.
+➡ Batch-32 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Not yet decided — the Dockerization initiative (task #58, opened at
-  Batch-28's close) is now complete across all three services (Postgres,
-  API, web). Next session should pick a new direction: likely resuming
-  the DDD/Clean Architecture backend work (a new bounded context, or
-  extending Identity), or a Docker dev-experience improvement (live-
-  reload for `api`/`web`, deliberately deferred at both Batch-30 and
-  Batch-31) if that's higher priority. Revisit with Prashant before
+➡ Batch-33 — begin the Knowledge Domain (Milestone 5 in
+  `IMPLEMENTATION_ROADMAP.md`'s original breakdown): the actual
+  astronomy content this project is meant to teach through (facts, quiz
+  questions, flashcards). Identity was the teaching vertical slice for
+  every DDD concept in isolation; Knowledge Domain is where those same
+  concepts (value objects, aggregate, repository port, use cases, API,
+  GUI) get applied to a second bounded context — first real test of
+  whether the patterns actually generalize, not just repeat. Scope the
+  first batch (likely: the core aggregate + a couple of value objects,
+  same one-concept-at-a-time pace as Identity) with Prashant before
   starting.

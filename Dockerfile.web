@@ -3,12 +3,16 @@
 # Dockerization direction flagged at Batch-28's close. `docker compose up
 # -d --build` now starts the whole stack: Postgres, API, web.
 #
-# **Known simplification, tracked not hidden — same shape as
-# Dockerfile.api's:** no live-reload. Editing code requires `docker
-# compose build web` + `docker compose up -d web` to see the change,
-# unlike the local `npm run dev` workflow scripts/run_uvicorn_and_web.py
-# already gives you. That script remains the fast local edit loop; this
-# Dockerfile's job is proving the built app runs in Compose at all.
+# **Known simplification at the time this file was written — same shape
+# as Dockerfile.api's:** no live-reload in the final stage below.
+# Batch-32's docker-compose.override.yml fixes this: it targets this
+# file's `build` stage instead of the final one (the build stage already
+# has the full toolchain — Vite, Svelte — that `npm run dev` needs) and
+# bind-mounts source over it, so the gap described here no longer
+# applies once that overlay is in play (it's the default `docker compose
+# up` now). This file's own final stage is still deliberately
+# reload-free — it's what runs when the override is *not* present, i.e.
+# the plain, immutable build.
 #
 # Multi-stage build: the `build` stage has the full toolchain (Vite,
 # Svelte, TypeScript — all devDependencies) needed to run `npm run

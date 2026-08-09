@@ -12,6 +12,65 @@
 
 ---
 
+## Session 39 — 2026-08-09 — Batch-32: dev mode without the rebuild tax
+
+Direct response to Prashant flagging the real cost of Batch-30/31's
+deliberately simple approach: rebuilding an image for every code change
+burns real time and CPU, and there was no reason to keep paying that
+once the "does this run as a packaged image at all" question was
+already answered. Discussed two shapes for the fix before building
+either: edit `docker-compose.yml` in place (simpler, one file, but
+throws away the verified immutable-build path), or a separate
+`docker-compose.override.yml` overlay (two files, but Compose merges it
+in automatically and both modes stay available). Went with the overlay
+— it's the standard Compose pattern for exactly this split, and it
+meant Batch-30/31's actual achievement (proving a real built image
+works) didn't have to be sacrificed to get a fast edit loop back.
+
+The mechanism worth remembering: Compose has exactly one piece of
+implicit file-discovery behavior. Running `docker compose ...` with no
+`-f` flag doesn't just read `docker-compose.yml` — it also looks for a
+file with the literal name `docker-compose.override.yml` next to it and
+auto-merges it in if found. That's the only filename Compose treats
+this way; anything else needs an explicit `-f`. So the "which mode am I
+in" question isn't about different content per se, it's about whether
+that one auto-discovered file is allowed to participate — `-f
+docker-compose.yml` (naming exactly one file) opts out of the
+auto-merge and gets the base definition alone.
+
+Bind mounts are the actual reload mechanism: they replace a directory's
+contents *inside the running container* with the host's live directory,
+at the same path the Dockerfile's COPY had already put a snapshot of at
+build time. Nothing about the image changes — only what a container
+started from it can see once it's running. That's why a rebuild is
+still needed sometimes (a new dependency in pyproject.toml or
+package.json isn't on disk anywhere the container can bind-mount to; it
+only exists once `uv sync`/`npm ci` actually runs during a build) but
+never for an ordinary source edit.
+
+The web app's case needed one extra move beyond a bind mount: its final
+Docker image is deliberately minimal (just `node` + built output, no
+Vite installed), so there's no dev server in that image to reload. Fix
+was targeting the earlier `build` *stage* of the same multi-stage
+Dockerfile instead — the one that already has `npm ci`'s full toolchain
+— via Compose's `build.target`. Also needed an anonymous volume over
+`node_modules/` specifically, so the bind mount (host files) doesn't
+silently replace the container's own `npm ci`'d `node_modules/` with a
+possibly-mismatched host copy — a classic, well-known Docker+Node
+gotcha, not something specific to this project.
+
+Verified live: watched `docker compose logs -f api` while editing
+`apps/api/main.py` — WatchFiles caught the change and uvicorn restarted
+itself, no rebuild. Same for web — HMR update fired directly in the
+Vite log, no restart needed at all for that one.
+
+Dockerization work is now genuinely finished — packaged, and fast to
+iterate on. Next up: the Knowledge Domain, the first real test of
+whether the DDD patterns learned on Identity actually generalize to a
+second bounded context.
+
+---
+
 ## Session 38 — 2026-08-09 — Batch-31: the whole stack runs on `docker compose up`
 
 Closed out the Dockerization initiative that started at Batch-28's

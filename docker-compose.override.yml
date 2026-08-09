@@ -1,0 +1,84 @@
+# Batch-32 — live-reload dev overlay. Docker Compose auto-merges this
+# file into docker-compose.yml whenever it's present, no extra flag
+# needed — so `docker compose up -d --build` now runs in dev mode by
+# default: your edits on the host take effect without rebuilding an
+# image, for both api and web.
+#
+# The plain, immutable build that Batch-30/31 verified end to end still
+# exists — you just have to ask for it explicitly by naming only the
+# base file, which skips this overlay entirely:
+#   docker compose -f docker-compose.yml up -d --build
+#
+# How this works, mechanically: bind mounts replace the *baked-in*
+# source each Dockerfile COPYs at build time with your live host files
+# at the same container path. Nothing here changes what gets built —
+# only what the running container sees once it's up. You only need to
+# rebuild (`docker compose build`) when a *dependency* changes
+# (pyproject.toml/uv.lock, package.json/package-lock.json), never for an
+# ordinary code edit.
+
+services:
+  api:
+    # Overlays the image's baked-in copies of these four directories
+    # with your live host files. Doesn't touch /app/.venv (dependencies
+    # stay exactly as installed at image build time) or alembic/ (not
+    # mounted — migrations aren't part of the edit-reload loop).
+    volumes:
+      - ./apps/api:/app/apps/api
+      - ./apps/identity:/app/apps/identity
+      - ./domains:/app/domains
+      - ./infrastructure:/app/infrastructure
+    # --reload-dir scopes uvicorn's file watcher to just the mounted
+    # source directories. Without it, --reload watches the whole
+    # working directory by default, including .venv/ — thousands of
+    # installed-package files it has no reason to watch, and which
+    # would only slow the watcher down for no benefit.
+    command:
+      [
+        'uv',
+        'run',
+        'uvicorn',
+        'apps.api.main:app',
+        '--host',
+        '0.0.0.0',
+        '--port',
+        '8000',
+        '--reload',
+        '--reload-dir',
+        'apps',
+        '--reload-dir',
+        'domains',
+        '--reload-dir',
+        'infrastructure'
+      ]
+
+  web:
+    build:
+      # Dockerfile.web's final stage is deliberately minimal — just
+      # `node` and the built output, no Vite, no dev server, nothing to
+      # reload with. The `build` stage (earlier in that same Dockerfile)
+      # already has the full toolchain installed via `npm ci`, which is
+      # exactly what running `npm run dev` needs. Targeting it here
+      # means this override runs a different point in the same
+      # Dockerfile, not a second Dockerfile.
+      target: build
+    volumes:
+      - ./apps/web:/app/apps/web
+      # Anonymous volume, deliberately listed *after* the bind mount
+      # above so it wins for this one path specifically. Without it,
+      # the bind mount would replace the container's own node_modules/
+      # (installed for Linux, during `npm ci` in the build stage) with
+      # whatever's in your host's apps/web/node_modules/ — not
+      # guaranteed to match. This tells Docker "keep the image's own
+      # node_modules/ here, don't let the host copy shadow it."
+      - /app/apps/web/node_modules
+    command: npm run dev -- --host 0.0.0.0
+    # Vite's dev server listens on 5173, not adapter-node's 3000 — same
+    # port local `npm run dev` already uses. docker-compose.yml's own
+    # `3000:3000` mapping is still declared and still gets published
+    # (Compose concatenates `ports` across merged files, it doesn't
+    # replace them) — harmless, but nothing is listening on 3000 in dev
+    # mode, so a request there will just get connection-refused. Use
+    # :5173 while this overlay is active.
+    ports:
+      - '5173:5173'

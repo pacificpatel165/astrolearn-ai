@@ -27,11 +27,18 @@
 #   docker compose down            # stop everything (the named volume survives this)
 #   docker compose down -v         # stop everything AND delete the volume (full reset)
 #
-# The web app is served at http://localhost:3000 in this Docker setup —
-# not :5173. Port 5173 is Vite's *dev* server (`npm run dev`, unchanged,
-# still the fast local edit loop via scripts/run_uvicorn_and_web.py);
-# :3000 is adapter-node's default for the *built* app this container
-# actually runs. Different port, same app, different run mode.
+# Batch-32: docker-compose.override.yml sits alongside this file and is
+# auto-merged in by every command above — so by default you're actually
+# running in live-reload dev mode (bind-mounted source, no rebuild for
+# an ordinary code edit), not the plain immutable build described below.
+# To get exactly what this file alone describes — the built image
+# Batch-30/31 verified, no overlay — name this file explicitly:
+#   docker compose -f docker-compose.yml up -d --build
+#
+# The web app is served at http://localhost:3000 when run from *this*
+# file alone (adapter-node's default port for the built app). Under the
+# Batch-32 dev overlay it's :5173 instead (Vite's dev server default) —
+# see docker-compose.override.yml for why.
 #
 # Migrations are still a manual step, on purpose — nothing runs them
 # automatically on container start (see Dockerfile.api's own comment):
