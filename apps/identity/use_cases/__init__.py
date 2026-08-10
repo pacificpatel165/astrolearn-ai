@@ -41,6 +41,10 @@ from .list_pending_identities import (
     ListPendingIdentities,
     ListPendingIdentitiesResult,
 )
+from .list_roles import (
+    ListRoles,
+    ListRolesResult,
+)
 from .lock_identity import (
     LockIdentity,
     LockIdentityRequest,
@@ -87,6 +91,8 @@ __all__ = [
     "ListAllIdentitiesResult",
     "ListPendingIdentities",
     "ListPendingIdentitiesResult",
+    "ListRoles",
+    "ListRolesResult",
     "LockIdentity",
     "LockIdentityRequest",
     "LockIdentityResult",

@@ -1995,14 +1995,45 @@ Verified by Prashant (`pytest` green) — closed and committed.
 
 ---
 
+## Batch-39d — admin GUI for assign/revoke
+
+**Goal:** the last piece of the Role-management arc — a real GUI on top
+of Batch-39b's two endpoints, closing out Batch-39a–39d as a whole.
+
+- [✅] `GET /roles` (new endpoint, Admin-only) — the one gap the GUI
+      surfaced that the backend didn't have yet: nothing let an Admin
+      *see* the catalog to pick from. `ListRoles` use case (new,
+      thin pass-through to `RoleRepository.find_all()`, same shape as
+      `ListAllIdentities`), `RoleResponseSchema` (new,
+      `apps/api/schemas/role.py`), new `apps/api/routers/role.py`
+      mounted in `main.py` — a separate router/prefix (`/roles`) from
+      `identity.py`'s `/identities`, since the Role catalog is its own
+      resource even though it lives in the same Identity domain. No
+      "create role" endpoint — the catalog is still only populated as a
+      side effect of self-registration's find-or-create (Batch-39c).
+- [✅] `/admin`'s Roles column is no longer read-only: each held role
+      gets a small × to revoke (`POST /revoke-role`); a per-row dropdown
+      lists catalog roles the identity doesn't already hold, with an
+      Assign button (`POST /assign-role`). A 409 from revoking an
+      identity's last role surfaces as an in-page message, same pattern
+      every other action on this page already uses.
+- [✅] Tests: `ListRoles` use case (in-memory) + `GET /roles` API
+      integration (200 with a role seeded by registration, 401, 403).
+
+Verified by Prashant (`pytest` green) — closed and committed. **This
+closes the full Batch-39a–39d Role-management arc.**
+
+---
+
 ## Current Task
 
-➡ Batch-39c closed.
+➡ Batch-39d closed. Role management (Batch-39a–39d) is done.
 
 ---
 
 ## Next Task
 
-➡ Batch-39d — admin GUI for assign/revoke, built on Batch-39b's two
-  endpoints. Then the Identity Domain's Role-management arc (39a–39d) is
-  fully closed, and the Knowledge Domain kickoff can start.
+➡ Knowledge Domain kickoff — the entire Identity Domain review Prashant
+  asked for back at the start of this arc ("Lets review all pending
+  Identity Domain... Once done then we can move to next Knowledge
+  Domain") is now complete.

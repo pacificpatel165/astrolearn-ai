@@ -110,8 +110,29 @@ that the fix actually landed — the kind of before/after pair that's
 worth engineering for deliberately (write the limitation as a test, not
 just a comment) the next time a sub-batch has to ship with a known gap.
 
-Next: Batch-39d — admin GUI for assign/revoke, the last piece of the
-Role-management arc before the Knowledge Domain kickoff.
+**Batch-39d, closing the arc, same session.** Building the GUI surfaced
+one thing the backend genuinely didn't have: a way to *see* the Role
+catalog. Batch-39a's `RoleRepository.find_all()` existed from the start,
+but nothing had ever called it over HTTP — Batch-39b's assign/revoke
+endpoints only ever took a role *name* as free-text input, which is
+fine for a backend test that already knows what it's asserting, but
+useless for a dropdown a real Admin has to choose from without already
+knowing every name in the catalog. `GET /roles` (`ListRoles`, thin,
+same shape as `ListAllIdentities`) was the fix — a small addition, but
+one that only became obvious once something outside a test was actually
+trying to use the catalog. Worth remembering: a backend capability can
+pass every test and still be missing the one read path a real UI turns
+out to need — tests exercise what you already thought to assert, not
+what a person clicking through the actual screen will reach for first.
+
+This closes the whole Batch-39a–39d arc: a Role catalog with a real
+home (39a), the use cases and endpoints to assign/revoke against it
+(39b), self-registration retrofitted to share it instead of duplicating
+per registration (39c), and a GUI on top of all of it (39d). It's also
+the close of the much longer thread that started this whole stretch of
+sessions — Prashant's original ask, "review all pending Identity
+Domain... once done we can move to next Knowledge Domain." Next session
+starts the Knowledge Domain.
 
 ---
 

@@ -39,6 +39,7 @@ from .use_cases import (
     GetIdentityDetails,
     ListAllIdentities,
     ListPendingIdentities,
+    ListRoles,
     LockIdentity,
     RegisterIdentity,
     RevokeRole,
@@ -190,3 +191,10 @@ def build_revoke_role(session: Session) -> RevokeRole:
         identity_repository=identity_repository,
         role_repository=role_repository,
     )
+
+
+def build_list_roles(session: Session) -> ListRoles:
+    """Wire a fully real ListRoles use case for one unit of work."""
+    repository = SqlAlchemyRoleRepository(session)
+
+    return ListRoles(repository=repository)

@@ -23,6 +23,7 @@ from infrastructure.config import get_settings
 
 from .errors import identity_domain_error_handler
 from .routers.identity import router as identity_router
+from .routers.role import router as role_router
 
 
 @asynccontextmanager
@@ -60,6 +61,7 @@ app.add_middleware(
 )
 
 app.include_router(identity_router)
+app.include_router(role_router)
 
 
 @app.get("/health", tags=["health"])
