@@ -12,6 +12,63 @@
 
 ---
 
+## Session 47 — 2026-08-10 — Nav polish, the admin dashboard, and starting Role management for real
+
+A long session, four real pieces of work: closing out Batch-38b's rough
+edges, Batch-38c (list-all-identities), Batch-38d (the admin dashboard +
+a welcome-page detour), and the first sub-batch of real Role management.
+
+**The nav polish round taught a debugging lesson worth keeping.** Three
+separate reports — hover states looking wrong, scrolling freezing after
+login, an Admin's extra nav link wrapping onto a second row — turned out
+to share one root cause each time they got dug into properly rather than
+patched symptom-by-symptom: `backdrop-filter: blur()` on both `.nav` and
+`.card`, combined at first with `background-attachment: fixed`, made the
+browser recompute the blur against a changing background on *every*
+scroll frame. Removing `fixed` alone quieted it on short pages but not
+longer ones (admin's table), which is what proved the blur itself — not
+just its pairing with `fixed` — was the real cost on modest hardware.
+Once that was gone, `position: sticky` (which Prashant then asked for,
+so the nav stays visible instead of scrolling away) became *safe* to
+add, where it wouldn't have been with the blur still in place. Worth
+remembering generally: a symptom that resurfaces after a partial fix
+usually means the diagnosis was half right, not that the fix didn't
+work.
+
+**A real, avoidable bug: pointer capture swallowing button clicks.**
+The welcome page's draggable card puts a `pointerdown` handler on the
+whole card so any part of it can start a drag. The Re-center button
+lives inside that same card — so clicking it also fires the card's
+`pointerdown` first, which calls `setPointerCapture()` and starts a
+drag *before* the button's own `click` can register. The fix was one
+guard clause (skip starting a drag if the pointerdown originated inside
+a `<button>`), but the lesson is more general: attaching a broad
+gesture handler to a container that also holds interactive children
+needs an explicit exclusion, every time, not just when it happens to
+get noticed.
+
+**Batch-39a — the first sub-batch of Role management — was scoped
+deliberately narrow.** The full feature (a real Role catalog, admin-
+facing assign/revoke, retrofitting registration to reuse shared roles,
+and the GUI for all of it) is closer to a small second vertical slice
+than a single gap-fill, so it got split into four sub-batches (39a–39d)
+up front, the same way Batch-38 did, rather than attempted as one large
+change. 39a itself stayed scoped to exactly what `RegisterIdentity`'s
+own comment has been flagging since Batch-07/09 — a `RoleRepository`
+port, a real `roles` table, and the SQLAlchemy adapter — and
+deliberately did *not* touch how `identities.roles` is stored (still an
+embedded JSON snapshot, not a foreign key). Giving the Role catalog
+itself a home didn't require also normalizing the identity-to-role
+relationship in the same pass; that's a separate, bigger schema
+decision with no use case asking for it yet, and conflating the two
+would have made a small, closeable sub-batch into an open-ended one.
+
+Next: Batch-39b — AssignRole/RevokeRole use cases (UC-006/UC-007,
+already spec'd in USE_CASES.md, blocked until now on exactly the
+repository this session just built) and their Admin-only endpoints.
+
+---
+
 ## Session 46 — 2026-08-10 — Batch-38b: cover vs. contain, and a rework mid-flight
 
 Started as a small, additive step on top of Batch-38a — four badge

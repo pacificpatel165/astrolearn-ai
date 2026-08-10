@@ -1844,17 +1844,92 @@ supported`), so `pytest` hasn't actually been executed against this
 change from this side — Prashant needs to run it locally to confirm
 before this batch is considered closed.
 
+Verified by Prashant (Ruff/MyPy/Pytest/config/logging/persistence/
+bootstrap all green) — closed and committed.
+
+---
+
+## Batch-38d — admin dashboard screen + welcome page polish
+
+**Goal:** the screen Batch-38c's `GET /identities` was built for, plus a
+round of GUI polish that landed alongside it.
+
+- [✅] New `/admin` page — lists every identity via `GET /identities`;
+      Reactivate (reuses `POST /activate`, legal since
+      `Identity.activate()` already allows `DEACTIVATED -> ACTIVE`) and
+      Delete on DEACTIVATED rows, Delete on PENDING_VERIFICATION rows,
+      ACTIVE/LOCKED shown read-only for now (deactivate/lock/unlock GUI
+      is real future work, not silently skipped).
+- [✅] Nav gained an "Admin dashboard" link, visible to Admin roles.
+- [✅] `.table-scroll` utility — the admin table's 6 columns were wide
+      enough to spill action buttons outside the card's border; now
+      scrolls horizontally within the card instead.
+- [✅] `html { overflow-y: scroll }` + `.center-viewport .card` pinned to
+      a fixed max-width — fixed two related sizing bugs: viewport width
+      silently differing between pages with/without a scrollbar, and
+      `.card` shrink-to-fitting a different width depending on which
+      optional banner text happened to be showing (e.g. /login's
+      post-registration notice).
+- [✅] Welcome page — card is now draggable (pointer events + `transform`
+      offset) and collapsible (accordion minimize/expand), so the
+      astronomy illustration can actually be seen; fixed Re-center/
+      toggle buttons not responding (pointerdown on the card was
+      capturing the pointer before the button's own click could fire);
+      more expressive copy — cursive gradient heading, emoji, offerings
+      broken into a short centered list instead of one run-on sentence.
+
+Verified by Prashant — closed and committed.
+
+---
+
+## Batch-39a — RoleRepository port + roles table + adapter
+
+**Goal:** the piece `RegisterIdentity`'s own comment has flagged since
+Batch-07/09 — every self-registration constructs a brand-new `Role`
+object inline because there's no `RoleRepository` to look one up from.
+First of four sub-batches for real Role management (39a repository, 39b
+AssignRole/RevokeRole use cases + endpoints, 39c retrofit
+RegisterIdentity to reuse shared roles, 39d admin GUI) — scoped this way
+because the full feature is closer to a small second vertical than a
+single gap-fill.
+
+- [✅] `RoleRepository` port (new,
+      `domains/identity/src/repositories/role_repository.py`) —
+      `save`/`find_by_id`/`find_by_name`/`find_all`. `find_by_name` is
+      the one this feature actually needs day to day (an Admin thinks in
+      role names, not ids); `find_all` is for Batch-39d's catalog.
+      Permissions deliberately not persisted yet — `Role.permissions`
+      stays in-memory-only, since nothing assigns one yet.
+- [✅] `InMemoryRoleRepository` (test fake) + `RoleModel`/`role_mapper.py`
+      /`SqlAlchemyRoleRepository` (real adapter) — same three-place
+      pattern `IdentityRepository` already established.
+- [✅] `roles` table (Alembic `0002_create_roles_table.py`, chained after
+      `0001`) — `id`, `name` (unique), `description`, `created_at`.
+      Deliberately does *not* touch `identities.roles` (still an
+      embedded JSON snapshot) — giving the Role catalog a real home is
+      this sub-batch's whole scope; making `IdentityModel.roles`
+      reference it relationally is a separate, bigger change nothing
+      asks for yet.
+- [✅] Tests: repository contract (in-memory) + SQLAlchemy integration
+      (real Postgres, skipped if unreachable) — save/find_by_id/
+      find_by_name/find_all, rename-updates-not-duplicates.
+
+Verified by Prashant (`alembic upgrade head` + `pytest` both green) —
+closed and committed.
+
 ---
 
 ## Current Task
 
-➡ Batch-38c written, pending a local `pytest` run to confirm before close.
+➡ Batch-39a closed.
 
 ---
 
 ## Next Task
 
-➡ Batch-38d — admin dashboard screen (list every identity from
-  Batch-38c's new endpoint, with reactivate/delete actions). Then
-  Batch-39+ (real Role management) — all before the Knowledge Domain
-  kickoff.
+➡ Batch-39b — AssignRole/RevokeRole use cases (UC-006/UC-007, already
+  spec'd in USE_CASES.md) + Admin-only endpoints, calling the
+  `Identity.assign_role()`/`revoke_role()` methods that already exist on
+  the aggregate. Then Batch-39c (retrofit RegisterIdentity to reuse
+  shared roles) and Batch-39d (admin GUI) — all before the Knowledge
+  Domain kickoff.
