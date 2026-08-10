@@ -12,6 +12,57 @@
 
 ---
 
+## Session 42 — 2026-08-10 — Batch-35: rejecting someone is easy, the aftermath isn't
+
+The button itself was trivial — "Reject" just calls the same deactivate
+endpoint activate's sibling already used, since `Identity.deactivate()`
+has always worked from any status. What made this session worth writing
+up wasn't the button, it was what Prashant found immediately after
+using it for real: a rejected person couldn't re-register with the same
+email, saw the exact same unhelpful login error a still-pending person
+sees, and had no way back into the system short of someone editing the
+database by hand.
+
+None of that showed up from reading the code in isolation — `deactivate`
+working from "any status" reads as a nice, permissive design choice
+right up until "any status" includes a status nothing else was built to
+recover from. That's a pattern worth remembering generally: a
+permissive guard (or the *absence* of a guard) on one operation can
+quietly create a dead end somewhere else in the system, and the only
+way that surfaces is by actually walking the full lifecycle a real
+record can go through, not by checking each operation in isolation.
+
+Rather than patch the symptom (e.g. just weaken the email-uniqueness
+check), the discussion went to the state machine itself: what states
+should exist, which transitions should be legal, and specifically —
+since Prashant asked directly for this — which states a *destructive*
+operation like delete should ever be reachable from. The answer that
+fell out was cleaner than expected: delete only needs to be legal from
+`PENDING_VERIFICATION`/`DEACTIVATED`, and that's not an arbitrary rule
+bolted on top — it's already true of the existing graph, because
+`LOCKED → DEACTIVATED` was already a legal move (deactivate's
+no-precondition design, again) before delete ever entered the picture.
+Every path to deletion was already forced through deactivation first.
+Good state machines tend to have that property: a new rule you need
+often turns out to already be implied by the rules you have, if you draw
+the whole graph instead of reasoning about one transition at a time.
+
+Also worth remembering: `DEACTIVATED → ACTIVE` (reactivating someone)
+has been a legal call since the aggregate was first written — only
+`LOCKED` ever blocked `activate()`. "Admin can un-reject someone" turned
+out to need zero backend work at all, just a screen that can reach an
+identity `/pending` no longer shows.
+
+Three follow-up batches queued from this: per-status login messages,
+a real `delete()` capability (the repository port's docstring literally
+predicted this — "added when a real use case needs it, not
+speculatively"), and the admin screen to use both from. Kept separate
+from Batch-35 itself on purpose — a materially bigger scope than "add a
+button," same reasoning that's kept every batch in this project
+deliberately narrow.
+
+---
+
 ## Session 41 — 2026-08-10 — Batch-34: the same 401 can mean two different things
 
 Smaller batch, but the one design decision in it is worth keeping: the

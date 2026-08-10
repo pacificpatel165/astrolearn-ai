@@ -1471,15 +1471,77 @@ correctly shown inline instead of bouncing to `/login`.
 
 ---
 
+## Batch-35 — reject action on the pending-approvals page
+
+**Goal:** the third GUI gap from the Identity Domain review — an admin
+needs a way to turn down a pending signup, not just approve it.
+
+- [✅] `apps/web/src/routes/pending/+page.svelte` — added a "Reject"
+      button next to "Activate." No new backend: reuses
+      `POST /identities/{id}/deactivate`, since `Identity.deactivate()`
+      already works from any status (no "must currently be X"
+      precondition, unlike `activate()`), so calling it on a
+      `PENDING_VERIFICATION` identity is a legitimate, already-tested
+      transition, not a repurposing of an endpoint meant for something
+      else. Guarded by a `confirm()` prompt.
+- [✅] `activatingId` renamed to `busyId`, shared across both buttons — a
+      row can only be doing one of Activate/Reject at a time.
+
+**Real gap found during Prashant's own verification, not planning:**
+after rejecting a pending signup, the identity (a) could never
+re-register with the same email (`EmailUniquenessChecker` blocks on any
+existing row, regardless of status), (b) saw the exact same generic
+login error a still-pending person sees ("Only active identities can log
+in" — `record_login()` doesn't distinguish status), and (c) had no
+recovery path at all — a rejected identity drops off `/pending`
+permanently, with no screen to reactivate or remove it. Discussed at
+length rather than immediately coded; produced a full state-machine
+review (see below) and three follow-up batches, deliberately kept
+separate from Batch-35 itself since they're a materially different,
+larger scope (new delete capability, a whole new admin screen) than "add
+a button that calls an existing endpoint."
+
+**State machine, finalized:** `PENDING_VERIFICATION` and `DEACTIVATED`
+are the only states delete is ever allowed from — `ACTIVE`/`LOCKED` must
+be deactivated first, no direct shortcut. This falls out naturally
+rather than needing a special case: `LOCKED → DEACTIVATED` is already a
+legal transition (`deactivate()` has no precondition), so every path to
+deletion already passes through `DEACTIVATED`. `DEACTIVATED → ACTIVE`
+(reactivate) already works today via the existing `activate()` method —
+only `LOCKED` blocks it — so "admin un-rejects someone" needs zero new
+backend, only a GUI entry point that isn't `/pending` (a rejected
+identity isn't `PENDING_VERIFICATION` anymore, so it's invisible to
+every screen that exists today).
+
+Scoped as three follow-up batches:
+- **Batch-36** — per-status login messages (`record_login()`'s one
+  generic "Only active identities can log in" splits into
+  pending-vs-deactivated-vs-locked specific text)
+- **Batch-37** — `DeleteIdentity`: `delete()` on `IdentityRepository`
+  (the port's own docstring already flagged this as deliberately
+  unbuilt until a real use case needed it — that day arrived), the SQL
+  adapter, a use case with the `PENDING_VERIFICATION`/`DEACTIVATED`-only
+  guard, admin-only endpoint
+- **Batch-38** — admin GUI to reach a rejected/deactivated identity and
+  choose Reactivate or Delete
+
+Verified end to end by Prashant: reject removed the entry from
+`/pending`, confirm dialog worked as expected. The onward gaps were
+raised by Prashant directly after testing, not missed by review — noted
+here as the reason this batch's docs run longer than usual.
+
+---
+
 ## Current Task
 
-➡ Batch-34 complete and verified — committing next.
+➡ Batch-35 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-35 — reject action on the pending-approvals page (reuses the
-  existing deactivate endpoint, no new backend needed — see the
-  Roadmap Checkpoint entry above `Batch-33` for why). Closes out this
-  Identity Domain review pass; Knowledge Domain kickoff follows.
+➡ Batch-36 — per-status login messages, the first of three follow-up
+  batches from the state-machine review above. Batch-37 (delete
+  capability) and Batch-38 (admin GUI for reactivate/delete) follow, then
+  Batch-39+ (real Role management, tracked separately since Batch-33's
+  Roadmap Checkpoint) — all before the Knowledge Domain kickoff.

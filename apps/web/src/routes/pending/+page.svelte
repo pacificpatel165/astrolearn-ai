@@ -26,7 +26,11 @@
 	let pending = $state<PendingIdentity[] | null>(null);
 	let errorMessage = $state<string | null>(null);
 	let forbidden = $state(false);
-	let activatingId = $state<string | null>(null);
+	// One "which row is mid-request" state shared by both actions, not
+	// two — a row can only ever be doing one of Activate/Reject at a
+	// time, and this keeps both buttons disabled together for that row
+	// without needing to track which specific action is in flight.
+	let busyId = $state<string | null>(null);
 
 	async function loadPending() {
 		errorMessage = null;
@@ -50,7 +54,7 @@
 	onMount(loadPending);
 
 	async function handleActivate(id: string) {
-		activatingId = id;
+		busyId = id;
 
 		try {
 			await authedFetch(`/identities/${id}/activate`, { method: 'POST' });
@@ -62,7 +66,38 @@
 			errorMessage =
 				error instanceof ApiError ? error.message : 'Could not activate this identity.';
 		} finally {
-			activatingId = null;
+			busyId = null;
+		}
+	}
+
+	// Batch-35: "reject" a pending signup. No dedicated reject use case
+	// or endpoint exists — deliberately reuses POST
+	// /identities/{id}/deactivate instead, since Identity.deactivate()
+	// already works from any status (no "must currently be X"
+	// precondition, unlike activate()), so calling it on a still-pending
+	// identity is a legitimate, already-tested transition, not a misuse
+	// of an endpoint meant for something else. Reversible in principle
+	// (Identity.activate() allows DEACTIVATED -> ACTIVE, only LOCKED
+	// blocks it) but not from this GUI today — a rejected identity drops
+	// off this list the same way an activated one does, and there's no
+	// screen yet to re-activate a deactivated identity by hand. Tracked,
+	// not hidden: a real "manage any identity" admin screen is future
+	// work, same as Role management (see MASTER_PROGRESS.md).
+	async function handleReject(id: string, email: string) {
+		if (!confirm(`Reject the registration for ${email}? This can be undone later, but not from this screen.`)) {
+			return;
+		}
+
+		busyId = id;
+
+		try {
+			await authedFetch(`/identities/${id}/deactivate`, { method: 'POST' });
+			pending = (pending ?? []).filter((identity) => identity.id !== id);
+		} catch (error) {
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Could not reject this identity.';
+		} finally {
+			busyId = null;
 		}
 	}
 </script>
@@ -96,11 +131,14 @@
 					<td>{identity.roles.join(', ')}</td>
 					<td>{new Date(identity.created_at).toLocaleString()}</td>
 					<td>
+						<button onclick={() => handleActivate(identity.id)} disabled={busyId === identity.id}>
+							{busyId === identity.id ? 'Working…' : 'Activate'}
+						</button>
 						<button
-							onclick={() => handleActivate(identity.id)}
-							disabled={activatingId === identity.id}
+							onclick={() => handleReject(identity.id, identity.email)}
+							disabled={busyId === identity.id}
 						>
-							{activatingId === identity.id ? 'Activating…' : 'Activate'}
+							{busyId === identity.id ? 'Working…' : 'Reject'}
 						</button>
 					</td>
 				</tr>
