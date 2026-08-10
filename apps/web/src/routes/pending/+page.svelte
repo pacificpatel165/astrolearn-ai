@@ -13,6 +13,7 @@
 	import { onMount } from 'svelte';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
+	import { roleBadgeClass } from '$lib/role';
 
 	type PendingIdentity = {
 		id: string;
@@ -133,7 +134,7 @@
 						<td>{identity.actor_type}</td>
 						<td>
 							{#each identity.roles as role (role)}
-								<span class="badge">{role}</span>
+								<span class={roleBadgeClass(role)}>{role}</span>
 							{/each}
 						</td>
 						<td>{new Date(identity.created_at).toLocaleString()}</td>

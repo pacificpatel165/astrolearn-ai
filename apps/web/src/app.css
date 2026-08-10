@@ -70,17 +70,28 @@ body {
 	   per Prashant's request — applied on `body`, not a per-page `.hero`
 	   wrapper, specifically so every page shows it (including /register,
 	   which the CSS-only version never covered) at full viewport size,
-	   not confined to a small band. `fixed` attachment means it doesn't
-	   scroll with page content — one consistent backdrop behind
-	   everything, Nav included. `.card`/`.nav` below get a translucent,
-	   blurred surface so text stays legible on top of a busy image
-	   instead of fighting it directly. */
+	   not confined to a small band. `.card`/`.nav` below get a
+	   translucent, blurred surface so text stays legible on top of a
+	   busy image instead of fighting it directly.
+
+	   Batch-38b follow-up: `background-attachment: fixed` was here
+	   originally (pins the image so it doesn't scroll with content —
+	   works fine on the welcome page, which never has enough content to
+	   scroll). Removed after Prashant reported scrolling freezing on
+	   pages that *do* scroll (post-login, e.g. /me, /pending): `fixed`
+	   backgrounds are a known browser performance trap when combined
+	   with `backdrop-filter: blur()` on overlapping elements (Nav and
+	   every `.card` both use it) — the browser has to recompute the
+	   blur against the fixed background on every scroll frame, which is
+	   exactly what froze. Default `scroll` attachment (the image moves
+	   with the page instead of staying pinned) trades a small amount of
+	   visual polish for pages that actually work when they have content
+	   to scroll through — the right trade given real usability broke. */
 	background-color: #0d0b21;
 	background-image: url('/images/hero-astronomy.png');
 	background-size: contain;
 	background-position: center top;
 	background-repeat: no-repeat;
-	background-attachment: fixed;
 	min-height: 100vh;
 }
 
@@ -114,8 +125,14 @@ a {
 	   on top of it. backdrop-filter degrades gracefully — a browser
 	   without support just shows the (still 96%-opaque) background
 	   color, no broken layout either way. */
-	background: rgba(255, 255, 255, 0.96);
-	backdrop-filter: blur(8px);
+	/* Batch-38b follow-up #3: backdrop-filter: blur() dropped here too,
+	   same reasoning as Nav.svelte's .nav — a blurred region has to be
+	   recomputed against whatever's behind it on every scroll frame,
+	   which is exactly the kind of cost that showed up as freezing on
+	   modest hardware. 96% opacity alone (no blur) still reads as a
+	   clean card over the background image, just without that ongoing
+	   recompute cost. */
+	background: rgba(255, 255, 255, 0.97);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius);
 	box-shadow: 0 4px 20px rgba(13, 11, 33, 0.35);
@@ -309,6 +326,27 @@ a {
 .badge-deactivated {
 	background: #f1f1f5;
 	color: #55556b;
+	border-color: transparent;
+}
+
+/* ---------------------------------------------------------------- */
+/* Role color-coding (Batch-38b follow-up)                           */
+/*                                                                     */
+/* Applied via $lib/role.ts's roleBadgeClass() on /me and /pending —  */
+/* only Student/Admin have a specific color for now (what was asked  */
+/* for); Parent/Teacher fall back to the plain neutral .badge until  */
+/* there's a reason to give them their own colors too.               */
+/* ---------------------------------------------------------------- */
+
+.badge-role-student {
+	background: #ffe0ef;
+	color: #ad1a5f;
+	border-color: transparent;
+}
+
+.badge-role-admin {
+	background: #dff1ff;
+	color: #0b6fa8;
 	border-color: transparent;
 }
 

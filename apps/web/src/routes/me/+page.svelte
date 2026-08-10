@@ -18,6 +18,7 @@
 		isCurrentIdentityLoaded
 	} from '$lib/auth/current-identity.svelte';
 	import { statusBadgeClass } from '$lib/status';
+	import { roleBadgeClass } from '$lib/role';
 
 	const identity = $derived(getCurrentIdentity());
 	const loaded = $derived(isCurrentIdentityLoaded());
@@ -27,14 +28,20 @@
 	<p>Loading…</p>
 {:else if identity}
 	<div class="card stack">
-		<h1>Welcome, {identity.email}</h1>
+		<!-- Batch-38b follow-up: role badge(s) moved up beside the welcome
+		     line instead of sitting in their own row further down the
+		     card — "who is this, and what's their role" reads as one
+		     glance now, not two separate pieces of the page. -->
+		<div class="row" style="justify-content: space-between;">
+			<h1>Welcome, {identity.email}</h1>
+			<span class="row">
+				{#each identity.roles as role (role)}
+					<span class={roleBadgeClass(role)}>{role}</span>
+				{/each}
+			</span>
+		</div>
 		<p>
 			Status: <span class={statusBadgeClass(identity.status)}>{identity.status}</span>
-		</p>
-		<p class="row">
-			{#each identity.roles as role (role)}
-				<span class="badge">{role}</span>
-			{/each}
 		</p>
 	</div>
 {:else}
