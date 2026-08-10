@@ -124,6 +124,65 @@ class TestFindByStatus:
         assert [found.id for found in results] == [older.id, newer.id]
 
 
+class TestFindAll:
+    """Batch-38c."""
+
+    def test_find_all_returns_every_identity_regardless_of_status(
+        self, identity
+    ) -> None:
+        repository = InMemoryIdentityRepository()
+        pending = identity  # PENDING_VERIFICATION by default
+        active = Identity(
+            id=IdentityId.new(),
+            email=Email.from_string("active.one@example.com"),
+            actor_type=pending.actor_type,
+            password_hash=pending.password_hash,
+            status=IdentityStatus.ACTIVE,
+            roles=set(pending.roles),
+            lock_metadata=None,
+            created_at=pending.created_at,
+            updated_at=None,
+            last_login_at=None,
+            version=1,
+        )
+        repository.save(pending)
+        repository.save(active)
+
+        found = repository.find_all()
+
+        assert {result.id for result in found} == {pending.id, active.id}
+
+    def test_find_all_returns_empty_list_when_nothing_saved(self) -> None:
+        repository = InMemoryIdentityRepository()
+
+        assert repository.find_all() == []
+
+    def test_find_all_orders_oldest_created_at_first(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+
+        newer = identity
+        older = Identity(
+            id=IdentityId.new(),
+            email=Email.from_string("older.overall@example.com"),
+            actor_type=newer.actor_type,
+            password_hash=newer.password_hash,
+            status=newer.status,
+            roles=set(newer.roles),
+            lock_metadata=None,
+            created_at=newer.created_at - timedelta(days=1),
+            updated_at=None,
+            last_login_at=None,
+            version=1,
+        )
+
+        repository.save(newer)
+        repository.save(older)
+
+        results = repository.find_all()
+
+        assert [found.id for found in results] == [older.id, newer.id]
+
+
 class TestDelete:
     """Batch-37."""
 

@@ -1748,18 +1748,113 @@ Verified by Prashant after the `cover` → `contain` fix.
 
 ---
 
+## Batch-38b follow-ups — nav/GUI polish round
+
+**Goal:** a batch of small, real usability issues Prashant found using
+the redesigned GUI, addressed together rather than as separate batches
+since none needed a design decision on its own.
+
+- [✅] Nav link hover — changed from a faint brightening to a solid,
+      obviously-"selected" light-blue background (`#8ecdf7`); Log out
+      converted from `.btn.btn-secondary.btn-sm` to the same
+      `.nav__link` class as every other nav item, so hover/visual
+      treatment is identical across all of them, not just the `<a>`s.
+- [✅] Role badges — new `$lib/role.ts` (`roleBadgeClass()`), same shape
+      as `$lib/status.ts`; `.badge-role-student` (pink) /
+      `.badge-role-admin` (blue) added to `app.css`. Applied on `/me`
+      (moved up beside "Welcome, {email}" instead of its own row lower
+      down) and on `/pending`'s roles column.
+- [✅] Scroll-freeze bug — reported after login, on pages with real
+      content to scroll (`/me`, `/pending`). Root cause: `backdrop-filter:
+      blur()` on `.card` and `.nav`, combined initially with
+      `background-attachment: fixed` on `body`, forced the browser to
+      recompute the blur against a changing background on every scroll
+      frame. Fixed in two steps: first removed `background-attachment:
+      fixed`; when the freeze still showed up on admin's longer pages,
+      traced it to `blur()` itself being expensive regardless of `fixed`
+      — removed `backdrop-filter: blur()` from both `.nav` and `.card`
+      entirely, replaced with a near-opaque solid background. Same look,
+      no ongoing recompute cost.
+- [✅] Nav bar layout — two separate reports: (1) an Admin's extra
+      "Pending approvals" link wrapped "Log out" onto its own second row
+      (`flex-wrap: wrap` → `nowrap` + horizontal scroll fallback,
+      `.nav__inner` widened from the 720px content column to 1100px so
+      it fits without scrolling on a normal desktop width); (2) the
+      brand text "AstroLearn AI" wrapped onto two lines under the same
+      squeeze (`white-space: nowrap` + `flex-shrink: 0` fixed it,
+      telescope emoji moved in front of the wordmark for a more typical
+      icon-then-name order).
+- [✅] Nav bar position — "hidden when I scroll down" — `.nav` changed to
+      `position: sticky; top: 0`, safe to do now that the blur cost
+      above is gone (blur + pinned positioning together is what made the
+      *earlier* freeze bug expensive; a solid background has no such
+      cost). Background opacity later nudged down from 0.94 to 0.75 per
+      Prashant's request, so the astronomy image reads through the bar a
+      little rather than sitting under a near-solid strip.
+
+No backend changes in this round — GUI-only.
+
+---
+
+## Batch-38c — backend "list all identities" endpoint
+
+**Goal:** close the exact gap Batch-37's manual testing hit — `/pending`
+only ever returns PENDING_VERIFICATION identities, so there was no way
+through the app itself to find a DEACTIVATED (rejected) identity's id;
+Prashant had to fall back to a direct `psql` query. This is the read
+side the admin dashboard (Batch-38d) will list from.
+
+- [✅] `IdentityRepository` port — new `find_all() -> list[Identity]`,
+      alongside the existing `find_by_status()`. A separate method, not
+      four `find_by_status()` calls glued together: cheaper, and a
+      caller that genuinely wants one status keeps using the more
+      specific method.
+- [✅] `InMemoryIdentityRepository.find_all()` — dict values, sorted by
+      `created_at` ascending, same ordering convention `find_by_status`
+      already uses.
+- [✅] `SqlAlchemyIdentityRepository.find_all()` — same query as
+      `find_by_status`, minus the `WHERE status = ...` clause; same
+      `ORDER BY created_at ASC`.
+- [✅] `ListAllIdentities` use case (new,
+      `apps/identity/use_cases/list_all_identities.py`) — no request
+      object, no domain service, no `save()`, no events; same shape as
+      `ListPendingIdentities`, wired via `build_list_all_identities()` in
+      `composition.py`.
+- [✅] `AdminIdentityResponseSchema` (new, in `schemas/identity.py`) —
+      field-identical to `IdentityResponseSchema` and
+      `PendingIdentityResponseSchema` today, kept as a third schema for
+      the same reason those two are separate from each other: each
+      represents a distinct authorization story (own roles vs. someone
+      else's roles in the pending queue vs. someone else's roles across
+      *every* status), even though the fields currently match.
+- [✅] `GET /identities` (new, Admin-only via `require_admin`) — shares
+      its path with `POST /identities` (registration); no route conflict
+      since FastAPI dispatches on HTTP method before path pattern.
+- [✅] Tests at every layer: repository contract (`TestFindAll` in both
+      `test_identity_repository_contract.py` and
+      `test_sqlalchemy_identity_repository.py`), use case
+      (`test_list_all_identities.py`), and API integration
+      (`test_list_all_identities_endpoint.py` — 200 across mixed
+      statuses, roles/status included in the response, 401 with no
+      token, 403 for a non-Admin caller).
+
+**Not yet run:** `mcp__workspace__bash` has been unable to reach the
+UNC-mounted project path for this entire session (`UNC paths are not
+supported`), so `pytest` hasn't actually been executed against this
+change from this side — Prashant needs to run it locally to confirm
+before this batch is considered closed.
+
+---
+
 ## Current Task
 
-➡ Batch-38b complete and verified — committing next.
+➡ Batch-38c written, pending a local `pytest` run to confirm before close.
 
 ---
 
 ## Next Task
 
-➡ Batch-38c — backend "list all identities"/"find by email" capability.
-  Still needed before the admin dashboard (Batch-38d: reactivate/delete)
-  can be built — `/pending` only ever returns PENDING_VERIFICATION
-  identities, so there's currently no way to find a DEACTIVATED one
-  through the API at all (Batch-37 already hit this exact wall). Then
+➡ Batch-38d — admin dashboard screen (list every identity from
+  Batch-38c's new endpoint, with reactivate/delete actions). Then
   Batch-39+ (real Role management) — all before the Knowledge Domain
   kickoff.

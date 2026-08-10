@@ -49,6 +49,15 @@ class InMemoryIdentityRepository:
         ]
         return sorted(matches, key=lambda identity: identity.created_at)
 
+    def find_all(self) -> list[Identity]:
+        """Return every Identity, oldest `created_at` first — same
+        ordering convention `find_by_status` uses, matching the real
+        `ORDER BY created_at ASC` SqlAlchemyIdentityRepository applies.
+        """
+        return sorted(
+            self._identities.values(), key=lambda identity: identity.created_at
+        )
+
     def delete(self, identity_id: IdentityId) -> None:
         """Permanently remove the Identity with the given id, if present."""
         self._identities.pop(identity_id, None)

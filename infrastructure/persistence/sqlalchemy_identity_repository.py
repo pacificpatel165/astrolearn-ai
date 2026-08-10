@@ -99,6 +99,20 @@ class SqlAlchemyIdentityRepository:
 
         return [to_domain(model) for model in models]
 
+    def find_all(self) -> list[Identity]:
+        """Return every Identity, regardless of status.
+
+        Batch-38c: same `ORDER BY created_at ASC` convention as
+        `find_by_status`, just without a `WHERE status = ...` clause.
+        """
+        try:
+            statement = select(IdentityModel).order_by(IdentityModel.created_at.asc())
+            models = self._session.execute(statement).scalars().all()
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return [to_domain(model) for model in models]
+
     def delete(self, identity_id: IdentityId) -> None:
         """Permanently remove the Identity row with the given id, if
         present. A no-op (not an error) if the row doesn't exist —

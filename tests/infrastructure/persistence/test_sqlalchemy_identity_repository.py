@@ -212,6 +212,45 @@ class TestFindByStatus:
         ]
 
 
+class TestFindAll:
+    """Batch-38c."""
+
+    def test_find_all_returns_every_identity_regardless_of_status(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyIdentityRepository(session)
+        pending = _make_identity(email="still.pending.overall@example.com")
+        active = _make_identity(email="already.active.overall@example.com")
+        active.activate()
+        repository.save(pending)
+        repository.save(active)
+
+        found = repository.find_all()
+
+        assert {identity.id for identity in found} == {pending.id, active.id}
+
+    def test_find_all_returns_empty_list_when_nothing_saved(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyIdentityRepository(session)
+
+        assert repository.find_all() == []
+
+    def test_find_all_orders_oldest_created_at_first(self, session: Session) -> None:
+        repository = SqlAlchemyIdentityRepository(session)
+        first_registered = _make_identity(email="first.overall@example.com")
+        second_registered = _make_identity(email="second.overall@example.com")
+        repository.save(second_registered)
+        repository.save(first_registered)
+
+        found = repository.find_all()
+
+        assert [identity.id for identity in found] == [
+            min(first_registered, second_registered, key=lambda i: i.created_at).id,
+            max(first_registered, second_registered, key=lambda i: i.created_at).id,
+        ]
+
+
 class TestLockMetadataRoundTrips:
     def test_locked_identity_round_trips_its_lock_metadata(
         self, session: Session

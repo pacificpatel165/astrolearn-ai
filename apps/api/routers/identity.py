@@ -41,6 +41,17 @@ by DeleteIdentity itself; ACTIVE/LOCKED identities must be deactivated
 first, which raises InvalidIdentityStateError (409) — irreversible
 operations get an extra, honest step, not a shortcut.
 
+Batch-38c adds GET /identities (List All Identities) — Admin-only, the
+"every identity, any status" counterpart to Batch-25's pending-only
+queue. Built for the same real gap Batch-37's manual testing surfaced:
+there was no way through the app itself to find, say, a DEACTIVATED
+identity's id (Prashant had to fall back to a direct `psql` query) —
+this is the read side the upcoming admin dashboard (Batch-38d) lists
+from, so a reactivate/delete action has something to target without
+that workaround. Shares its HTTP path with POST /identities
+(registration) — different method, no route ordering conflict, since
+FastAPI dispatches on method before path pattern.
+
 Route ordering note: GET /identities/me and GET /identities/pending are
 both registered before GET /identities/{identity_id} on purpose.
 FastAPI/Starlette compiles a `UUID`-typed path param into a regex that
@@ -64,6 +75,7 @@ from apps.identity.composition import (
     build_deactivate_identity,
     build_delete_identity,
     build_get_identity_details,
+    build_list_all_identities,
     build_list_pending_identities,
     build_lock_identity,
     build_register_identity,
@@ -89,6 +101,7 @@ from ..dependencies import (
     require_admin,
 )
 from ..schemas.identity import (
+    AdminIdentityResponseSchema,
     AuthenticateIdentityRequestSchema,
     ChangePasswordRequestSchema,
     IdentityResponseSchema,
@@ -261,6 +274,42 @@ def list_pending_identities(
 
     return [
         PendingIdentityResponseSchema.from_identity(identity)
+        for identity in result.identities
+    ]
+
+
+@router.get(
+    "",
+    response_model=list[AdminIdentityResponseSchema],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def list_all_identities(
+    session: Session = Depends(get_db_session),
+) -> list[AdminIdentityResponseSchema]:
+    """List every Identity, regardless of status (Batch-38c).
+
+    Admin-only, same as list_pending_identities above — but unfiltered,
+    where that one is fixed to PENDING_VERIFICATION. This is the read
+    side the admin dashboard (Batch-38d) lists from: an Admin needs to
+    find a DEACTIVATED identity to reactivate, or any identity at all to
+    review, not just ones still awaiting first approval. Same GET method
+    on the same `/identities` path POST already uses for registration —
+    no conflict, FastAPI dispatches on HTTP method first. Ordered
+    oldest-first by `find_all` (see SqlAlchemyIdentityRepository's own
+    docstring), same convention as list_pending_identities.
+
+    Uses `AdminIdentityResponseSchema`, a third schema alongside
+    `IdentityResponseSchema` and `PendingIdentityResponseSchema` — see
+    that new schema's own docstring for why a third, field-identical
+    schema is still the right call here rather than reusing either.
+    """
+    use_case = build_list_all_identities(session)
+
+    result = use_case.execute()
+
+    return [
+        AdminIdentityResponseSchema.from_identity(identity)
         for identity in result.identities
     ]
 

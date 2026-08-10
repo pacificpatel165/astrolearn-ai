@@ -24,17 +24,18 @@ class IdentityRepository(Protocol):
     interface; infrastructure code will depend on the domain to know what
     shape to implement (ADR-001).
 
-    Five operations exist, deliberately: they're what the aggregate and
+    Six operations exist, deliberately: they're what the aggregate and
     today's use cases actually require (UC-001's email uniqueness check,
     UC-003's authentication lookup, basic persistence, Batch-25's "List
-    Pending Identities," and — as of Batch-37 — DeleteIdentity, the first
-    use case that needs to remove an aggregate outright rather than just
-    change its state). This docstring used to say "still no `delete()`...
-    added when a real use case needs it, not speculatively" — that day
-    arrived once Batch-35's reject action made rejected signups
-    permanently occupy their email address with no way back for the
-    person who owned it. Still no free-text search — that's still
-    speculative.
+    Pending Identities," Batch-37's DeleteIdentity, the first use case
+    that needs to remove an aggregate outright rather than just change
+    its state — and, as of Batch-38c, `find_all()`, the admin dashboard's
+    "every identity, any status" view). This docstring used to say "still
+    no `delete()`... added when a real use case needs it, not
+    speculatively" — that day arrived once Batch-35's reject action made
+    rejected signups permanently occupy their email address with no way
+    back for the person who owned it. Still no free-text search — that's
+    still speculative.
     """
 
     def save(self, identity: Identity) -> None:
@@ -58,6 +59,22 @@ class IdentityRepository(Protocol):
         identities" admin view) — but still only added now because a
         real use case (ListPendingIdentities) needs it today, not
         speculatively ahead of one.
+        """
+        ...
+
+    def find_all(self) -> list[Identity]:
+        """Return every Identity, regardless of status.
+
+        Batch-38c: the admin dashboard (Batch-38d) needs to show every
+        identity — not just PENDING_VERIFICATION (`find_by_status`
+        already covers that one status) — so an Admin can find a
+        DEACTIVATED identity to reactivate, or anyone else to review,
+        without resorting to a direct `psql` query the way Batch-37's
+        real-world testing had to. A separate method, not
+        `find_by_status` called four times: this is a plainer, cheaper
+        "give me everything" query, and keeping it separate means a
+        caller that genuinely wants one status keeps using the more
+        specific method instead of filtering a full list after the fact.
         """
         ...
 

@@ -175,6 +175,44 @@ class PendingIdentityResponseSchema(BaseModel):
         )
 
 
+class AdminIdentityResponseSchema(BaseModel):
+    """HTTP response body representing one entry in Batch-38c's Admin-only
+    "every identity" view (GET /identities).
+
+    A third schema, field-identical to `IdentityResponseSchema` and
+    `PendingIdentityResponseSchema` today, kept separate for the same
+    reason those two are kept separate from each other (see
+    `PendingIdentityResponseSchema`'s own docstring): each represents a
+    distinct authorization story, even when the fields happen to match.
+    This one is the broadest of the three — *any* identity's roles,
+    regardless of status, visible only to an Admin (`require_admin`) —
+    which is exactly the gap Batch-37's real-world testing found: there
+    was no way to find a DEACTIVATED identity's id short of a direct
+    `psql` query. This is what the admin dashboard (Batch-38d) will list
+    from, with GET /identities/pending remaining the narrower,
+    approval-queue-specific view it already was.
+    """
+
+    id: str
+    email: str
+    actor_type: ActorType
+    status: str
+    roles: list[str]
+    created_at: datetime
+
+    @classmethod
+    def from_identity(cls, identity: "Identity") -> "AdminIdentityResponseSchema":
+        """Build the response projection from a real Identity aggregate."""
+        return cls(
+            id=str(identity.id),
+            email=str(identity.email),
+            actor_type=identity.actor_type,
+            status=identity.status.value,
+            roles=sorted(role.name.value for role in identity.roles),
+            created_at=identity.created_at,
+        )
+
+
 class TokenResponseSchema(BaseModel):
     """HTTP response body for POST /identities/authenticate — Batch-23.
 
