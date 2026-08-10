@@ -173,6 +173,11 @@ class TestRevokeRoleEndpoint:
     def test_returns_409_when_revoking_the_last_role(
         self, client: TestClient, session: Session, admin_token: str
     ) -> None:
+        # Batch-39c note: registration now looks up this exact seeded
+        # catalog row by name (find-or-create) instead of building its
+        # own throwaway Role, so this identity's "Student" role really
+        # is this catalog row — the Batch-39b limitation this test used
+        # to document (a silent 200 no-op here) is resolved as of 39c.
         _seed_role(session, "Student")
         register_response = client.post(
             "/identities",
@@ -192,14 +197,7 @@ class TestRevokeRoleEndpoint:
             headers=_admin_headers(admin_token),
         )
 
-        # Known limitation (see RevokeRole's own docstring): a
-        # self-registered identity's role is a distinct RoleId from this
-        # catalog's "Student" row until Batch-39c retrofits registration,
-        # so this actually resolves as a silent no-op (200), not the
-        # IdentityMustHaveAtLeastOneRoleError (409) it will raise once
-        # that retrofit lands and the ids genuinely match.
-        assert response.status_code == 200
-        assert "Student" in response.json()["roles"]
+        assert response.status_code == 409
 
     def test_returns_404_when_role_not_in_catalog(
         self, client: TestClient, admin_token: str

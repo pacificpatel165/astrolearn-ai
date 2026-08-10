@@ -18,12 +18,15 @@ from domains.identity.src.exceptions import (
     RoleNotEligibleForSelfRegistrationError,
 )
 from domains.identity.src.services import EmailUniquenessChecker
-from domains.identity.src.value_objects import ActorType, IdentityStatus
+from domains.identity.src.value_objects import ActorType, IdentityStatus, RoleName
 from domains.identity.tests.repositories.fake_password_hasher import (
     FakePasswordHasher,
 )
 from domains.identity.tests.repositories.in_memory_identity_repository import (
     InMemoryIdentityRepository,
+)
+from domains.identity.tests.repositories.in_memory_role_repository import (
+    InMemoryRoleRepository,
 )
 
 
@@ -38,14 +41,21 @@ def password_hasher() -> FakePasswordHasher:
 
 
 @pytest.fixture
+def role_repository() -> InMemoryRoleRepository:
+    return InMemoryRoleRepository()
+
+
+@pytest.fixture
 def register_identity(
     repository: InMemoryIdentityRepository,
     password_hasher: FakePasswordHasher,
+    role_repository: InMemoryRoleRepository,
 ) -> RegisterIdentity:
     return RegisterIdentity(
         repository=repository,
         password_hasher=password_hasher,
         uniqueness_checker=EmailUniquenessChecker(repository),
+        role_repository=role_repository,
     )
 
 
@@ -196,6 +206,52 @@ class TestRegisterIdentity:
                     actor_type=ActorType.USER,
                 )
             )
+
+    def test_two_registrations_with_the_same_role_share_one_catalog_row(
+        self, register_identity, role_repository
+    ) -> None:
+        """Batch-39c's whole point: two Students share one "Student"
+        Role/RoleId, instead of each registration minting its own — this
+        is also what makes AssignRole/RevokeRole (Batch-39b) actually
+        recognize a self-registered identity's own role by name going
+        forward."""
+        first = register_identity.execute(
+            RegisterIdentityRequest(
+                email="first.student@example.com",
+                password="correct horse battery staple",
+                actor_type=ActorType.USER,
+                requested_role="Student",
+            )
+        )
+        second = register_identity.execute(
+            RegisterIdentityRequest(
+                email="second.student@example.com",
+                password="correct horse battery staple",
+                actor_type=ActorType.USER,
+                requested_role="Student",
+            )
+        )
+
+        (first_role,) = first.identity.roles
+        (second_role,) = second.identity.roles
+        assert first_role.id == second_role.id
+        assert len(role_repository.find_all()) == 1
+
+    def test_first_registration_seeds_the_catalog(
+        self, register_identity, role_repository
+    ) -> None:
+        assert role_repository.find_all() == []
+
+        register_identity.execute(
+            RegisterIdentityRequest(
+                email="seeds.the.catalog@example.com",
+                password="correct horse battery staple",
+                actor_type=ActorType.USER,
+                requested_role="Teacher",
+            )
+        )
+
+        assert role_repository.find_by_name(RoleName.from_string("Teacher")) is not None
 
     def test_second_registration_with_different_email_succeeds(
         self, register_identity

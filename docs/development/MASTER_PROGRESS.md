@@ -1966,18 +1966,43 @@ Verified by Prashant (`pytest` green) — closed and committed.
 
 ---
 
+## Batch-39c — retrofit RegisterIdentity to reuse shared roles
+
+**Goal:** the placeholder `RegisterIdentity`'s own comment has carried
+since Batch-07/09 — every self-registration built a fresh, throwaway
+`Role` object inline instead of sharing one catalog row per name. Also
+resolves Batch-39b's documented limitation (a self-registered identity's
+role not matching the catalog by id).
+
+- [✅] `RegisterIdentity` now takes a `role_repository: RoleRepository`
+      and, after validating the requested role is self-serve-eligible,
+      calls `find_by_name()` first — **find-or-create**, not
+      find-or-fail: on a miss, it creates the row and saves it, rather
+      than requiring an Admin to have pre-seeded the catalog. This keeps
+      self-registration working standalone; the first person who
+      registers as a Student is also the one who puts "Student" in the
+      catalog.
+- [✅] `build_register_identity()` wires a `SqlAlchemyRoleRepository`
+      alongside the existing ports.
+- [✅] Tests: two registrations with the same role now share one
+      `RoleId` (and one catalog row) — the change's whole point, proven
+      directly, not just described. Also updated `test_returns_409_when
+      _revoking_the_last_role` in Batch-39b's endpoint test file: what
+      was a documented 200-no-op limitation is now a genuine 409, since
+      the ids actually match.
+
+Verified by Prashant (`pytest` green) — closed and committed.
+
+---
+
 ## Current Task
 
-➡ Batch-39b closed.
+➡ Batch-39c closed.
 
 ---
 
 ## Next Task
 
-➡ Batch-39c — retrofit `RegisterIdentity` to look up a shared Role via
-  `RoleRepository.find_by_name()` (creating it in the catalog on first
-  use, or requiring a pre-seeded catalog — decide when starting that
-  batch) instead of constructing a fresh `Role` inline every time. This
-  is also what resolves Batch-39b's known limitation above. Then
-  Batch-39d (admin GUI for assign/revoke) — all before the Knowledge
-  Domain kickoff.
+➡ Batch-39d — admin GUI for assign/revoke, built on Batch-39b's two
+  endpoints. Then the Identity Domain's Role-management arc (39a–39d) is
+  fully closed, and the Knowledge Domain kickoff can start.

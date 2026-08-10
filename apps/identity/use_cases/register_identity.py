@@ -17,7 +17,11 @@ from domains.identity.src.aggregates import Identity
 from domains.identity.src.entities import Role
 from domains.identity.src.events import DomainEvent
 from domains.identity.src.exceptions import RoleNotEligibleForSelfRegistrationError
-from domains.identity.src.repositories import IdentityRepository, PasswordHasher
+from domains.identity.src.repositories import (
+    IdentityRepository,
+    PasswordHasher,
+    RoleRepository,
+)
 from domains.identity.src.services import EmailUniquenessChecker
 from domains.identity.src.value_objects import (
     ActorType,
@@ -88,11 +92,17 @@ class RegisterIdentity:
         repository: IdentityRepository,
         password_hasher: PasswordHasher,
         uniqueness_checker: EmailUniquenessChecker,
+        role_repository: RoleRepository,
     ) -> None:
-        """Initialize with the ports this use case depends on."""
+        """Initialize with the ports this use case depends on.
+
+        `role_repository` is new as of Batch-39c — see `execute()`'s own
+        comment for what it replaces.
+        """
         self._repository = repository
         self._password_hasher = password_hasher
         self._uniqueness_checker = uniqueness_checker
+        self._role_repository = role_repository
 
     def execute(self, request: RegisterIdentityRequest) -> RegisterIdentityResult:
         """Register a new Identity."""
@@ -114,19 +124,33 @@ class RegisterIdentity:
                 f"registration. Allowed: {sorted(SELF_SERVE_ROLES)}."
             )
 
-        # NOTE: Role management doesn't exist as its own capability yet
-        # (no RoleRepository, no way to look up a shared, pre-existing
-        # Role by name). Every self-registered identity gets a freshly
-        # constructed Role inline, as a deliberate placeholder — revisit
-        # once Role/Permission management is built out as a real use
-        # case (e.g. so two Students share one "Student" Role row rather
-        # than each getting their own).
-        requested_role = Role.create(
-            name=RoleName.from_string(request.requested_role),
-            description=Description.from_string(
-                f"{request.requested_role} role assigned on self-registration."
-            ),
-        )
+        # Batch-39c: retrofits the placeholder this comment used to
+        # describe ("every self-registered identity gets a freshly
+        # constructed Role inline... revisit once Role management is
+        # built out as a real use case"). Now looks up the shared
+        # catalog row by name first (Batch-39a's RoleRepository) — two
+        # Students share one "Student" Role/RoleId from here on, instead
+        # of each self-registration minting its own. Find-or-create, not
+        # find-or-fail: self-registration must keep working standalone,
+        # without requiring an Admin to have pre-seeded "Student" in the
+        # catalog first — the first person who ever registers as a
+        # Student is also the one who puts "Student" in the catalog.
+        # This is also what resolves the known limitation Batch-39b
+        # documented (AssignRole/RevokeRole resolving a role by name
+        # that didn't match a self-registered identity's own ad-hoc
+        # role by id) — from this batch forward, every newly-registered
+        # identity's role *is* the catalog row.
+        role_name = RoleName.from_string(request.requested_role)
+        requested_role = self._role_repository.find_by_name(role_name)
+
+        if requested_role is None:
+            requested_role = Role.create(
+                name=role_name,
+                description=Description.from_string(
+                    f"{request.requested_role} role, self-registration."
+                ),
+            )
+            self._role_repository.save(requested_role)
 
         identity = Identity.create(
             email=email,

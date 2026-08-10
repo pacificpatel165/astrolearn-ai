@@ -85,8 +85,33 @@ entry. Documented instead, with a test that demonstrates the exact
 behavior rather than just a comment asserting it — the difference
 between "known and tracked" and "known but only in someone's head."
 
-Next: Batch-39c — retrofit RegisterIdentity to reuse shared roles via
-the catalog, which is also what resolves this limitation for real.
+**Batch-39c closed the loop the same session.** The retrofit itself was
+small — `RegisterIdentity` now calls `RoleRepository.find_by_name()`
+before building a `Role`, and only constructs one on a miss — but the
+interesting decision was find-or-create vs. find-or-fail. Find-or-fail
+(raise if "Student" isn't already in the catalog) would have meant
+self-registration silently breaking the moment the catalog was empty,
+unless something seeded it first — a hidden dependency between two
+capabilities that used to be fully independent. Find-or-create keeps
+self-registration standalone: the first Student to ever register is
+also the one who puts "Student" in the catalog, no separate seeding
+step required. The test that mattered most here wasn't "does
+registration still work" (unchanged from the caller's point of view) —
+it was proving two *separate* registrations with the same role end up
+holding the literal same `RoleId`, since that's the one thing this
+whole batch existed to make true.
+
+The pleasant surprise: Batch-39b's test suite already had a test
+documenting the exact limitation this retrofit fixes
+(`test_returns_409_when_revoking_the_last_role`, asserting 200 with a
+comment explaining why it wasn't 409 yet). Flipping that same test to
+assert 409 instead of writing a new one was a clean, concrete signal
+that the fix actually landed — the kind of before/after pair that's
+worth engineering for deliberately (write the limitation as a test, not
+just a comment) the next time a sub-batch has to ship with a known gap.
+
+Next: Batch-39d — admin GUI for assign/revoke, the last piece of the
+Role-management arc before the Knowledge Domain kickoff.
 
 ---
 

@@ -56,10 +56,11 @@ Batch-39b adds POST /identities/{identity_id}/assign-role and
 POST /identities/{identity_id}/revoke-role (UC-006/UC-007) — Admin-only,
 same rationale as activate/deactivate/lock/unlock. The use cases these
 call have been blocked since Batch-07/09 on a real RoleRepository, which
-Batch-39a just built. See AssignRole's/RevokeRole's own docstrings for a
-known limitation still open until Batch-39c retrofits RegisterIdentity:
-a self-registered identity's role isn't yet the same catalog row these
-endpoints resolve by name.
+Batch-39a just built. Batch-39c then retrofitted RegisterIdentity to
+look up (and seed, on first use) the same shared Role catalog by name,
+so a self-registered identity's role is the exact same catalog row these
+two endpoints resolve — see AssignRole's/RevokeRole's own docstrings for
+the short window that wasn't true before Batch-39c.
 
 Route ordering note: GET /identities/me and GET /identities/pending are
 both registered before GET /identities/{identity_id} on purpose.

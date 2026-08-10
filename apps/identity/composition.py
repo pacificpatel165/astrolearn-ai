@@ -54,15 +54,21 @@ def build_register_identity(session: Session) -> RegisterIdentity:
     one request or one script run, via `infrastructure.persistence`'s
     `get_session()`/`initialize_persistence()`. This function's only job is
     wiring ports to adapters for the session it's given.
+
+    Batch-39c: also wires `SqlAlchemyRoleRepository`, so registration
+    looks up/creates shared catalog roles instead of the throwaway
+    inline `Role` it used to build.
     """
     repository = SqlAlchemyIdentityRepository(session)
     password_hasher = BcryptPasswordHasher()
     uniqueness_checker = EmailUniquenessChecker(repository)
+    role_repository = SqlAlchemyRoleRepository(session)
 
     return RegisterIdentity(
         repository=repository,
         password_hasher=password_hasher,
         uniqueness_checker=uniqueness_checker,
+        role_repository=role_repository,
     )
 
 

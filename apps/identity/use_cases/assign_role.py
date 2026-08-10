@@ -52,17 +52,17 @@ class AssignRole:
     idempotent stance the rest of the aggregate takes toward repeat
     actions (deactivate(), unlock(), etc.).
 
-    **Known limitation, tracked not hidden:** `Role.__eq__` compares by
-    `RoleId`, not by name — and `RegisterIdentity` still constructs a
-    fresh, throwaway `Role` inline on every self-registration (Batch-39c
-    is what retrofits it to look up this same shared catalog instead,
-    not yet done as of this batch). Until that retrofit lands, assigning
-    the catalog's "Student" role to an identity that self-registered as
-    Student adds a *second*, distinct role that happens to share the
-    name "Student", rather than recognizing it as already held — the
-    no-op guard above only catches genuine re-assignment of the exact
-    same catalog row. Resolves itself once Batch-39c ships; noted here
-    so it isn't a silent surprise before then.
+    **Resolved as of Batch-39c:** `Role.__eq__` compares by `RoleId`, not
+    by name, which used to matter here — `RegisterIdentity` briefly built
+    a fresh, throwaway `Role` inline on every self-registration, so
+    assigning the catalog's "Student" role to a self-registered Student
+    would have added a second, distinct role sharing the same name
+    rather than recognizing it as already held. Batch-39c retrofitted
+    `RegisterIdentity` to look up (and, on first use, seed) this same
+    shared catalog by name, so self-registered identities now hold the
+    exact same `RoleId` this use case resolves — the no-op guard above
+    now catches genuine re-assignment correctly in every case, not just
+    ones an Admin created directly.
     """
 
     def __init__(

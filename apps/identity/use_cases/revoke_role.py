@@ -45,13 +45,11 @@ class RevokeRole:
     doesn't currently hold is a no-op, same idempotent stance
     `assign_role()` takes the other direction.
 
-    **Same known limitation as AssignRole** (see that use case's own
-    docstring): `Role.__eq__` compares by `RoleId`, and self-registered
-    identities hold their own throwaway `Role` object today, not this
-    catalog's shared row — until Batch-39c retrofits registration, a
-    role a self-registered identity actually holds may not be revocable
-    through this endpoint by name alone, since the catalog's "Student"
-    and that identity's own embedded "Student" are different `RoleId`s.
+    **Resolved as of Batch-39c** — see AssignRole's own docstring for
+    the full history: self-registered identities now hold the same
+    catalog `RoleId` this use case resolves by name, so a role they
+    actually hold is genuinely revocable through this endpoint, not a
+    silent no-op.
     """
 
     def __init__(
