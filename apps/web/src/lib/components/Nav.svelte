@@ -36,6 +36,7 @@
 					<span class="nav__email muted">{identity.email}</span>
 					{#if identity.roles.includes('Admin')}
 						<a class="nav__link" href={resolve('/pending')}>Pending approvals</a>
+						<a class="nav__link" href={resolve('/admin')}>Admin dashboard</a>
 					{/if}
 				{/if}
 				<a class="nav__link" href={resolve('/change-password')}>Change password</a>
@@ -113,7 +114,7 @@
 	}
 
 	.nav__brand-text {
-		font-family: 'Great Vibes', 'Dancing Script', cursive, var(--font-sans);
+		font-family: 'Dancing Script', var(--font-sans);
 		font-size: 1.5rem;
 		font-weight: 700;
 		line-height: 1;

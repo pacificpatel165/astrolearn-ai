@@ -59,6 +59,17 @@
 	box-sizing: border-box;
 }
 
+/* Batch-38d follow-up: always reserve room for a vertical scrollbar,
+   even on pages short enough not to need one (login, change-password).
+   Without this, a page that overflows shows a scrollbar and a page that
+   doesn't, doesn't — a ~15px difference in usable viewport width between
+   pages, which was part of why the same .card looked a different size
+   depending which page you landed on. Reserving the gutter always keeps
+   every page's available width identical, scrollbar visible or not. */
+html {
+	overflow-y: scroll;
+}
+
 body {
 	margin: 0;
 	font-family: var(--font-sans);
@@ -264,6 +275,16 @@ a {
 	color: var(--color-text-muted);
 }
 
+/* Batch-38d follow-up: wraps any `.table` whose columns are wide enough
+   to overflow its `.card` (the admin dashboard's 6-column table was the
+   first case — Email/Actor type/Status/Roles/Registered/Actions is more
+   than /pending's narrower table needs). Without this, the overflowing
+   content — including action buttons — visually spills outside the
+   card's border instead of the table just scrolling within it. */
+.table-scroll {
+	overflow-x: auto;
+}
+
 /* ---------------------------------------------------------------- */
 /* Utility                                                            */
 /* ---------------------------------------------------------------- */
@@ -363,4 +384,18 @@ a {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+}
+
+/* Batch-38d follow-up: `.card` has no width of its own — as a flex item
+   here, it shrink-to-fits its own content. That's exactly why the same
+   /login page looked bigger right after registration than when reached
+   directly: the "Registration submitted..." banner is longer text than
+   the plain form, so the browser computed a wider preferred width for
+   the whole card to avoid wrapping it. Pinning a fixed width on cards
+   inside `.center-viewport` (login/register/welcome/change-password —
+   every single-card-centered page) makes the card's size depend only on
+   the viewport, never on which optional banner happens to be showing. */
+.center-viewport .card {
+	width: 100%;
+	max-width: 450px;
 }
