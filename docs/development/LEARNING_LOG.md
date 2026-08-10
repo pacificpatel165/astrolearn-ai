@@ -12,6 +12,37 @@
 
 ---
 
+## Session 43 — 2026-08-10 — Batch-36: a passing test can be wrong
+
+Small, mechanical-sounding change — split one generic error message into
+three specific ones — but it turned up a good lesson about test
+maintenance along the way.
+
+While adding new tests for the three new messages, a grep for the old
+generic text ("Only active identities can log in") turned up two
+*existing* tests in `test_identity_validation.py` that pinned that exact
+string for both the pending and the deactivated cases. If those had
+been left alone, they'd have kept passing right up until this change —
+but "kept passing" would have meant "confirms behavior that no longer
+exists," not "confirms behavior is correct." A green test suite after
+this change would have been misleading without checking those two
+specifically.
+
+The general lesson: changing an error message's *text* (not just adding
+a case) is a different kind of change than adding new behavior, and
+needs a different kind of check — not "does my new test pass" but "does
+a search for the old string turn up anything that will now silently
+lie." `pytest.raises(..., match=...)` is exactly the pattern that makes
+this risk real: it's precise (good — it actually verifies the message,
+not just the exception type) but that same precision means a stale
+match string doesn't fail, it just quietly stops meaning what it looks
+like it means.
+
+Two batches left before this Identity Domain review closes for good:
+DeleteIdentity itself, then the admin screen to actually use it from.
+
+---
+
 ## Session 42 — 2026-08-10 — Batch-35: rejecting someone is easy, the aftermath isn't
 
 The button itself was trivial — "Reject" just calls the same deactivate

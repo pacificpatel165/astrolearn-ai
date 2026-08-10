@@ -114,3 +114,6 @@ class TestAuthenticateEndpoint:
         )
 
         assert response.status_code == 409
+        # Batch-36: pending specifically, not the old generic "must be
+        # active" message — see Identity.record_login()'s own docstring.
+        assert "awaiting admin approval" in response.json()["detail"]

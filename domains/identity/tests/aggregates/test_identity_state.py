@@ -121,6 +121,31 @@ class TestIdentityState:
         with pytest.raises(InvalidIdentityStateError):
             identity.record_login()
 
+    def test_record_login_pending_identity_message(self, identity) -> None:
+        """Batch-36: a still-pending identity gets a message distinct
+        from a rejected/deactivated one — the whole point of this
+        batch."""
+
+        with pytest.raises(InvalidIdentityStateError, match="awaiting admin approval"):
+            identity.record_login()
+
+    def test_record_login_locked_identity_message(self, locked_identity) -> None:
+        """Batch-36: a locked identity's message points at unlocking,
+        not at the generic "must be active" wording."""
+
+        with pytest.raises(InvalidIdentityStateError, match="locked"):
+            locked_identity.record_login()
+
+    def test_record_login_deactivated_identity_message(
+        self, deactivated_identity
+    ) -> None:
+        """Batch-36: a deactivated (or rejected) identity's message is
+        distinct from the pending one — this is the exact gap Prashant
+        found after Batch-35's reject action shipped."""
+
+        with pytest.raises(InvalidIdentityStateError, match="deactivated"):
+            deactivated_identity.record_login()
+
     def test_activate_locked_identity_raises(self, locked_identity) -> None:
         """Locked identities must be unlocked first."""
 

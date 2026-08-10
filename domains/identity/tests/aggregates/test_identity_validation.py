@@ -107,22 +107,33 @@ class TestIdentityValidation:
             identity.revoke_role(role)
 
     def test_record_login_pending_identity_raises(self, identity) -> None:
-        """Pending identities cannot record logins."""
+        """Pending identities cannot record logins.
+
+        Batch-36: message narrowed from the old generic "Only active
+        identities can log in" to something specific to *this* status —
+        see Identity.record_login()'s own docstring, and
+        test_identity_state.py's test_record_login_*_message tests for
+        the full set of per-status messages.
+        """
 
         with pytest.raises(
             InvalidIdentityStateError,
-            match="Only active identities can log in.",
+            match="awaiting admin approval",
         ):
             identity.record_login()
 
     def test_record_login_deactivated_identity_raises(self, active_identity) -> None:
-        """Deactivated identities cannot record logins."""
+        """Deactivated identities cannot record logins.
+
+        Batch-36: see test_record_login_pending_identity_raises above —
+        same change, different status-specific message.
+        """
 
         active_identity.deactivate()
 
         with pytest.raises(
             InvalidIdentityStateError,
-            match="Only active identities can log in.",
+            match="deactivated",
         ):
             active_identity.record_login()
 

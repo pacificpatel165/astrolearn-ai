@@ -148,3 +148,13 @@ def locked_identity(
     """Return a locked identity."""
     active_identity.lock(admin_lock_metadata)
     return active_identity
+
+
+@pytest.fixture
+def deactivated_identity(active_identity: Identity) -> Identity:
+    """Return a deactivated identity — Batch-36's per-status login
+    message tests need this state distinct from `identity` (still
+    PENDING_VERIFICATION) and `locked_identity`.
+    """
+    active_identity.deactivate()
+    return active_identity

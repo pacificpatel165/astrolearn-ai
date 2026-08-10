@@ -410,9 +410,43 @@ class Identity:
     # ------------------------------------------------------------------
 
     def record_login(self) -> None:
-        """Record a successful login."""
+        """Record a successful login.
+
+        Batch-36: the message raised depends on *why* login isn't
+        allowed right now, not just that it isn't. Previously this
+        raised one generic message ("Only active identities can log in")
+        regardless of status — which meant a rejected signup
+        (DEACTIVATED) and a signup still awaiting review
+        (PENDING_VERIFICATION) looked identical to the person trying to
+        log in, with no way to tell which situation they were actually
+        in or what to do about it. All three branches below still raise
+        the same InvalidIdentityStateError type (still a 409 at the HTTP
+        boundary — see apps/api/errors.py) and still enforce the exact
+        same rule ("must be Active"); only the message differs.
+        """
+
+        if self._status == IdentityStatus.PENDING_VERIFICATION:
+            raise InvalidIdentityStateError(
+                "Your registration is still awaiting admin approval."
+            )
+
+        if self._status == IdentityStatus.LOCKED:
+            raise InvalidIdentityStateError(
+                "This identity is locked. Contact an admin to unlock it."
+            )
+
+        if self._status == IdentityStatus.DEACTIVATED:
+            raise InvalidIdentityStateError(
+                "This identity has been deactivated. Contact an admin."
+            )
 
         if self._status != IdentityStatus.ACTIVE:
+            # Defensive fallback, not currently reachable: every concrete
+            # IdentityStatus value is handled explicitly above. Guards
+            # against a future status being added to the enum without a
+            # matching branch here being added too — silently falling
+            # through to "success" would be far worse than a generic
+            # message.
             raise InvalidIdentityStateError("Only active identities can log in.")
 
         now = datetime.now(UTC)

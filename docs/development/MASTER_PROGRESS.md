@@ -1532,16 +1532,53 @@ here as the reason this batch's docs run longer than usual.
 
 ---
 
+## Batch-36 — per-status login messages
+
+**Goal:** first of three follow-up batches from Batch-35's state-machine
+review — a caller hitting the "can't log in" wall should know *why*,
+not just that they can't.
+
+- [✅] `Identity.record_login()` — the single generic
+      `InvalidIdentityStateError("Only active identities can log in.")`
+      split into three branches: `PENDING_VERIFICATION` → "still
+      awaiting admin approval," `LOCKED` → "locked, contact an admin to
+      unlock," `DEACTIVATED` → "deactivated, contact an admin." A
+      defensive fallback keeps the old generic message for any future
+      status added without a matching branch. Same exception type, same
+      409 at the HTTP boundary (`errors.py` maps by type, not message)
+      — only the text changes, so the frontend needed zero changes; the
+      login page already renders whatever message the API sends.
+- [✅] `domains/identity/tests/aggregates/test_identity_state.py` — three
+      new tests, one per status message.
+- [✅] `apps/api/tests/test_authenticate_endpoint.py` — the pending-409
+      integration test now also asserts the specific response text, not
+      just the status code.
+
+**Caught while updating tests, not by inspection:** two existing tests
+in `test_identity_validation.py` (`test_record_login_pending_identity_raises`,
+`test_record_login_deactivated_identity_raises`) asserted the *exact
+old* generic message for both the pending and deactivated cases. Had
+these been left alone while only adding new tests elsewhere, they'd
+have kept passing as false confirmations of behavior that no longer
+existed — a reminder that a message-text change needs a repo-wide check
+for every place that pinned the old text, not just the one place the
+change was made.
+
+Verified end to end by Prashant: pending and rejected identities now see
+distinct, specific messages on a failed login attempt.
+
+---
+
 ## Current Task
 
-➡ Batch-35 complete and verified — committing next.
+➡ Batch-36 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-36 — per-status login messages, the first of three follow-up
-  batches from the state-machine review above. Batch-37 (delete
-  capability) and Batch-38 (admin GUI for reactivate/delete) follow, then
-  Batch-39+ (real Role management, tracked separately since Batch-33's
-  Roadmap Checkpoint) — all before the Knowledge Domain kickoff.
+➡ Batch-37 — DeleteIdentity capability (`delete()` on
+  `IdentityRepository`, the SQL adapter, a use case guarded to
+  `PENDING_VERIFICATION`/`DEACTIVATED` only, admin-only endpoint). Then
+  Batch-38 (admin GUI for reactivate/delete), then Batch-39+ (real Role
+  management) — all before the Knowledge Domain kickoff.
