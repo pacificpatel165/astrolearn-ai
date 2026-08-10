@@ -12,6 +12,48 @@
 
 ---
 
+## Session 44 — 2026-08-10 — Batch-37: building the capability is the easy half
+
+`DeleteIdentity` itself came together cleanly — the state-machine
+discussion from Batch-35 had already done the hard thinking, so this
+batch was mostly mechanical: a port method, two adapter implementations,
+a use case with one guard, an endpoint, tests at each layer. Following
+the exact pattern every prior use case already established made this
+one of the fastest batches in the project so far.
+
+The real lesson came from trying to *use* it afterward, not from writing
+it. Prashant went to actually delete a rejected test identity and hit a
+wall that had nothing to do with the code just written: there was no way
+to find that identity's id. `/pending` only shows still-pending
+identities; once something's `DEACTIVATED`, no endpoint can locate it
+except by id — which is exactly the thing missing. This is worth
+remembering as a general pattern: a capability can be fully correct
+(delete works, is guarded correctly, is tested at every layer) and still
+be practically unusable, because *using* it depends on a different
+capability (finding the thing to act on) that nobody built yet. Code
+review from the inside — reading the diff, checking the tests — doesn't
+catch this kind of gap. Only trying to actually do the task end to end,
+as a user would, surfaces it.
+
+The interim fix (query Postgres directly for the id) isn't a hack to be
+embarrassed about — it's an honest acknowledgment that the GUI/API
+surface isn't finished yet, using the one tool that's always available
+underneath any of this: the database itself still has the answer, even
+when nothing built on top of it exposes it yet.
+
+One open thread, deliberately left open rather than assumed away:
+Prashant reported the Postgres volume appearing empty after a rebuild,
+which shouldn't happen given Batch-29's named-volume fix. Not
+reproduced or explained yet — worth chasing if it happens again, not
+worth guessing at from a single unconfirmed report.
+
+One batch left in this Identity Domain review: the admin GUI itself,
+which now has a clearer spec than it would have otherwise — "list all
+identities, not just pending ones" wasn't obviously necessary until
+this session showed exactly why.
+
+---
+
 ## Session 43 — 2026-08-10 — Batch-36: a passing test can be wrong
 
 Small, mechanical-sounding change — split one generic error message into

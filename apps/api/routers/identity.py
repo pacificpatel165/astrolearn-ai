@@ -31,6 +31,16 @@ different authorization story than this endpoint's: see
 IdentityResponseSchema's and PendingIdentityResponseSchema's own
 docstrings for how those two stay distinct despite sharing a field name.
 
+Batch-37 adds DELETE /identities/{identity_id} — Admin-only, permanently
+removes an Identity. Not a numbered use case in the original catalogue;
+built in response to a real gap Batch-35's reject action surfaced (a
+rejected identity permanently occupies its email with no way back — see
+MASTER_PROGRESS.md's Batch-37 entry for the full state-machine
+reasoning). Guarded to PENDING_VERIFICATION/DEACTIVATED identities only
+by DeleteIdentity itself; ACTIVE/LOCKED identities must be deactivated
+first, which raises InvalidIdentityStateError (409) — irreversible
+operations get an extra, honest step, not a shortcut.
+
 Route ordering note: GET /identities/me and GET /identities/pending are
 both registered before GET /identities/{identity_id} on purpose.
 FastAPI/Starlette compiles a `UUID`-typed path param into a regex that
@@ -52,6 +62,7 @@ from apps.identity.composition import (
     build_authenticate_identity,
     build_change_password,
     build_deactivate_identity,
+    build_delete_identity,
     build_get_identity_details,
     build_list_pending_identities,
     build_lock_identity,
@@ -63,6 +74,7 @@ from apps.identity.use_cases import (
     AuthenticateIdentityRequest,
     ChangePasswordRequest,
     DeactivateIdentityRequest,
+    DeleteIdentityRequest,
     GetIdentityDetailsRequest,
     LockIdentityRequest,
     RegisterIdentityRequest,
@@ -338,6 +350,31 @@ def unlock_identity(
     result = use_case.execute(UnlockIdentityRequest(identity_id=str(identity_id)))
 
     return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.delete(
+    "/{identity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+def delete_identity(
+    identity_id: UUID,
+    session: Session = Depends(get_db_session),
+) -> None:
+    """Permanently delete an Identity by id (Batch-37).
+
+    Admin-only, same rationale as activate_identity above. No response
+    body on success — 204, matching the use case's own `None` return;
+    there's no aggregate left to project once this succeeds.
+
+    IdentityNotFoundError (404) and InvalidIdentityStateError (409 — only
+    PENDING_VERIFICATION or DEACTIVATED identities can be deleted; an
+    Active or Locked identity must be deactivated first) are both
+    translated to HTTP responses by the app-wide handler in errors.py.
+    """
+    use_case = build_delete_identity(session)
+
+    use_case.execute(DeleteIdentityRequest(identity_id=str(identity_id)))
 
 
 @router.get(

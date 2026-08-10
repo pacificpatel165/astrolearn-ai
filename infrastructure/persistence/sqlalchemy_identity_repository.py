@@ -98,3 +98,19 @@ class SqlAlchemyIdentityRepository:
             translate_sqlalchemy_exception(exc)
 
         return [to_domain(model) for model in models]
+
+    def delete(self, identity_id: IdentityId) -> None:
+        """Permanently remove the Identity row with the given id, if
+        present. A no-op (not an error) if the row doesn't exist —
+        matches InMemoryIdentityRepository's stance and the port's own
+        docstring.
+        """
+        try:
+            model = self._session.get(IdentityModel, identity_id.value)
+
+            if model is not None:
+                self._session.delete(model)
+                self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            translate_sqlalchemy_exception(exc)

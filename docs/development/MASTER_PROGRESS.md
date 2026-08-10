@@ -1569,16 +1569,78 @@ distinct, specific messages on a failed login attempt.
 
 ---
 
+## Batch-37 — DeleteIdentity capability
+
+**Goal:** second of three follow-up batches from Batch-35's
+state-machine review — a real `delete()`, closing the gap
+`IdentityRepository`'s own docstring predicted ("added when a real use
+case needs it, not speculatively"). Without it, a rejected identity
+permanently occupies its email with no way for that person to try
+again.
+
+- [✅] `IdentityRepository.delete(identity_id)` — new port method, takes
+      an id not an aggregate (deletion doesn't need the aggregate's
+      state), idempotent (no-op if the row doesn't exist — same stance
+      `deactivate()`/`unlock()` already take).
+- [✅] `InMemoryIdentityRepository` and `SqlAlchemyIdentityRepository` —
+      both implement it; the SQL adapter follows the same
+      try/rollback/`translate_sqlalchemy_exception` pattern every other
+      write path already uses.
+- [✅] `DeleteIdentity` (new use case, no numbered UC — same honest
+      naming precedent as `UnlockIdentity`) — the actual guard lives
+      here, not on the repository or the aggregate: raises
+      `InvalidIdentityStateError` unless status is
+      `PENDING_VERIFICATION` or `DEACTIVATED`. No `*Result` dataclass,
+      unlike every sibling use case — `execute()` returns `None`
+      honestly, since there's no aggregate left to hand back once
+      deletion succeeds.
+- [✅] `DELETE /identities/{id}` (new endpoint) — admin-only, 204 on
+      success, 404/409 via the existing app-wide error handler.
+- [✅] Tests at every layer: repository contract tests (including "delete
+      frees the email"), use-case tests (pending/deactivated succeed;
+      active/locked raise and leave the row untouched), and a full API
+      integration test walking the actual motivating scenario end to
+      end — register, reject, delete, then successfully re-register with
+      the same email.
+
+**Real friction, surfaced by Prashant trying to actually use this from
+the outside (not from more code review):** with no admin GUI yet
+(that's Batch-38), verifying this meant hand-crafting curl commands —
+and there's currently no way to *find* a rejected identity's id at all.
+`GET /identities/pending` only ever returns `PENDING_VERIFICATION`
+identities; once something is `DEACTIVATED`, it's invisible to every
+endpoint except `GET /identities/{id}`, which needs the id you're
+looking for in the first place. Interim workaround given directly:
+query Postgres itself (`docker compose exec postgres psql ...`) to find
+the id by email, since the API has no lookup-by-email or "list all"
+capability today. This is exactly the discoverability problem Batch-38
+needs to solve, now with a concrete example of why it matters rather
+than an abstract "GUI would help."
+
+**Open, unresolved as of this entry:** Prashant reported the Postgres
+volume appearing wiped after a `docker compose up -d --build`. The
+named `postgres_data` volume (Batch-29) is specifically designed to
+survive rebuilds — only `docker compose down -v` or an explicit
+`docker volume rm` should remove it. Not yet reproduced or explained;
+flagged here rather than assumed-fine, to revisit if it recurs.
+
+Verified end to end by Prashant via the manual psql-lookup + curl flow
+described above.
+
+---
+
 ## Current Task
 
-➡ Batch-36 complete and verified — committing next.
+➡ Batch-37 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-37 — DeleteIdentity capability (`delete()` on
-  `IdentityRepository`, the SQL adapter, a use case guarded to
-  `PENDING_VERIFICATION`/`DEACTIVATED` only, admin-only endpoint). Then
-  Batch-38 (admin GUI for reactivate/delete), then Batch-39+ (real Role
+➡ Batch-38 — admin GUI for reactivate/delete. Directly motivated by this
+  batch's own friction: no way today to browse/find a rejected or
+  deactivated identity without querying Postgres by hand. Needs at
+  least a "list all identities" or "find by email" capability on the
+  backend (not just PENDING_VERIFICATION, which /pending already
+  covers) before the GUI itself can be built. Then Batch-39+ (real Role
   management) — all before the Knowledge Domain kickoff.

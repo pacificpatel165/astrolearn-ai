@@ -22,6 +22,7 @@ from .deactivate_identity import (
     DeactivateIdentityRequest,
     DeactivateIdentityResult,
 )
+from .delete_identity import DeleteIdentity, DeleteIdentityRequest
 from .get_identity_details import (
     GetIdentityDetails,
     GetIdentityDetailsRequest,
@@ -60,6 +61,8 @@ __all__ = [
     "DeactivateIdentity",
     "DeactivateIdentityRequest",
     "DeactivateIdentityResult",
+    "DeleteIdentity",
+    "DeleteIdentityRequest",
     "GetIdentityDetails",
     "GetIdentityDetailsRequest",
     "GetIdentityDetailsResult",

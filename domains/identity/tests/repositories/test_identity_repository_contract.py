@@ -122,3 +122,29 @@ class TestFindByStatus:
         results = repository.find_by_status(IdentityStatus.PENDING_VERIFICATION)
 
         assert [found.id for found in results] == [older.id, newer.id]
+
+
+class TestDelete:
+    """Batch-37."""
+
+    def test_delete_removes_the_identity(self, identity) -> None:
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)
+
+        repository.delete(identity.id)
+
+        assert repository.find_by_id(identity.id) is None
+
+    def test_delete_frees_the_email_for_reuse(self, identity, email) -> None:
+        """The whole point of Batch-37: a rejected identity's email
+        stops being permanently unavailable once its row is gone."""
+        repository = InMemoryIdentityRepository()
+        repository.save(identity)
+        repository.delete(identity.id)
+
+        assert repository.find_by_email(email) is None
+
+    def test_delete_a_never_saved_id_is_a_noop(self) -> None:
+        repository = InMemoryIdentityRepository()
+
+        repository.delete(IdentityId.new())  # does not raise

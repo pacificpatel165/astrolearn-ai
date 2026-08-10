@@ -48,3 +48,7 @@ class InMemoryIdentityRepository:
             if identity.status == status
         ]
         return sorted(matches, key=lambda identity: identity.created_at)
+
+    def delete(self, identity_id: IdentityId) -> None:
+        """Permanently remove the Identity with the given id, if present."""
+        self._identities.pop(identity_id, None)

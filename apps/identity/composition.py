@@ -31,6 +31,7 @@ from .use_cases import (
     AuthenticateIdentity,
     ChangePassword,
     DeactivateIdentity,
+    DeleteIdentity,
     GetIdentityDetails,
     ListPendingIdentities,
     LockIdentity,
@@ -136,3 +137,10 @@ def build_list_pending_identities(session: Session) -> ListPendingIdentities:
     repository = SqlAlchemyIdentityRepository(session)
 
     return ListPendingIdentities(repository=repository)
+
+
+def build_delete_identity(session: Session) -> DeleteIdentity:
+    """Wire a fully real DeleteIdentity use case for one unit of work."""
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return DeleteIdentity(repository=repository)
