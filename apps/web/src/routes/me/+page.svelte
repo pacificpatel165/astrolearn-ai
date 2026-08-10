@@ -18,6 +18,10 @@
 	// own docstring for the reasoning on why exposing a caller's *own*
 	// roles here is fine even though someone *else's* roles stay gated
 	// behind require_admin elsewhere.
+	//
+	// Batch-34: added the "Change password" link — no gating needed,
+	// unlike "Pending approvals" — every identity, any role, is allowed
+	// to change their own password.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -64,6 +68,7 @@
 	{#if identity.roles.includes('Admin')}
 		<p><a href={resolve('/pending')}>Pending approvals</a></p>
 	{/if}
+	<p><a href={resolve('/change-password')}>Change password</a></p>
 	<button onclick={handleLogout}>Log out</button>
 {:else if errorMessage}
 	<p role="alert">{errorMessage}</p>

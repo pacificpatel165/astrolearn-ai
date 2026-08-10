@@ -12,6 +12,42 @@
 
 ---
 
+## Session 41 — 2026-08-10 — Batch-34: the same 401 can mean two different things
+
+Smaller batch, but the one design decision in it is worth keeping: the
+change-password page deliberately does *not* use `authedFetch` for its
+actual submit, even though every other protected page in this project
+uses it as the default way to call the API.
+
+The reason is that `change_password`'s endpoint is intentionally left
+open (no bearer-token requirement) — a correct current password already
+proves who you are, so requiring a session token on top of that would be
+redundant, a decision made back when that endpoint was first built. The
+consequence, only visible now that a real form exists: a 401 from this
+one endpoint means something different than a 401 from everywhere else.
+Everywhere else, 401 means "your session token is invalid or expired" —
+exactly what `authedFetch` is built to catch, clearing the token and
+sending the caller back to `/login`. From change-password, a 401 means
+`CurrentPasswordIncorrectError` — the caller is very much still logged
+in, they just typo'd their old password. Routing that through
+`authedFetch` would have silently logged someone out for typing their
+password wrong, which is a genuinely bad, confusing failure mode a user
+would have no way to understand from the screen alone.
+
+The fix was small (use plain `apiFetch` for that one call instead), but
+the general lesson is worth carrying forward: a shared helper that
+interprets a status code is only safe to reuse where that status code
+actually means the same thing everywhere. `authedFetch`'s 401-handling
+is correct for every endpoint that *requires* a token — it stopped being
+correct the moment an endpoint used 401 for something else entirely. Any
+future endpoint with unconventional status-code semantics deserves the
+same check before wiring it up through the same shared client.
+
+One batch left (reject action on the pending-approvals page) before this
+Identity Domain review closes out and the Knowledge Domain starts.
+
+---
+
 ## Session 40 — 2026-08-09 — Batch-33 (+33b): the register page, and what it uncovered
 
 Started from a good instinct Prashant had: rather than just fixing the

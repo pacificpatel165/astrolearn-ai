@@ -1440,15 +1440,46 @@ approvals," the Admin still does.
 
 ---
 
+## Batch-34 — change-password page
+
+**Goal:** the second GUI gap from the Identity Domain review — GUI for
+POST /identities/{id}/change-password (UC-004), complete and tested
+since Batch-22 but never given a screen.
+
+- [✅] `apps/web/src/routes/change-password/+page.svelte` (new) — on
+      mount, calls `authedFetch('/identities/me')` purely to resolve the
+      caller's own `identity_id` (the endpoint needs it in the URL path)
+      and to gate the page behind login, same as every other protected
+      screen.
+- [✅] The actual submit deliberately uses plain `apiFetch`, not
+      `authedFetch`. `change_password` is intentionally an open endpoint
+      (see apps/api/routers/identity.py's own docstring) — a correct
+      *current* password is its own proof — so a 401 from it means
+      `CurrentPasswordIncorrectError`, never a dead session token.
+      `authedFetch` treats *every* 401 as "the stored token is dead,"
+      which would have silently logged the caller out and redirected to
+      `/login` on a simple wrong-password typo, losing the error
+      message entirely. Routing this one call around that shared
+      helper keeps the 401 as an ordinary in-page `ApiError`.
+- [✅] `me/+page.svelte` — added an unconditional "Change password" link
+      (no role gating, unlike "Pending approvals" — every identity, any
+      role, may change their own password).
+
+Verified end to end by Prashant: successful change with a follow-up
+login using the new password, and a wrong-current-password attempt
+correctly shown inline instead of bouncing to `/login`.
+
+---
+
 ## Current Task
 
-➡ Batch-33 (+ 33b) complete and verified — committing next.
+➡ Batch-34 complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-34 — change-password page (GUI for the already-complete
-  POST /identities/{id}/change-password, reachable from /me). Then
-  Batch-35 (reject action on the pending-approvals page) closes out this
-  Identity Domain review before moving to the Knowledge Domain.
+➡ Batch-35 — reject action on the pending-approvals page (reuses the
+  existing deactivate endpoint, no new backend needed — see the
+  Roadmap Checkpoint entry above `Batch-33` for why). Closes out this
+  Identity Domain review pass; Knowledge Domain kickoff follows.
