@@ -56,6 +56,23 @@ class AuthenticateIdentityRequestSchema(BaseModel):
     password: str
 
 
+class RoleActionRequestSchema(BaseModel):
+    """HTTP request body for POST /identities/{identity_id}/assign-role and
+    POST /identities/{identity_id}/revoke-role — Batch-39b.
+
+    One shared schema for both endpoints: both take exactly the same
+    input shape (which role, by name), the only difference is which use
+    case the router hands it to. `role_name` is plain `str`, not a closed
+    enum like `SelfServeRole` — unlike self-registration, an Admin
+    assigning/revoking roles isn't limited to a safe subset; any role
+    that exists in the catalog is fair game (enforced by `RoleRepository
+    .find_by_name` returning None -> 404, not by narrowing what this
+    schema accepts).
+    """
+
+    role_name: str = Field(min_length=1)
+
+
 class LockIdentityRequestSchema(BaseModel):
     """HTTP request body for POST /identities/{identity_id}/lock.
 

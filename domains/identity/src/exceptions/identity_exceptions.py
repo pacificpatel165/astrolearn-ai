@@ -37,6 +37,19 @@ class IdentityNotFoundError(IdentityDomainError):
     """
 
 
+class RoleNotFoundError(IdentityDomainError):
+    """Raised when a use case looks up a Role by name and finds none.
+
+    Batch-39b: AssignRole/RevokeRole both resolve a Role by name (see
+    RoleRepository's own docstring for why name, not id — that's what an
+    Admin actually has in hand) before touching the Identity aggregate
+    at all. Same reasoning as IdentityNotFoundError for why a precise
+    "not found" is the right signal here, not a vaguer one: this is
+    always a specific, known role name an Admin typed or selected, not
+    an anonymous lookup with an enumeration risk to protect against.
+    """
+
+
 class InvalidCredentialsError(IdentityDomainError):
     """Raised when authentication fails — unknown email or wrong password.
 

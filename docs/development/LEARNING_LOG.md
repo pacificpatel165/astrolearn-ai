@@ -63,9 +63,30 @@ relationship in the same pass; that's a separate, bigger schema
 decision with no use case asking for it yet, and conflating the two
 would have made a small, closeable sub-batch into an open-ended one.
 
-Next: Batch-39b — AssignRole/RevokeRole use cases (UC-006/UC-007,
-already spec'd in USE_CASES.md, blocked until now on exactly the
-repository this session just built) and their Admin-only endpoints.
+**Batch-39b, same session — a limitation worth writing down rather than
+quietly working around.** Wiring `AssignRole`/`RevokeRole` up to the new
+`RoleRepository` surfaced something the aggregate's existing
+`assign_role()`/`revoke_role()` methods were built around but Batch-39a
+didn't force a decision on yet: `Role.__eq__` compares by `RoleId`, and
+`RegisterIdentity` still builds a throwaway `Role` object per
+self-registration — so a self-registered identity's own "Student" role
+and the catalog's "Student" row (looked up by *name* through the new
+endpoints) are different ids that just happen to share a name. Revoking
+a self-registered Student's role through the new endpoint is,
+concretely, a silent no-op right now, not an actual revoke — proven in
+this session's own test suite, not just reasoned about abstractly. The
+instinct when hitting this mid-batch was to fix it immediately (e.g.
+make equality name-based, or have RegisterIdentity look up the catalog
+inline) — resisted that, because that fix *is* Batch-39c, already
+scoped and sequenced as its own step for exactly this reason. Patching
+it inside 39b would have quietly expanded a scoped sub-batch into an
+unscoped one, the same trap flagged generally back in Batch-38b's
+entry. Documented instead, with a test that demonstrates the exact
+behavior rather than just a comment asserting it — the difference
+between "known and tracked" and "known but only in someone's head."
+
+Next: Batch-39c — retrofit RegisterIdentity to reuse shared roles via
+the catalog, which is also what resolves this limitation for real.
 
 ---
 

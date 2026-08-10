@@ -43,6 +43,7 @@ from fastapi.responses import JSONResponse
 from domains.identity.src.exceptions import (
     CurrentPasswordIncorrectError,
     EmailAlreadyRegisteredError,
+    IdentityMustHaveAtLeastOneRoleError,
     IdentityNotFoundError,
     InvalidCredentialsError,
     InvalidIdentityStateError,
@@ -50,6 +51,7 @@ from domains.identity.src.exceptions import (
     InvalidPasswordPolicyError,
     NewPasswordMustDifferFromCurrentError,
     RoleNotEligibleForSelfRegistrationError,
+    RoleNotFoundError,
 )
 
 _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
@@ -62,6 +64,13 @@ _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     NewPasswordMustDifferFromCurrentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     RoleNotEligibleForSelfRegistrationError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidIdentityStateError: status.HTTP_409_CONFLICT,
+    # Batch-39b: RoleNotFoundError is a lookup miss, same reasoning as
+    # IdentityNotFoundError -> 404 (a specific, known role name an Admin
+    # typed/selected, no enumeration risk to protect). Revoking the last
+    # role an Identity holds is a state-invariant conflict, same family
+    # as InvalidIdentityStateError -> 409, not a malformed request.
+    RoleNotFoundError: status.HTTP_404_NOT_FOUND,
+    IdentityMustHaveAtLeastOneRoleError: status.HTTP_409_CONFLICT,
 }
 
 

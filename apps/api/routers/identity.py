@@ -52,6 +52,15 @@ that workaround. Shares its HTTP path with POST /identities
 (registration) — different method, no route ordering conflict, since
 FastAPI dispatches on method before path pattern.
 
+Batch-39b adds POST /identities/{identity_id}/assign-role and
+POST /identities/{identity_id}/revoke-role (UC-006/UC-007) — Admin-only,
+same rationale as activate/deactivate/lock/unlock. The use cases these
+call have been blocked since Batch-07/09 on a real RoleRepository, which
+Batch-39a just built. See AssignRole's/RevokeRole's own docstrings for a
+known limitation still open until Batch-39c retrofits RegisterIdentity:
+a self-registered identity's role isn't yet the same catalog row these
+endpoints resolve by name.
+
 Route ordering note: GET /identities/me and GET /identities/pending are
 both registered before GET /identities/{identity_id} on purpose.
 FastAPI/Starlette compiles a `UUID`-typed path param into a regex that
@@ -70,6 +79,7 @@ from sqlalchemy.orm import Session
 
 from apps.identity.composition import (
     build_activate_identity,
+    build_assign_role,
     build_authenticate_identity,
     build_change_password,
     build_deactivate_identity,
@@ -79,10 +89,12 @@ from apps.identity.composition import (
     build_list_pending_identities,
     build_lock_identity,
     build_register_identity,
+    build_revoke_role,
     build_unlock_identity,
 )
 from apps.identity.use_cases import (
     ActivateIdentityRequest,
+    AssignRoleRequest,
     AuthenticateIdentityRequest,
     ChangePasswordRequest,
     DeactivateIdentityRequest,
@@ -90,6 +102,7 @@ from apps.identity.use_cases import (
     GetIdentityDetailsRequest,
     LockIdentityRequest,
     RegisterIdentityRequest,
+    RevokeRoleRequest,
     UnlockIdentityRequest,
 )
 from domains.identity.src.aggregates import Identity
@@ -108,6 +121,7 @@ from ..schemas.identity import (
     LockIdentityRequestSchema,
     PendingIdentityResponseSchema,
     RegisterIdentityRequestSchema,
+    RoleActionRequestSchema,
     TokenResponseSchema,
 )
 
@@ -371,6 +385,65 @@ def lock_identity(
             reason=body.reason,
             locked_by=body.locked_by,
         )
+    )
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/assign-role",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def assign_role(
+    identity_id: UUID,
+    body: RoleActionRequestSchema,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Assign a Role to an Identity by name (UC-006, Batch-39b).
+
+    Admin-only, same rationale as activate_identity above. `role_name`
+    must already exist in the Role catalog Batch-39a built —
+    RoleNotFoundError (404) if it doesn't, IdentityNotFoundError (404)
+    if the identity id doesn't exist. Assigning a role the identity
+    already holds is a silent no-op (see AssignRole's own docstring for
+    the known limitation around self-registered identities' roles not
+    yet matching this catalog by id — resolves once Batch-39c ships).
+    """
+    use_case = build_assign_role(session)
+
+    result = use_case.execute(
+        AssignRoleRequest(identity_id=str(identity_id), role_name=body.role_name)
+    )
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/revoke-role",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def revoke_role(
+    identity_id: UUID,
+    body: RoleActionRequestSchema,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Revoke a Role from an Identity by name (UC-007, Batch-39b).
+
+    Admin-only, same rationale as activate_identity above.
+    RoleNotFoundError (404), IdentityNotFoundError (404), and — new as
+    of this batch — IdentityMustHaveAtLeastOneRoleError (409, an
+    Identity can never be left with zero roles) are all translated by
+    the app-wide handler. Revoking a role the identity doesn't currently
+    hold is a silent no-op, same idempotent stance assign-role takes.
+    """
+    use_case = build_revoke_role(session)
+
+    result = use_case.execute(
+        RevokeRoleRequest(identity_id=str(identity_id), role_name=body.role_name)
     )
 
     return IdentityResponseSchema.from_identity(result.identity)

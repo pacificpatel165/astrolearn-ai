@@ -7,6 +7,11 @@ from .activate_identity import (
     ActivateIdentityRequest,
     ActivateIdentityResult,
 )
+from .assign_role import (
+    AssignRole,
+    AssignRoleRequest,
+    AssignRoleResult,
+)
 from .authenticate_identity import (
     AuthenticateIdentity,
     AuthenticateIdentityRequest,
@@ -46,6 +51,11 @@ from .register_identity import (
     RegisterIdentityRequest,
     RegisterIdentityResult,
 )
+from .revoke_role import (
+    RevokeRole,
+    RevokeRoleRequest,
+    RevokeRoleResult,
+)
 from .unlock_identity import (
     UnlockIdentity,
     UnlockIdentityRequest,
@@ -56,6 +66,9 @@ __all__ = [
     "ActivateIdentity",
     "ActivateIdentityRequest",
     "ActivateIdentityResult",
+    "AssignRole",
+    "AssignRoleRequest",
+    "AssignRoleResult",
     "AuthenticateIdentity",
     "AuthenticateIdentityRequest",
     "AuthenticateIdentityResult",
@@ -80,6 +93,9 @@ __all__ = [
     "RegisterIdentity",
     "RegisterIdentityRequest",
     "RegisterIdentityResult",
+    "RevokeRole",
+    "RevokeRoleRequest",
+    "RevokeRoleResult",
     "UnlockIdentity",
     "UnlockIdentityRequest",
     "UnlockIdentityResult",

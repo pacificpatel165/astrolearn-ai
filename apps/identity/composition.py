@@ -23,11 +23,15 @@ from domains.identity.src.services import (
     EmailUniquenessChecker,
     PasswordChangeService,
 )
-from infrastructure.persistence import SqlAlchemyIdentityRepository
+from infrastructure.persistence import (
+    SqlAlchemyIdentityRepository,
+    SqlAlchemyRoleRepository,
+)
 from infrastructure.security import BcryptPasswordHasher
 
 from .use_cases import (
     ActivateIdentity,
+    AssignRole,
     AuthenticateIdentity,
     ChangePassword,
     DeactivateIdentity,
@@ -37,6 +41,7 @@ from .use_cases import (
     ListPendingIdentities,
     LockIdentity,
     RegisterIdentity,
+    RevokeRole,
     UnlockIdentity,
 )
 
@@ -152,3 +157,30 @@ def build_delete_identity(session: Session) -> DeleteIdentity:
     repository = SqlAlchemyIdentityRepository(session)
 
     return DeleteIdentity(repository=repository)
+
+
+def build_assign_role(session: Session) -> AssignRole:
+    """Wire a fully real AssignRole use case for one unit of work.
+
+    Batch-39b: the first `build_*` function here that wires *two*
+    repositories — `AssignRole` needs both the Identity being granted a
+    role and the Role catalog it's granted from.
+    """
+    identity_repository = SqlAlchemyIdentityRepository(session)
+    role_repository = SqlAlchemyRoleRepository(session)
+
+    return AssignRole(
+        identity_repository=identity_repository,
+        role_repository=role_repository,
+    )
+
+
+def build_revoke_role(session: Session) -> RevokeRole:
+    """Wire a fully real RevokeRole use case for one unit of work."""
+    identity_repository = SqlAlchemyIdentityRepository(session)
+    role_repository = SqlAlchemyRoleRepository(session)
+
+    return RevokeRole(
+        identity_repository=identity_repository,
+        role_repository=role_repository,
+    )

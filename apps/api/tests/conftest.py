@@ -32,7 +32,12 @@ from domains.identity.src.aggregates import Identity
 from domains.identity.src.entities.role import Role
 from domains.identity.src.value_objects import ActorType, Description, Email, RoleName
 from infrastructure.config import get_settings
-from infrastructure.persistence import Base, IdentityModel, SqlAlchemyIdentityRepository
+from infrastructure.persistence import (
+    Base,
+    IdentityModel,
+    RoleModel,
+    SqlAlchemyIdentityRepository,
+)
 from infrastructure.security import BcryptPasswordHasher
 
 
@@ -75,6 +80,12 @@ def session(engine: Engine) -> Iterator[Session]:
 
     db_session.rollback()
     db_session.query(IdentityModel).delete()
+    # Batch-39b: roles now persist too (Batch-39a's `roles` table) — a
+    # test that seeds a catalog role (e.g. via SqlAlchemyRoleRepository
+    # directly, the same pattern `admin_token` already uses for
+    # identities) would otherwise leak into the next test and trip the
+    # `name` column's unique constraint.
+    db_session.query(RoleModel).delete()
     db_session.commit()
     db_session.close()
 

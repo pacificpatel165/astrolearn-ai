@@ -1919,17 +1919,65 @@ closed and committed.
 
 ---
 
+## Batch-39b — AssignRole/RevokeRole use cases + endpoints
+
+**Goal:** UC-006/UC-007, blocked since Batch-07/09 on a real
+`RoleRepository`, unblocked by Batch-39a. `Identity.assign_role()`/
+`revoke_role()` already existed on the aggregate with the right
+invariants and already fired `RoleAssigned`/`RoleRevoked` — this batch
+is the use cases and endpoints around them, not new aggregate logic.
+
+- [✅] `RoleNotFoundError` (new domain exception) — a Role lookup miss by
+      name, same reasoning as `IdentityNotFoundError` (a specific, known
+      name, no enumeration risk). Mapped to 404 in `errors.py`, alongside
+      newly-mapping `IdentityMustHaveAtLeastOneRoleError` -> 409 (was
+      never mapped before — nothing reachable could raise it over HTTP
+      until RevokeRole existed).
+- [✅] `AssignRole`/`RevokeRole` use cases (new,
+      `apps/identity/use_cases/{assign_role,revoke_role}.py`) — both
+      resolve the Identity by id and the Role by *name* (an Admin thinks
+      in names, not ids — same reasoning `RoleRepository.find_by_name`
+      was built around), then delegate to the aggregate method that
+      already existed. Wired via `build_assign_role()`/`build_revoke_role()`
+      in `composition.py` — the first `build_*` functions here needing
+      two repositories at once.
+- [✅] `POST /identities/{id}/assign-role` and `POST /identities/{id}
+      /revoke-role` — Admin-only via `require_admin`, same pattern as
+      activate/deactivate/lock/unlock. Shared `RoleActionRequestSchema`
+      (`{role_name: str}`) for both.
+- [✅] Tests: use case (in-memory, both repositories faked) and API
+      integration (real Postgres) — including a 403 for a non-Admin
+      caller and a 409 for revoking an Identity's last role.
+
+**Known limitation, carried over from Batch-39a's own docstring, not
+new here:** `Role.__eq__` compares by `RoleId`. `RegisterIdentity` still
+builds its own throwaway `Role` per self-registration, so a self-
+registered identity's "Student" role and this catalog's "Student" row
+are *different* ids sharing a name. Until Batch-39c retrofits
+registration, assigning a catalog role a self-registered identity's own
+ad-hoc role already matches *by name* adds a second, distinct role
+rather than recognizing it as held; revoking a self-registered
+identity's own role by catalog name is a silent no-op rather than an
+actual revoke. Verified directly in this batch's own test suite (see
+`test_returns_409_when_revoking_the_last_role`'s docstring) so it's
+demonstrated, not just described. Resolves itself once Batch-39c ships.
+
+Verified by Prashant (`pytest` green) — closed and committed.
+
+---
+
 ## Current Task
 
-➡ Batch-39a closed.
+➡ Batch-39b closed.
 
 ---
 
 ## Next Task
 
-➡ Batch-39b — AssignRole/RevokeRole use cases (UC-006/UC-007, already
-  spec'd in USE_CASES.md) + Admin-only endpoints, calling the
-  `Identity.assign_role()`/`revoke_role()` methods that already exist on
-  the aggregate. Then Batch-39c (retrofit RegisterIdentity to reuse
-  shared roles) and Batch-39d (admin GUI) — all before the Knowledge
+➡ Batch-39c — retrofit `RegisterIdentity` to look up a shared Role via
+  `RoleRepository.find_by_name()` (creating it in the catalog on first
+  use, or requiring a pre-seeded catalog — decide when starting that
+  batch) instead of constructing a fresh `Role` inline every time. This
+  is also what resolves Batch-39b's known limitation above. Then
+  Batch-39d (admin GUI for assign/revoke) — all before the Knowledge
   Domain kickoff.
