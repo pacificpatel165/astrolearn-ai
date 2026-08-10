@@ -1,0 +1,253 @@
+/* Batch-38a: this project's first stylesheet — every screen before this
+   batch rendered on raw browser defaults (Times New Roman headings, no
+   spacing, no color), which is exactly what the Batch-37 screenshots
+   showed. Imported once, in the root +layout.svelte, so every route
+   gets it automatically without per-page imports.
+
+   Design approach: CSS custom properties for the whole palette/spacing
+   scale, plus a small set of reusable component classes (.btn, .field,
+   .card, .table, .alert) that every page's markup can reach for instead
+   of one-off inline styles per page. Deliberately not a component
+   library (Tailwind, Bootstrap, etc.) — same reasoning apps/web/src/lib
+   /api/client.ts gave for not using a generated API client: this
+   project's whole point is learning the pieces by hand. A real
+   component library is a sensible upgrade once hand-rolled CSS starts
+   actively fighting the project, not before.
+
+   Color direction: a calm indigo/violet accent (a light nod to "Astro"
+   without going full dark-mode planetarium — that's a reasonable
+   future direction once the Knowledge Domain gives this app actual
+   space-themed content to design around, not before). Light background
+   throughout — easier to read forms and tables on, which is most of
+   what exists today. */
+
+:root {
+	--color-bg: #f7f7fb;
+	--color-surface: #ffffff;
+	--color-border: #e2e2ec;
+	--color-text: #1c1c28;
+	--color-text-muted: #66667a;
+
+	--color-primary: #5b4fdb;
+	--color-primary-hover: #4a3fc4;
+	--color-primary-contrast: #ffffff;
+
+	--color-danger: #d0344c;
+	--color-danger-hover: #b02040;
+	--color-danger-contrast: #ffffff;
+
+	--color-success-bg: #eafaf0;
+	--color-success-text: #146c43;
+	--color-error-bg: #fdecee;
+	--color-error-text: #a1233b;
+
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2.5rem;
+
+	--radius: 8px;
+	--shadow: 0 1px 3px rgba(28, 28, 40, 0.08);
+
+	--font-sans:
+		system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	font-family: var(--font-sans);
+	background: var(--color-bg);
+	color: var(--color-text);
+	line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--font-sans);
+	line-height: 1.2;
+}
+
+a {
+	color: var(--color-primary);
+}
+
+/* ---------------------------------------------------------------- */
+/* Page shell                                                        */
+/* ---------------------------------------------------------------- */
+
+.page {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: var(--space-6) var(--space-4);
+}
+
+.card {
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow);
+	padding: var(--space-5);
+}
+
+/* ---------------------------------------------------------------- */
+/* Forms                                                              */
+/* ---------------------------------------------------------------- */
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-bottom: var(--space-4);
+}
+
+.field label {
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.field input,
+.field select {
+	font: inherit;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	color: var(--color-text);
+}
+
+.field input:focus,
+.field select:focus {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Buttons                                                            */
+/* ---------------------------------------------------------------- */
+
+.btn {
+	font: inherit;
+	font-weight: 600;
+	padding: var(--space-2) var(--space-4);
+	border-radius: var(--radius);
+	border: 1px solid transparent;
+	cursor: pointer;
+	background: var(--color-primary);
+	color: var(--color-primary-contrast);
+}
+
+.btn:hover:not(:disabled) {
+	background: var(--color-primary-hover);
+}
+
+.btn:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.btn-secondary {
+	background: var(--color-surface);
+	color: var(--color-text);
+	border-color: var(--color-border);
+}
+
+.btn-secondary:hover:not(:disabled) {
+	background: var(--color-bg);
+}
+
+.btn-danger {
+	background: var(--color-danger);
+	color: var(--color-danger-contrast);
+}
+
+.btn-danger:hover:not(:disabled) {
+	background: var(--color-danger-hover);
+}
+
+.btn-sm {
+	padding: var(--space-1) var(--space-3);
+	font-size: 0.875rem;
+}
+
+/* ---------------------------------------------------------------- */
+/* Alerts                                                             */
+/* ---------------------------------------------------------------- */
+
+.alert {
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius);
+	margin-bottom: var(--space-4);
+	font-size: 0.9375rem;
+}
+
+.alert-error {
+	background: var(--color-error-bg);
+	color: var(--color-error-text);
+}
+
+.alert-info {
+	background: var(--color-success-bg);
+	color: var(--color-success-text);
+}
+
+/* ---------------------------------------------------------------- */
+/* Tables                                                             */
+/* ---------------------------------------------------------------- */
+
+.table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.table th,
+.table td {
+	text-align: left;
+	padding: var(--space-2) var(--space-3);
+	border-bottom: 1px solid var(--color-border);
+}
+
+.table th {
+	font-size: 0.8125rem;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+	color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Utility                                                            */
+/* ---------------------------------------------------------------- */
+
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.muted {
+	color: var(--color-text-muted);
+}
+
+.badge {
+	display: inline-block;
+	padding: 0.15rem 0.6rem;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	background: var(--color-bg);
+	border: 1px solid var(--color-border);
+	color: var(--color-text-muted);
+}

@@ -102,47 +102,60 @@
 	}
 </script>
 
-<h1>Pending approvals</h1>
+<div class="card stack">
+	<h1>Pending approvals</h1>
 
-{#if forbidden}
-	<p role="alert">You don't have permission to view this page. Admin access required.</p>
-{:else if errorMessage}
-	<p role="alert">{errorMessage}</p>
-{:else if pending === null}
-	<p>Loading…</p>
-{:else if pending.length === 0}
-	<p>No identities are waiting for approval.</p>
-{:else}
-	<table>
-		<thead>
-			<tr>
-				<th>Email</th>
-				<th>Actor type</th>
-				<th>Requested role</th>
-				<th>Registered</th>
-				<th></th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each pending as identity (identity.id)}
+	{#if forbidden}
+		<p class="alert alert-error" role="alert">
+			You don't have permission to view this page. Admin access required.
+		</p>
+	{:else if errorMessage}
+		<p class="alert alert-error" role="alert">{errorMessage}</p>
+	{:else if pending === null}
+		<p>Loading…</p>
+	{:else if pending.length === 0}
+		<p class="muted">No identities are waiting for approval.</p>
+	{:else}
+		<table class="table">
+			<thead>
 				<tr>
-					<td>{identity.email}</td>
-					<td>{identity.actor_type}</td>
-					<td>{identity.roles.join(', ')}</td>
-					<td>{new Date(identity.created_at).toLocaleString()}</td>
-					<td>
-						<button onclick={() => handleActivate(identity.id)} disabled={busyId === identity.id}>
-							{busyId === identity.id ? 'Working…' : 'Activate'}
-						</button>
-						<button
-							onclick={() => handleReject(identity.id, identity.email)}
-							disabled={busyId === identity.id}
-						>
-							{busyId === identity.id ? 'Working…' : 'Reject'}
-						</button>
-					</td>
+					<th>Email</th>
+					<th>Actor type</th>
+					<th>Requested role</th>
+					<th>Registered</th>
+					<th></th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
-{/if}
+			</thead>
+			<tbody>
+				{#each pending as identity (identity.id)}
+					<tr>
+						<td>{identity.email}</td>
+						<td>{identity.actor_type}</td>
+						<td>
+							{#each identity.roles as role (role)}
+								<span class="badge">{role}</span>
+							{/each}
+						</td>
+						<td>{new Date(identity.created_at).toLocaleString()}</td>
+						<td class="row">
+							<button
+								class="btn btn-sm"
+								onclick={() => handleActivate(identity.id)}
+								disabled={busyId === identity.id}
+							>
+								{busyId === identity.id ? 'Working…' : 'Activate'}
+							</button>
+							<button
+								class="btn btn-danger btn-sm"
+								onclick={() => handleReject(identity.id, identity.email)}
+								disabled={busyId === identity.id}
+							>
+								{busyId === identity.id ? 'Working…' : 'Reject'}
+							</button>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+</div>

@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { apiFetch, ApiError } from '$lib/api/client';
 	import { setToken } from '$lib/auth/session.svelte';
+	import { refreshCurrentIdentity } from '$lib/auth/current-identity.svelte';
 
 	// Batch-33: /register sends a caller here with ?registered=1 right
 	// after a successful signup, since a freshly-registered identity is
@@ -46,6 +47,13 @@
 			});
 
 			setToken(result.access_token);
+			// Batch-38a: the root layout only fetches the current identity
+			// once, on its own mount — it won't automatically notice this
+			// setToken() call, since the layout itself never re-mounts on a
+			// client-side navigation. Without this, Nav would keep showing
+			// "Log in / Register" until the next full page reload, even
+			// though the caller is now actually logged in.
+			await refreshCurrentIdentity();
 			await goto(resolve('/me'));
 		} catch (error) {
 			// InvalidCredentialsError and InvalidIdentityStateError (a
@@ -61,33 +69,41 @@
 	}
 </script>
 
-<h1>Log in</h1>
+<div class="card stack">
+	<h1>Log in</h1>
 
-{#if justRegistered}
-	<p>
-		Registration submitted. An admin needs to approve your account before you can log in — check
-		back soon.
-	</p>
-{/if}
-
-<form onsubmit={handleSubmit}>
-	<label>
-		Email
-		<input type="email" bind:value={email} required autocomplete="email" />
-	</label>
-
-	<label>
-		Password
-		<input type="password" bind:value={password} required autocomplete="current-password" />
-	</label>
-
-	{#if errorMessage}
-		<p role="alert">{errorMessage}</p>
+	{#if justRegistered}
+		<p class="alert alert-info">
+			Registration submitted. An admin needs to approve your account before you can log in —
+			check back soon.
+		</p>
 	{/if}
 
-	<button type="submit" disabled={submitting}>
-		{submitting ? 'Logging in…' : 'Log in'}
-	</button>
-</form>
+	<form onsubmit={handleSubmit} class="stack">
+		<div class="field">
+			<label for="email">Email</label>
+			<input id="email" type="email" bind:value={email} required autocomplete="email" />
+		</div>
 
-<p><a href={resolve('/register')}>Don't have an account? Register</a></p>
+		<div class="field">
+			<label for="password">Password</label>
+			<input
+				id="password"
+				type="password"
+				bind:value={password}
+				required
+				autocomplete="current-password"
+			/>
+		</div>
+
+		{#if errorMessage}
+			<p class="alert alert-error" role="alert">{errorMessage}</p>
+		{/if}
+
+		<button class="btn" type="submit" disabled={submitting}>
+			{submitting ? 'Logging in…' : 'Log in'}
+		</button>
+	</form>
+
+	<p class="muted"><a href={resolve('/register')}>Don't have an account? Register</a></p>
+</div>

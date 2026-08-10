@@ -12,6 +12,53 @@
 
 ---
 
+## Session 45 — 2026-08-10 — Batch-38a: the app finally has a stylesheet
+
+Every screen before this session rendered on raw browser defaults —
+there was no CSS anywhere in the project. Prashant's screenshots made
+that concretely visible in a way "it needs styling" as an abstract
+complaint never would have. The bigger decision wasn't the CSS itself,
+though — it was resisting the temptation to build "nicer GUI with
+navbar, role-aware dashboards, and future mindset" as one large batch.
+Split into three steps instead (design shell, backend capability,
+admin screen), each independently reviewable — the same batch discipline
+this whole project has followed since Batch-01, just applied to a
+request that arrived pre-bundled as one ask.
+
+One design decision worth remembering: centralizing "who is the current
+user" into a single shared store (`current-identity.svelte.ts`) rather
+than letting Nav do its own GET /me call alongside whatever each page
+already did. Before this, only `/me` knew the caller's identity; adding
+a nav bar that also needs to know it (to decide whether to show
+"Pending approvals") could easily have meant a second, redundant fetch
+on every single page load just to render a nav bar. One shared store,
+loaded once by the root layout, let both Nav and the pages that used to
+fetch independently (`/me`, `/change-password`) read the same data
+instead. A concrete example of a common pattern: adding a new UI
+element that needs data an existing page already fetches is often better
+solved by promoting that fetch to a shared, higher-level place than by
+duplicating it.
+
+One subtlety that would have been an easy bug to ship: SvelteKit's root
+layout only runs its own `onMount` once, when the app first loads — it
+does *not* re-run on every client-side navigation. So a successful login
+(which changes the token) wouldn't have been reflected in Nav until the
+next full page reload, without an explicit `refreshCurrentIdentity()`
+call right after `setToken()` in the login page itself. The general
+shape of the bug: shared state that's only refreshed on mount can go
+stale the moment something changes it from *outside* the component that
+owns the mount — the fix is always an explicit refresh call at the
+point of change, not a hope that reactivity will somehow notice on its
+own.
+
+Immediate feedback after review, folded into the next batch rather than
+this one: color-coded status badges, and astronomy-themed background
+imagery on the welcome/login pages — both purely visual, both bumping
+the "list all identities" backend work (needed for the actual admin
+screen) one batch later.
+
+---
+
 ## Session 44 — 2026-08-10 — Batch-37: building the capability is the easy half
 
 `DeleteIdentity` itself came together cleanly — the state-machine

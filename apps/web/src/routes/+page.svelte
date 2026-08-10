@@ -1,7 +1,14 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	// Batch-38a: previously the raw SvelteKit scaffold welcome text, with
+	// its own Log in/Register links — those links now live in Nav (every
+	// page has them), so this page's only job is a short, real welcome
+	// instead of boilerplate that never got replaced.
 </script>
 
-<h1>Welcome to SvelteKit</h1>
-<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a> to read the documentation</p>
-<p><a href={resolve('/login')}>Log in</a> · <a href={resolve('/register')}>Register</a></p>
+<div class="card">
+	<h1>Welcome to AstroLearn AI</h1>
+	<p class="muted">
+		A learning assistant for astronomy — quizzes, flashcards, and guided study, built as a
+		hands-on Domain-Driven Design project.
+	</p>
+</div>

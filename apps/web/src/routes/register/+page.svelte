@@ -65,35 +65,43 @@
 	}
 </script>
 
-<h1>Register</h1>
+<div class="card stack">
+	<h1>Register</h1>
 
-<form onsubmit={handleSubmit}>
-	<label>
-		Email
-		<input type="email" bind:value={email} required autocomplete="email" />
-	</label>
+	<form onsubmit={handleSubmit} class="stack">
+		<div class="field">
+			<label for="email">Email</label>
+			<input id="email" type="email" bind:value={email} required autocomplete="email" />
+		</div>
 
-	<label>
-		Password
-		<input type="password" bind:value={password} required autocomplete="new-password" />
-	</label>
+		<div class="field">
+			<label for="password">Password</label>
+			<input
+				id="password"
+				type="password"
+				bind:value={password}
+				required
+				autocomplete="new-password"
+			/>
+		</div>
 
-	<label>
-		I am a
-		<select bind:value={requestedRole}>
-			{#each SELF_SERVE_ROLES as role (role)}
-				<option value={role}>{role}</option>
-			{/each}
-		</select>
-	</label>
+		<div class="field">
+			<label for="requested-role">I am a</label>
+			<select id="requested-role" bind:value={requestedRole}>
+				{#each SELF_SERVE_ROLES as role (role)}
+					<option value={role}>{role}</option>
+				{/each}
+			</select>
+		</div>
 
-	{#if errorMessage}
-		<p role="alert">{errorMessage}</p>
-	{/if}
+		{#if errorMessage}
+			<p class="alert alert-error" role="alert">{errorMessage}</p>
+		{/if}
 
-	<button type="submit" disabled={submitting}>
-		{submitting ? 'Registering…' : 'Register'}
-	</button>
-</form>
+		<button class="btn" type="submit" disabled={submitting}>
+			{submitting ? 'Registering…' : 'Register'}
+		</button>
+	</form>
 
-<p><a href={resolve('/login')}>Already have an account? Log in</a></p>
+	<p class="muted"><a href={resolve('/login')}>Already have an account? Log in</a></p>
+</div>

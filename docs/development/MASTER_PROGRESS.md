@@ -1629,18 +1629,84 @@ described above.
 
 ---
 
+## Batch-38a — design system + navbar/layout shell
+
+**Goal:** Prashant's screenshots of the welcome/login/register pages
+showed literal unstyled browser defaults (Times New Roman headings, no
+color, no spacing) — this project had no stylesheet at all before this
+batch. Asked for something "nicer and colorful" with a nav bar, role-
+aware dashboards, and a future mindset. Scoped as three steps rather
+than one giant batch, to keep each one independently reviewable:
+38a (this one, the visual/navigation shell), 38b (backend capability the
+admin screen needs), 38c (the admin screen itself).
+
+- [✅] `apps/web/src/app.css` (new) — this project's first stylesheet.
+      CSS custom properties (indigo/violet accent palette, spacing
+      scale) plus a small set of reusable classes (`.btn`, `.field`,
+      `.card`, `.table`, `.alert`, `.badge`) — deliberately hand-rolled,
+      not a component library (Tailwind/Bootstrap), same "learn the
+      pieces by hand" reasoning already applied to the hand-written API
+      client instead of a generated one.
+- [✅] `$lib/auth/current-identity.svelte.ts` (new) — a single shared
+      store for "who's logged in, what are their roles," loaded once by
+      the root layout rather than every page independently calling
+      GET /me. Mirrors `session.svelte.ts`'s established pattern
+      (function exports, not a raw exported `let`; a `.svelte.ts` file
+      because it uses `$state`).
+- [✅] `$lib/components/Nav.svelte` (new) — one shared nav bar: brand
+      link home, role-aware links ("Pending approvals" only for callers
+      whose own roles include "Admin," same rule `/me` applied since
+      Batch-33b, now centralized), "Change password," and a real
+      "Log out" button available from every page — previously only
+      `/me` had one.
+- [✅] `+layout.svelte` — imports the stylesheet, renders `Nav`, wraps
+      page content in a consistent `.page` container, loads the current
+      identity once on mount (client-only `onMount`, consistent with
+      every other data fetch in this app so far — not a new pattern).
+- [✅] `login`/`register`/root `+page.svelte` — restyled with the shared
+      classes; root page dropped the leftover SvelteKit scaffold text
+      and its now-redundant Log in/Register links (Nav has them). Login
+      also now calls `refreshCurrentIdentity()` right after `setToken()`
+      — without it, Nav wouldn't reflect a successful login until the
+      next full page reload, since the layout only fetches once on its
+      own mount, not on every client-side navigation.
+- [✅] `me`/`change-password` — both simplified to read the shared
+      identity store instead of each doing their own GET /me call;
+      `me` lost its now-redundant nav-style links and logout button.
+- [✅] `pending` — same logic, restyled (Reject is now visually a danger
+      button, roles shown as badges).
+- [✅] `current-identity.svelte.test.ts` (new) — covers the cheaply
+      testable branch (no stored token); the token-present/fetch
+      branches would need fetch-mocking this project hasn't introduced
+      yet, noted as a reasonable future addition rather than skipped
+      silently.
+
+Verified by Prashant visually across all restyled pages.
+
+**Feedback for Batch-38b**, given directly after review: (1) color-code
+identity status (Active/Pending/Locked/Deactivated) instead of the
+current neutral `.badge` styling — status should be visually
+scannable, not just textual. (2) light astronomy-themed background
+imagery on the welcome and login pages, to make the project's actual
+subject visible before any real content exists. Both purely visual;
+folded into Batch-38b ahead of the backend "list all identities" work,
+which shifts to Batch-38c. Admin dashboard screen itself becomes
+Batch-38d.
+
+---
+
 ## Current Task
 
-➡ Batch-37 complete and verified — committing next.
+➡ Batch-38a complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-38 — admin GUI for reactivate/delete. Directly motivated by this
-  batch's own friction: no way today to browse/find a rejected or
-  deactivated identity without querying Postgres by hand. Needs at
-  least a "list all identities" or "find by email" capability on the
-  backend (not just PENDING_VERIFICATION, which /pending already
-  covers) before the GUI itself can be built. Then Batch-39+ (real Role
+➡ Batch-38b — status color-coding (Active/Pending/Locked/Deactivated,
+  each visually distinct) and light astronomy-themed background imagery
+  on the welcome and login pages. Then Batch-38c (backend "list all
+  identities"/"find by email" capability — still needed before the
+  admin screen can be built) and Batch-38d (the admin dashboard itself:
+  reactivate/delete). Then Batch-39+ (real Role
   management) — all before the Knowledge Domain kickoff.
