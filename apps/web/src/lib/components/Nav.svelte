@@ -46,9 +46,16 @@
 </nav>
 
 <style>
+	/* Batch-38b: was a solid var(--color-surface) (white) bar — with a
+	   full-page space illustration now behind every route (see app.css's
+	   body background), an opaque white bar at the top looked like a
+	   disconnected strip pasted over the image instead of part of the
+	   same page. Translucent + blurred dark bar instead, so it reads as
+	   floating over the backdrop rather than covering it. */
 	.nav {
-		background: var(--color-surface);
-		border-bottom: 1px solid var(--color-border);
+		background: rgba(13, 11, 33, 0.55);
+		backdrop-filter: blur(8px);
+		border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 	}
 
 	.nav__inner {
@@ -65,7 +72,7 @@
 	.nav__brand {
 		font-weight: 700;
 		font-size: 1.125rem;
-		color: var(--color-text);
+		color: #ffffff;
 		text-decoration: none;
 	}
 
@@ -75,7 +82,16 @@
 		gap: var(--space-4);
 	}
 
+	.nav__links :global(a) {
+		color: rgba(255, 255, 255, 0.85);
+	}
+
+	.nav__links :global(a:hover) {
+		color: #ffffff;
+	}
+
 	.nav__email {
 		font-size: 0.875rem;
+		color: rgba(255, 255, 255, 0.65);
 	}
 </style>

@@ -69,41 +69,45 @@
 	}
 </script>
 
-<div class="card stack">
-	<h1>Log in</h1>
+<!-- Batch-38b: background image is global now (app.css's body rule) —
+     just `.center-viewport` here to vertically center the form. -->
+<div class="center-viewport">
+	<div class="card stack">
+		<h1>Log in</h1>
 
-	{#if justRegistered}
-		<p class="alert alert-info">
-			Registration submitted. An admin needs to approve your account before you can log in —
-			check back soon.
-		</p>
-	{/if}
-
-	<form onsubmit={handleSubmit} class="stack">
-		<div class="field">
-			<label for="email">Email</label>
-			<input id="email" type="email" bind:value={email} required autocomplete="email" />
-		</div>
-
-		<div class="field">
-			<label for="password">Password</label>
-			<input
-				id="password"
-				type="password"
-				bind:value={password}
-				required
-				autocomplete="current-password"
-			/>
-		</div>
-
-		{#if errorMessage}
-			<p class="alert alert-error" role="alert">{errorMessage}</p>
+		{#if justRegistered}
+			<p class="alert alert-info">
+				Registration submitted. An admin needs to approve your account before you can log in —
+				check back soon.
+			</p>
 		{/if}
 
-		<button class="btn" type="submit" disabled={submitting}>
-			{submitting ? 'Logging in…' : 'Log in'}
-		</button>
-	</form>
+		<form onsubmit={handleSubmit} class="stack">
+			<div class="field">
+				<label for="email">Email</label>
+				<input id="email" type="email" bind:value={email} required autocomplete="email" />
+			</div>
 
-	<p class="muted"><a href={resolve('/register')}>Don't have an account? Register</a></p>
+			<div class="field">
+				<label for="password">Password</label>
+				<input
+					id="password"
+					type="password"
+					bind:value={password}
+					required
+					autocomplete="current-password"
+				/>
+			</div>
+
+			{#if errorMessage}
+				<p class="alert alert-error" role="alert">{errorMessage}</p>
+			{/if}
+
+			<button class="btn" type="submit" disabled={submitting}>
+				{submitting ? 'Logging in…' : 'Log in'}
+			</button>
+		</form>
+
+		<p class="muted"><a href={resolve('/register')}>Don't have an account? Register</a></p>
+	</div>
 </div>

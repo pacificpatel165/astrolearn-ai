@@ -17,6 +17,7 @@
 		getCurrentIdentity,
 		isCurrentIdentityLoaded
 	} from '$lib/auth/current-identity.svelte';
+	import { statusBadgeClass } from '$lib/status';
 
 	const identity = $derived(getCurrentIdentity());
 	const loaded = $derived(isCurrentIdentityLoaded());
@@ -28,7 +29,7 @@
 	<div class="card stack">
 		<h1>Welcome, {identity.email}</h1>
 		<p>
-			Status: <span class="badge">{identity.status}</span>
+			Status: <span class={statusBadgeClass(identity.status)}>{identity.status}</span>
 		</p>
 		<p class="row">
 			{#each identity.roles as role (role)}

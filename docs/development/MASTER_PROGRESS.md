@@ -1695,18 +1695,71 @@ Batch-38d.
 
 ---
 
+## Batch-38b — status color-coding + astronomy background imagery
+
+**Goal:** direct visual feedback after Batch-38a's screenshots review —
+color-code identity status, and replace the plain light background with
+something that actually looks like an astronomy project.
+
+- [✅] `$lib/status.ts` (new) — `statusBadgeClass()`, one shared mapping
+      from an Identity's `status` string to a color-coded badge class
+      (green Active, amber Pending, orange Locked, gray Deactivated).
+      Used by `/me` today; the admin dashboard (Batch-38d) will lean on
+      it more once it lists many identities across every status in one
+      table at once.
+- [✅] `app.css` — four `.badge-*` status classes.
+- [✅] First pass: a pure-CSS starfield (`.hero`/`.hero--tall`/
+      `.starfield`), applied only to welcome/login via a per-page
+      wrapper. Prashant's follow-up feedback: (1) wanted a real
+      astronomy illustration, not a CSS gradient, applied to *every*
+      page including `/register` (which the wrapper approach never
+      covered), and (2) wanted it full-page, not a small hero band.
+- [✅] Reworked to match: the background moved from a per-page `.hero`
+      wrapper to `body` itself (`background-image`,
+      `background-attachment: fixed`, `background-size: contain` —
+      settled on `contain` over the initial `cover` after Prashant
+      reported the image being cropped; `contain` shows the whole image
+      letterboxed against `background-color: #0d0b21`, which closely
+      matches the image's own night-sky tone so the letterboxing blends
+      rather than reading as empty space). `.hero`/`.hero--tall`/
+      `.starfield` removed, replaced by a simpler `.center-viewport`
+      utility (just vertical centering, no background of its own).
+- [✅] `.card` — now translucent + blurred (`rgba(255,255,255,0.96)` +
+      `backdrop-filter: blur(8px)`) rather than solid white, so text
+      stays legible over a busy image instead of looking like a flat
+      cutout pasted on top of it.
+- [✅] `Nav.svelte` — solid white bar replaced with a translucent dark
+      blurred bar + light text, to read as floating over the backdrop
+      rather than as a disconnected strip across a space image.
+- [✅] `register/+page.svelte` — gained the `.center-viewport` treatment
+      it never had in the first pass, closing the exact gap Prashant
+      flagged ("registration page has no background").
+
+**Known limitation, not hidden:** the source image can't be copied into
+the project by Claude directly (no binary file-write/shell access in
+this session) — Prashant placed it at
+`apps/web/static/images/hero-astronomy.png` himself. Flagged at the
+time, alongside a concern about the image's own baked-in text/labels
+competing with each page's heading on busier screens (the admin table,
+forms) — worth revisiting if it feels cluttered once the admin
+dashboard (Batch-38d) exists to judge against.
+
+Verified by Prashant after the `cover` → `contain` fix.
+
+---
+
 ## Current Task
 
-➡ Batch-38a complete and verified — committing next.
+➡ Batch-38b complete and verified — committing next.
 
 ---
 
 ## Next Task
 
-➡ Batch-38b — status color-coding (Active/Pending/Locked/Deactivated,
-  each visually distinct) and light astronomy-themed background imagery
-  on the welcome and login pages. Then Batch-38c (backend "list all
-  identities"/"find by email" capability — still needed before the
-  admin screen can be built) and Batch-38d (the admin dashboard itself:
-  reactivate/delete). Then Batch-39+ (real Role
-  management) — all before the Knowledge Domain kickoff.
+➡ Batch-38c — backend "list all identities"/"find by email" capability.
+  Still needed before the admin dashboard (Batch-38d: reactivate/delete)
+  can be built — `/pending` only ever returns PENDING_VERIFICATION
+  identities, so there's currently no way to find a DEACTIVATED one
+  through the API at all (Batch-37 already hit this exact wall). Then
+  Batch-39+ (real Role management) — all before the Knowledge Domain
+  kickoff.

@@ -65,6 +65,11 @@
 	}
 </script>
 
+<!-- Batch-38b: previously no wrapper at all — this was the page that
+     never got the background treatment in the first pass. Background
+     image is global now (app.css's body rule), so just
+     `.center-viewport` here, same as /login and the welcome page. -->
+<div class="center-viewport">
 <div class="card stack">
 	<h1>Register</h1>
 
@@ -104,4 +109,5 @@
 	</form>
 
 	<p class="muted"><a href={resolve('/login')}>Already have an account? Log in</a></p>
+</div>
 </div>

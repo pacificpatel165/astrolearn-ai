@@ -62,9 +62,26 @@
 body {
 	margin: 0;
 	font-family: var(--font-sans);
-	background: var(--color-bg);
 	color: var(--color-text);
 	line-height: 1.5;
+
+	/* Batch-38b: originally a CSS-only starfield gradient (see this
+	   file's git history), replaced with a real astronomy illustration
+	   per Prashant's request — applied on `body`, not a per-page `.hero`
+	   wrapper, specifically so every page shows it (including /register,
+	   which the CSS-only version never covered) at full viewport size,
+	   not confined to a small band. `fixed` attachment means it doesn't
+	   scroll with page content — one consistent backdrop behind
+	   everything, Nav included. `.card`/`.nav` below get a translucent,
+	   blurred surface so text stays legible on top of a busy image
+	   instead of fighting it directly. */
+	background-color: #0d0b21;
+	background-image: url('/images/hero-astronomy.png');
+	background-size: contain;
+	background-position: center top;
+	background-repeat: no-repeat;
+	background-attachment: fixed;
+	min-height: 100vh;
 }
 
 h1,
@@ -89,10 +106,19 @@ a {
 }
 
 .card {
-	background: var(--color-surface);
+	/* Slightly translucent + blurred ("frosted glass"), not solid
+	   --color-surface — Batch-38b: with a busy illustrated background
+	   now showing on every page, a fully opaque card still reads
+	   cleanly, but this keeps a hint of the image visible behind
+	   content instead of every card looking like a flat cutout pasted
+	   on top of it. backdrop-filter degrades gracefully — a browser
+	   without support just shows the (still 96%-opaque) background
+	   color, no broken layout either way. */
+	background: rgba(255, 255, 255, 0.96);
+	backdrop-filter: blur(8px);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius);
-	box-shadow: var(--shadow);
+	box-shadow: 0 4px 20px rgba(13, 11, 33, 0.35);
 	padding: var(--space-5);
 }
 
@@ -250,4 +276,53 @@ a {
 	background: var(--color-bg);
 	border: 1px solid var(--color-border);
 	color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Status color-coding (Batch-38b)                                   */
+/*                                                                     */
+/* One class per IdentityStatus value, applied via $lib/status.ts's   */
+/* statusBadgeClass() rather than hardcoded per page — /me uses this  */
+/* today; the admin dashboard (Batch-38d) will lean on it more, once  */
+/* it's showing many identities across every status in one table,     */
+/* where scanning by color matters more than on a single-status page. */
+/* ---------------------------------------------------------------- */
+
+.badge-active {
+	background: #eafaf0;
+	color: #146c43;
+	border-color: transparent;
+}
+
+.badge-pending {
+	background: #fff8e6;
+	color: #8a6100;
+	border-color: transparent;
+}
+
+.badge-locked {
+	background: #fdeee0;
+	color: #b34700;
+	border-color: transparent;
+}
+
+.badge-deactivated {
+	background: #f1f1f5;
+	color: #55556b;
+	border-color: transparent;
+}
+
+/* ---------------------------------------------------------------- */
+/* Full-viewport vertical centering (Batch-38b)                       */
+/* ---------------------------------------------------------------- */
+
+/* Used on pages whose entire content is one centered card (welcome,
+   login, register) so the card sits mid-viewport instead of pinned to
+   the top — makes better use of the now-visible full-page background
+   image than the default top-aligned `.page` layout would. */
+.center-viewport {
+	min-height: calc(100vh - 64px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }

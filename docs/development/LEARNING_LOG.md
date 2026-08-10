@@ -12,6 +12,55 @@
 
 ---
 
+## Session 46 — 2026-08-10 — Batch-38b: cover vs. contain, and a rework mid-flight
+
+Started as a small, additive step on top of Batch-38a — four badge
+colors, a CSS-only starfield on two pages. Ended up being rebuilt twice
+based on real feedback, which is worth walking through because each
+round taught something different.
+
+Round one (CSS-only starfield, `.hero` wrapper on welcome/login only)
+got direct feedback: use a real image, on *every* page, full-page not a
+band. The interesting design move there wasn't the image swap itself —
+it was moving the background from a per-page wrapper class to `body`
+itself. A per-page `.hero` component only ever covers the pages someone
+remembers to add it to (exactly how `/register` got missed the first
+time — Prashant's own bug report). A global `body` rule can't be
+forgotten per-page, because there's no per-page decision left to make.
+When a piece of styling is meant to be universal, putting it at the most
+global point it can be true at removes an entire class of "forgot this
+one" bugs, not just fixes the one that already happened.
+
+Round two was `background-size: cover` vs. `contain` — a real CSS
+subtlety, not a mistake. `cover` scales an image up just enough to fill
+its container completely, cropping whatever overflows; `contain` scales
+it down to fit entirely inside, letterboxing the gaps. Both are "correct"
+CSS, doing exactly what they're specified to do — the "bug" was picking
+the one that doesn't match what "not fully displayed" meant to Prashant
+(wanting the whole illustration visible, not filled-and-cropped). Worth
+remembering generally: a background-sizing choice isn't really a single
+right answer, it's a tradeoff between "always fill the space" (cover,
+crops content) and "always show everything" (contain, leaves gaps) —
+picking one silently assumes which tradeoff the other person wants.
+
+Also had a real process hiccup this session: renaming Batch-38b (backend
+work) to cover this visual polish instead, and pushing the backend step
+to Batch-38c, caused a legitimate mix-up later about where the backend
+work had gone — Prashant asked where it was, reasonably, since the
+label had moved. Worth remembering: renaming a batch mid-stream is fine,
+but the rename itself needs to be stated clearly enough to stick, not
+just mentioned once in passing before diving into the new work.
+
+Also, a real environment limitation surfaced honestly rather than worked
+around: no shell or binary-file-write access this session meant the
+actual image file had to be placed by Prashant directly rather than
+copied in — noted plainly rather than pretended away.
+
+Next: Batch-38c, the backend capability Batch-37 already proved is
+missing — no way to find a DEACTIVATED identity through the API at all.
+
+---
+
 ## Session 45 — 2026-08-10 — Batch-38a: the app finally has a stylesheet
 
 Every screen before this session rendered on raw browser defaults —
