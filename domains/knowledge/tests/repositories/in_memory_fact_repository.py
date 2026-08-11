@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from domains.knowledge.src.aggregates.fact import Fact
 from domains.knowledge.src.value_objects.fact_id import FactId
+from domains.knowledge.src.value_objects.topic import Topic
 
 
 class InMemoryFactRepository:
@@ -29,3 +30,20 @@ class InMemoryFactRepository:
         "everything" queries.
         """
         return sorted(self._facts.values(), key=lambda fact: fact.created_at)
+
+    def find_by_topic(self, topic: Topic) -> list[Fact]:
+        """Return every Fact tagged with the given Topic, oldest first —
+        same ordering as `find_all`.
+        """
+        matches = [fact for fact in self._facts.values() if fact.topic == topic]
+        return sorted(matches, key=lambda fact: fact.created_at)
+
+    def find_all_topics(self) -> list[Topic]:
+        """Return every distinct Topic in use, alphabetically — a
+        browsable list an Admin/learner picks from, so predictable order
+        matters more than insertion history (same reasoning
+        `SqlAlchemyRoleRepository.find_all`'s alphabetical order gives
+        for its own catalog).
+        """
+        unique_topics = {fact.topic for fact in self._facts.values()}
+        return sorted(unique_topics, key=lambda topic: topic.value)

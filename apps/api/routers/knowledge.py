@@ -6,24 +6,34 @@ management), GET is open to any authenticated identity (Facts are
 learning content — Student/Parent/Teacher/Admin should all be able to
 read them). Neither endpoint is fully public — no endpoint in this
 project is unauthenticated except register/authenticate/health.
+
+Batch-04 adds topic-aware querying: `GET /facts?topic=` (optional query
+param on the existing endpoint, not a separate route — same resource,
+same access rule, just filtered) and `GET /topics` (the distinct list a
+topic picker/filter UI needs, same access rule as `GET /facts`).
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from apps.knowledge.composition import build_add_fact, build_list_facts
-from apps.knowledge.use_cases import AddFactRequest
+from apps.knowledge.composition import (
+    build_add_fact,
+    build_list_facts,
+    build_list_facts_by_topic,
+    build_list_topics,
+)
+from apps.knowledge.use_cases import AddFactRequest, ListFactsByTopicRequest
 
 from ..dependencies import get_current_identity, get_db_session, require_admin
 from ..schemas.knowledge import AddFactRequestSchema, FactResponseSchema
 
-router = APIRouter(prefix="/facts", tags=["facts"])
+router = APIRouter(tags=["facts"])
 
 
 @router.post(
-    "",
+    "/facts",
     response_model=FactResponseSchema,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_admin)],
@@ -43,23 +53,53 @@ def add_fact(
 
 
 @router.get(
-    "",
+    "/facts",
     response_model=list[FactResponseSchema],
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(get_current_identity)],
 )
 def list_facts(
+    topic: str | None = Query(
+        default=None,
+        description="Filter to Facts tagged with this Topic. Omit for every Fact.",
+    ),
     session: Session = Depends(get_db_session),
 ) -> list[FactResponseSchema]:
-    """List every Fact in the knowledge base. Any authenticated identity.
+    """List Facts. Any authenticated identity.
 
-    No topic filtering yet — that's Batch-04's job
-    ("topic-aware querying"); this returns everything, same "just give
-    me everything" shape ListAllIdentities/ListRoles already established
-    for their own first cut.
+    Batch-04: `?topic=` filters via `ListFactsByTopic`; omitted, this
+    falls back to `ListFacts`' unfiltered "everything" — one route, two
+    use cases underneath, chosen by whether the query param is present,
+    not one use case with a query string smuggled through it.
     """
-    use_case = build_list_facts(session)
+    if topic is not None:
+        by_topic_use_case = build_list_facts_by_topic(session)
+        by_topic_result = by_topic_use_case.execute(
+            ListFactsByTopicRequest(topic=topic)
+        )
+        return [FactResponseSchema.from_fact(fact) for fact in by_topic_result.facts]
 
+    use_case = build_list_facts(session)
     result = use_case.execute()
 
     return [FactResponseSchema.from_fact(fact) for fact in result.facts]
+
+
+@router.get(
+    "/topics",
+    response_model=list[str],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_identity)],
+)
+def list_topics(
+    session: Session = Depends(get_db_session),
+) -> list[str]:
+    """List every distinct Topic currently in use. Any authenticated
+    identity — same access rule as `GET /facts`, since this exists to
+    feed a topic picker/filter UI for that same endpoint.
+    """
+    use_case = build_list_topics(session)
+
+    result = use_case.execute()
+
+    return [topic.value for topic in result.topics]

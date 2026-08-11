@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from domains.knowledge.src.aggregates.fact import Fact
+from domains.knowledge.src.value_objects.topic import Topic
 from infrastructure.exceptions.translation import translate_sqlalchemy_exception
 
 from .fact_mapper import to_domain, to_model
@@ -24,8 +25,9 @@ class SqlAlchemyFactRepository:
     takes a `Session` through the constructor rather than opening one
     itself (session lifecycle is the composition root's concern).
 
-    Only `save`/`find_all` — the port has no more than that yet
-    (Batch-01's own "add it when something needs it" discipline).
+    `save`/`find_all` from Batch-01; `find_by_topic`/`find_all_topics`
+    added in Batch-04 for topic-aware querying, now that
+    `facts.topic` is indexed (see `fact_model.py`'s own docstring).
     """
 
     def __init__(self, session: Session) -> None:
@@ -65,3 +67,34 @@ class SqlAlchemyFactRepository:
             translate_sqlalchemy_exception(exc)
 
         return [to_domain(model) for model in models]
+
+    def find_by_topic(self, topic: Topic) -> list[Fact]:
+        """Return every Fact tagged with the given Topic, oldest first —
+        same ordering as `find_all`.
+        """
+        try:
+            statement = (
+                select(FactModel)
+                .where(FactModel.topic == topic.value)
+                .order_by(FactModel.created_at.asc())
+            )
+            models = self._session.execute(statement).scalars().all()
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return [to_domain(model) for model in models]
+
+    def find_all_topics(self) -> list[Topic]:
+        """Return every distinct Topic in use, alphabetically — same
+        ordering `SqlAlchemyRoleRepository.find_all` uses for its own
+        catalog listing.
+        """
+        try:
+            statement = (
+                select(FactModel.topic).distinct().order_by(FactModel.topic.asc())
+            )
+            values = self._session.execute(statement).scalars().all()
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return [Topic.from_string(value) for value in values]

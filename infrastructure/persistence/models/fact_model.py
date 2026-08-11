@@ -9,12 +9,12 @@ Knowledge Batch-02: the real home for Facts, replacing the in-memory
 fake `InMemoryFactRepository` Batch-01 deliberately used while the
 Fact/Topic design was still settling.
 
-**No index on `topic` yet, deliberately** — Batch-04 ("topic-aware
-querying") is what actually needs to filter by topic; adding the index
-now, before any query uses it, would be exactly the kind of speculative
-schema decision this project's own conventions warn against (same
-"don't add it until something asks for it" discipline `FactRepository`'s
-own docstring already follows for its methods). Revisit at Batch-04.
+**`topic` is indexed as of Batch-04** — deliberately *not* added in
+Batch-02, when nothing queried by topic yet (see migration `0003`'s own
+docstring); added now, in the same batch that introduces
+`find_by_topic`/`find_all_topics` and actually needs it (migration
+`0004`), same "add it when something asks for it" discipline
+`FactRepository`'s own docstring follows for its methods.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class FactModel(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     content: Mapped[str] = mapped_column(String(500))
-    topic: Mapped[str] = mapped_column(String(100))
+    topic: Mapped[str] = mapped_column(String(100), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     def __repr__(self) -> str:

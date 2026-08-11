@@ -1,4 +1,5 @@
-"""Integration tests for SqlAlchemyFactRepository (Knowledge Batch-02).
+"""Integration tests for SqlAlchemyFactRepository (Knowledge Batch-02;
+find_by_topic/find_all_topics added Batch-04).
 
 Same non-hermetic, skip-if-Postgres-unreachable pattern as
 test_sqlalchemy_identity_repository.py/test_sqlalchemy_role_repository.py;
@@ -132,3 +133,45 @@ class TestSaveDoesNotDuplicate:
         row_count = session.query(FactModel).count()
 
         assert row_count == 1
+
+
+class TestFindByTopic:
+    def test_returns_only_facts_matching_the_topic(self, session: Session) -> None:
+        repository = SqlAlchemyFactRepository(session)
+        mars_fact = _make_fact(content="Mars has two moons.", topic="Mars")
+        jupiter_fact = _make_fact(
+            content="Jupiter is the largest planet.", topic="Jupiter"
+        )
+        repository.save(mars_fact)
+        repository.save(jupiter_fact)
+
+        found = repository.find_by_topic(Topic.from_string("Mars"))
+
+        assert [fact.id for fact in found] == [mars_fact.id]
+
+    def test_returns_empty_list_when_no_fact_matches(self, session: Session) -> None:
+        repository = SqlAlchemyFactRepository(session)
+        repository.save(_make_fact())
+
+        assert repository.find_by_topic(Topic.from_string("Saturn")) == []
+
+
+class TestFindAllTopics:
+    def test_returns_every_distinct_topic_alphabetically(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyFactRepository(session)
+        repository.save(
+            _make_fact(content="Jupiter is the largest planet.", topic="Jupiter")
+        )
+        repository.save(_make_fact(content="Mars has two moons.", topic="Mars"))
+        repository.save(_make_fact(content="Mars has a thin atmosphere.", topic="Mars"))
+
+        topics = repository.find_all_topics()
+
+        assert [topic.value for topic in topics] == ["Jupiter", "Mars"]
+
+    def test_returns_empty_list_when_nothing_saved(self, session: Session) -> None:
+        repository = SqlAlchemyFactRepository(session)
+
+        assert repository.find_all_topics() == []

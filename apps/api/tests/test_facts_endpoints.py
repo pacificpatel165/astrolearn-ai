@@ -132,6 +132,98 @@ class TestListFactsEndpoint:
         assert response.json() == []
 
 
+class TestListFactsByTopicEndpoint:
+    def test_topic_query_param_filters_to_matching_facts(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        client.post(
+            "/facts",
+            json={"content": "Mars has two moons.", "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+        client.post(
+            "/facts",
+            json={"content": "Jupiter is the largest planet.", "topic": "Jupiter"},
+            headers=_admin_headers(admin_token),
+        )
+
+        response = client.get(
+            "/facts", params={"topic": "Mars"}, headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["topic"] == "Mars"
+
+    def test_returns_empty_list_when_no_fact_matches_the_topic(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/facts", params={"topic": "Saturn"}, headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/facts", params={"topic": "Mars"})
+
+        assert response.status_code == 401
+
+
+class TestListTopicsEndpoint:
+    def test_returns_every_distinct_topic(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        client.post(
+            "/facts",
+            json={"content": "Mars has two moons.", "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+        client.post(
+            "/facts",
+            json={"content": "Mars has a thin atmosphere.", "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+        client.post(
+            "/facts",
+            json={"content": "Jupiter is the largest planet.", "topic": "Jupiter"},
+            headers=_admin_headers(admin_token),
+        )
+
+        response = client.get("/topics", headers=_admin_headers(admin_token))
+
+        assert response.status_code == 200
+        assert set(response.json()) == {"Mars", "Jupiter"}
+
+    def test_a_non_admin_authenticated_caller_can_also_list_topics(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="topic.reader@example.com"
+        )
+
+        response = client.get(
+            "/topics", headers={"Authorization": f"Bearer {student_token}"}
+        )
+
+        assert response.status_code == 200
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/topics")
+
+        assert response.status_code == 401
+
+    def test_returns_empty_list_when_nothing_added(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get("/topics", headers=_admin_headers(admin_token))
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+
 def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) -> str:
     """Register + Admin-activate + log in a brand-new Student — the
     token used to prove an endpoint's behavior for a non-Admin caller.
