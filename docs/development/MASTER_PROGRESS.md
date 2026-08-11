@@ -2037,12 +2037,13 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ## Next Task
 
-➡ Knowledge Batch-04 — topic-aware querying (filter facts by topic,
-  `GET /topics`). Batch-02 (persistence) and Batch-03 (HTTP endpoints)
-  both done and verified. Sequencing decision (2026-08-11): finish
-  Vertical A (Fact/Topic) completely — Knowledge → AI Intelligence →
-  Assessment → GUI — before starting Vertical B (Document/Chunk) at
-  all. See Milestone 5's "Batch Plan" for the full
+➡ Knowledge Batch-05 — Admin GUI for Facts (add-a-Fact form + full
+  list). Batch-02 (persistence), Batch-03 (HTTP endpoints), and
+  Batch-04 (topic-aware querying) all done and verified. Sequencing
+  decision (2026-08-11): finish Vertical A (Fact/Topic) completely —
+  Knowledge → AI Intelligence → Assessment → GUI — before starting
+  Vertical B (Document/Chunk) at all. See Milestone 5's "Batch Plan"
+  for the full
   three-domain sequence.
 
 ---
@@ -2072,7 +2073,7 @@ Intelligence (owns the LLM call) actually existing.
 | 01 | `Fact` aggregate, value objects, `FactRepository` port + in-memory fake, `AddFact`/`ListFacts` use cases | ✅ Done |
 | 02 | Real persistence — `facts` table (Alembic migration), `SqlAlchemyFactRepository`, `apps/knowledge/composition.py` | ✅ Done |
 | 03 | HTTP endpoints — `POST /facts` (Admin-only), `GET /facts` (any authenticated identity) | ✅ Done |
-| 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ⬜ Planned |
+| 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ✅ Done |
 | 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ⬜ Planned |
 | 06 | Learner-facing GUI — read-only browse-by-topic screen | ⬜ Planned |
 
@@ -2350,5 +2351,60 @@ removed both, kept only the helper actually used
 
 **Deliberately not in this batch:** no topic filtering (Batch-04), no
 GUI (Batch-05/06).
+
+Verified by Prashant (`pytest` green) — closed and committed.
+
+---
+
+## Batch-04 — Topic-aware querying: `GET /facts?topic=`, `GET /topics`
+
+**Goal:** let a caller filter Facts by Topic, and list every distinct
+Topic in use — the two queries a topic picker/filter UI (Batch-05/06)
+will need.
+
+- [✅] `domains/knowledge/src/repositories/fact_repository.py` — port
+      grows from 2 to 4 methods: `find_by_topic`, `find_all_topics`,
+      each added because this batch has a real use case for it, not
+      speculatively.
+- [✅] `InMemoryFactRepository` + contract tests — same two methods,
+      in-memory. Facts ordered oldest-first (matching `find_all`);
+      topics ordered alphabetically (matching
+      `SqlAlchemyRoleRepository.find_all`'s catalog ordering).
+- [✅] `apps/knowledge/use_cases/list_facts_by_topic.py`,
+      `list_topics.py` — two new, **separate** use cases, not `ListFacts`
+      with an optional filter bolted on. `ListFacts` deliberately takes
+      no request object (Batch-01's design); an optional parameter
+      would break that shape for every unfiltered caller. Same
+      precedent as `ListPendingIdentities` staying separate from
+      `ListAllIdentities`.
+- [✅] `infrastructure/persistence/models/fact_model.py` — `topic` is
+      now `index=True`. Deliberately *not* added in Batch-02 (nothing
+      queried by topic yet); added here, in the batch that actually
+      needs it.
+- [✅] `infrastructure/persistence/sqlalchemy_fact_repository.py` —
+      real `find_by_topic` (`WHERE topic = :value`) and
+      `find_all_topics` (`SELECT DISTINCT topic ... ORDER BY topic`).
+- [✅] `alembic/versions/0004_add_index_to_facts_topic.py` — additive
+      only, adds `ix_facts_topic`, touches no data/columns.
+- [✅] `apps/knowledge/composition.py` — `build_list_facts_by_topic()`,
+      `build_list_topics()`.
+- [✅] `apps/api/routers/knowledge.py` — `GET /facts?topic=` reuses the
+      *existing* route (branches internally on whether `topic` was
+      supplied) rather than a new one; `GET /topics` is a genuinely new
+      route. Router no longer sets `prefix="/facts"` — each route now
+      declares its own full path, so Batch-03's `POST`/`GET /facts`
+      paths are unchanged (`prefix + ""` and `no-prefix + "/facts"`
+      produce the identical route). Both new query paths open to any
+      authenticated identity, same access rule as the rest of `/facts`.
+- [✅] Tests at every layer — domain contract
+      (`test_fact_repository_contract.py`), use case
+      (`test_list_facts_by_topic.py`, `test_list_topics.py`), SQLAlchemy
+      integration (`test_sqlalchemy_fact_repository.py`), HTTP
+      integration (`test_facts_endpoints.py`, extended with
+      `TestListFactsByTopicEndpoint`/`TestListTopicsEndpoint`).
+
+**Deliberately not in this batch:** no GUI (Batch-05/06). No
+multi-topic tagging — a Fact still holds exactly one Topic (tracked gap,
+unchanged by this batch).
 
 Verified by Prashant (`pytest` green) — closed and committed.
