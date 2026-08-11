@@ -2037,10 +2037,12 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ## Next Task
 
-➡ Knowledge Batch-02 — real persistence for Facts. Sequencing decision
-  (2026-08-11): finish Vertical A (Fact/Topic) completely — Knowledge →
-  AI Intelligence → Assessment → GUI — before starting Vertical B
-  (Document/Chunk) at all. See Milestone 5's "Batch Plan" for the full
+➡ Knowledge Batch-04 — topic-aware querying (filter facts by topic,
+  `GET /topics`). Batch-02 (persistence) and Batch-03 (HTTP endpoints)
+  both done and verified. Sequencing decision (2026-08-11): finish
+  Vertical A (Fact/Topic) completely — Knowledge → AI Intelligence →
+  Assessment → GUI — before starting Vertical B (Document/Chunk) at
+  all. See Milestone 5's "Batch Plan" for the full
   three-domain sequence.
 
 ---
@@ -2068,8 +2070,8 @@ Intelligence (owns the LLM call) actually existing.
 | Batch | Scope | Status |
 |-------|-------|--------|
 | 01 | `Fact` aggregate, value objects, `FactRepository` port + in-memory fake, `AddFact`/`ListFacts` use cases | ✅ Done |
-| 02 | Real persistence — `facts` table (Alembic migration), `SqlAlchemyFactRepository`, `apps/knowledge/composition.py` | ⬜ Planned |
-| 03 | HTTP endpoints — `POST /facts`, `GET /facts` (who can add vs. read to be decided at batch start) | ⬜ Planned |
+| 02 | Real persistence — `facts` table (Alembic migration), `SqlAlchemyFactRepository`, `apps/knowledge/composition.py` | ✅ Done |
+| 03 | HTTP endpoints — `POST /facts` (Admin-only), `GET /facts` (any authenticated identity) | ✅ Done |
 | 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ⬜ Planned |
 | 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ⬜ Planned |
 | 06 | Learner-facing GUI — read-only browse-by-topic screen | ⬜ Planned |
@@ -2277,3 +2279,76 @@ topic filtering (Batch-04, and no index for it yet — see above), no
 GUI. Batch-01's domain/use-case tests (in-memory) are untouched and
 still pass regardless of this batch's outcome — persistence is additive,
 not a replacement of the design layer underneath it.
+
+**Fixed during review, before this batch closed:**
+- Ruff caught a real test bug, not just a style nit —
+  `test_sqlalchemy_fact_repository.py` had a `TestFindByIdReturnsNoneWhenNotFound`
+  test that called `session.get()` directly, bypassing the repository
+  entirely; it was never actually exercising `SqlAlchemyFactRepository`.
+  Root cause: copy-pasted from the Role integration test's shape without
+  checking that `FactRepository`'s port has no `find_by_id` at all
+  (deliberately minimal, per its own docstring). Removed the whole test
+  class, not just the flagged unused variable.
+- The real dev Postgres already had a `facts` table before
+  `alembic upgrade head` ran — same situation Batch-18 first documented
+  for `identities`: the integration test's `engine` fixture calls
+  `Base.metadata.create_all()`, which includes `FactModel` now, so
+  running `pytest` before the migration created the table ahead of
+  Alembic. Resolved with `uv run alembic stamp head` (table already
+  matched `0003` exactly, since both come from the same `FactModel`) —
+  no data loss, no DDL needed.
+
+Verified by Prashant (`pytest` green, `alembic current` shows `0003
+(head)`) — closed and committed.
+
+---
+
+## Batch-03 — HTTP endpoints: `POST /facts`, `GET /facts`
+
+**Goal:** put Batch-02's real persistence behind a real HTTP surface,
+same shape every other Identity/Role endpoint here follows.
+
+**Access, decided explicitly at batch start (Prashant):** `POST /facts`
+is Admin-only (adding a Fact is curation, same story as Role
+management); `GET /facts` is open to any authenticated identity —
+Facts are learning content every Student/Parent/Teacher/Admin should be
+able to read, not an admin-only view. Neither endpoint is fully public.
+
+- [✅] `apps/api/schemas/knowledge.py` — `AddFactRequestSchema`
+      (`min_length=1` only at the schema boundary; the real 500/100-char
+      caps live in `FactContent`/`Topic`, same defense-in-depth
+      reasoning `RegisterIdentityRequestSchema.password` already
+      follows), `FactResponseSchema` (thin projection + `from_fact()`).
+- [✅] `apps/api/routers/knowledge.py` — `POST /facts`
+      (`dependencies=[Depends(require_admin)]`), `GET /facts`
+      (`dependencies=[Depends(get_current_identity)]` — the first
+      *read* endpoint in this codebase that isn't Admin-only). No topic
+      filtering — plain "give me everything," same first-cut shape
+      `ListAllIdentities`/`ListRoles` used before any filtering existed.
+- [✅] `apps/api/errors.py` — `knowledge_domain_error_handler`, a
+      separate handler and status map from Identity's
+      (`InvalidFactContentError`/`InvalidTopicError` → 422,
+      `InvalidFactIdError` → 422 pre-mapped even though unreachable
+      today). Kept separate rather than merged into
+      `_STATUS_BY_EXCEPTION` — `KnowledgeDomainError` and
+      `IdentityDomainError` are unrelated hierarchies.
+- [✅] `apps/api/main.py` — registers the new handler and router.
+- [✅] `apps/api/tests/conftest.py` — `FactModel` added to the shared
+      `session` fixture's teardown, same leak-into-the-next-test risk
+      `RoleModel` already needed guarding against.
+- [✅] Tests — `apps/api/tests/test_facts_endpoints.py`: POST success
+      (201), 401 missing token, 403 non-admin, 422 empty content, 422
+      over-length content; GET success for both an Admin and a
+      newly-registered Student token, 401 missing token, empty-list case.
+
+**Fixed during review, before this batch closed:** a first draft of the
+test file had two dead helper functions left over from an earlier
+approach (`_register_and_login`, `_bootstrap_admin_token`) — the second
+one literally `raise NotImplementedError`. Caught before handing off;
+removed both, kept only the helper actually used
+(`_login_a_fresh_student`).
+
+**Deliberately not in this batch:** no topic filtering (Batch-04), no
+GUI (Batch-05/06).
+
+Verified by Prashant (`pytest` green) — closed and committed.
