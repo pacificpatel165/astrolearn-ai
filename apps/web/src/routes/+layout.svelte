@@ -14,6 +14,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import Nav from '$lib/components/Nav.svelte';
 	import { refreshCurrentIdentity } from '$lib/auth/current-identity.svelte';
+	import { isLoggedIn } from '$lib/auth/session.svelte';
 
 	let { children } = $props();
 
@@ -24,8 +25,19 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<Nav />
+<!-- Sidebar (logged in) needs a row shell — sidebar beside content.
+     Top bar (logged out) needs a column shell — bar above content.
+     Nav.svelte picks the same isLoggedIn() branch to decide which of
+     the two it renders, so this stays in sync with it automatically
+     rather than needing its own separate flag threaded through. -->
+<div
+	class="app-shell"
+	class:app-shell--sidebar={isLoggedIn()}
+	class:app-shell--topbar={!isLoggedIn()}
+>
+	<Nav />
 
-<main class="page">
-	{@render children()}
-</main>
+	<main class="page">
+		{@render children()}
+	</main>
+</div>

@@ -2037,13 +2037,14 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ## Next Task
 
-➡ Knowledge Batch-06 — learner-facing browse-by-topic GUI (read-only).
-  Batch-02 through Batch-05 all done and verified. Sequencing decision
-  (2026-08-11): finish Vertical A (Fact/Topic) completely — Knowledge →
-  AI Intelligence → Assessment → GUI — before starting Vertical B
-  (Document/Chunk) at all. See Milestone 5's "Batch Plan"
-  for the full
-  three-domain sequence.
+➡ AI Intelligence Batch-01 — domain scaffold + LLM client. Knowledge
+  Domain (Batch-01 through Batch-06) is fully done and verified,
+  including the learner-facing browse-by-topic GUI and its sidebar
+  navigation redesign. Sequencing decision (2026-08-11): finish
+  Vertical A (Fact/Topic) completely — Knowledge → AI Intelligence →
+  Assessment → GUI — before starting Vertical B (Document/Chunk) at
+  all. See Milestone 5's "Batch Plan" for the full three-domain
+  sequence.
 
 ---
 
@@ -2074,7 +2075,7 @@ Intelligence (owns the LLM call) actually existing.
 | 03 | HTTP endpoints — `POST /facts` (Admin-only), `GET /facts` (any authenticated identity) | ✅ Done |
 | 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ✅ Done |
 | 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ✅ Done |
-| 06 | Learner-facing GUI — read-only browse-by-topic screen | ⬜ Planned |
+| 06 | Learner-facing GUI — read-only browse-by-topic screen | ✅ Done |
 
 *AI Intelligence Domain (Milestone 8) — new domain, built from scratch here*
 
@@ -2470,3 +2471,112 @@ with 403.
 
 Verified by Prashant (manual GUI walkthrough, `npm run check`/`lint`/`test`
 all clean) — closed and committed.
+
+## Batch-06 — Learner GUI: browse-by-topic (read-only)
+
+**Goal:** the learner-facing counterpart to Batch-05's Admin screen —
+any authenticated identity can browse Facts filtered by Topic, with no
+add/edit capability at all.
+
+- [✅] `apps/web/src/routes/topics/+page.svelte` — new route. Loads the
+      topic list (`GET /topics`) as a row of pill buttons plus an "All"
+      option, and the Fact list for whichever is selected (`GET /facts`
+      unfiltered, or `GET /facts?topic=` — Batch-04's endpoints, no new
+      backend work needed). Two independent loads with separate error
+      state, since the topic picker and the fact list come from
+      different endpoints and can fail independently. No add form, no
+      route guard — same "server enforces, client just calls" pattern
+      as every other page; `GET /facts`/`GET /topics` are already open
+      to any authenticated identity (Batch-03/04's access decision), so
+      there's nothing here an unauthorized caller could misuse.
+- [✅] `apps/web/src/app.css` — new `.topic-picker`/`.topic-pill`/
+      `.topic-pill--active` classes. Deliberately not a reuse of
+      `.nav__link` (also pill-shaped) — a topic pill needs a third,
+      "currently selected" state that nav links have no notion of,
+      since nav links aren't mutually-exclusive choices the way topics
+      are.
+- [✅] `apps/web/src/lib/components/Nav.svelte` — "Browse topics" link
+      added outside the Admin-only block, alongside `.nav__email`, so
+      every logged-in identity sees it (matching `GET /facts`/`GET
+      /topics`'s own any-authenticated-identity access rule) — unlike
+      Facts/Pending approvals/Admin dashboard, which stay Admin-gated.
+
+**Tricky point:** `selectedTopic` uses `null` for "All," not an empty
+string — a real `Topic` value can never be empty (`FactContent`/`Topic`'s
+own validation rules that out), so `null` is unambiguous as "no filter"
+and can never collide with a real topic name. `selectTopic()` also
+short-circuits if the clicked pill is already selected, so re-clicking
+the active filter doesn't re-fire a redundant fetch.
+
+No dedicated automated test for this page — same existing convention as
+`/facts` (no route under `apps/web/src/routes/` has its own test file).
+Verified manually: topic list renders, clicking a pill filters the
+table without a full page reload, "All" restores the unfiltered list,
+a topic with zero Facts shows the empty-state message instead of an
+empty table.
+
+**Follow-up during review (Prashant): nav redesign, top pill row → left
+sidebar.** Adding "Browse topics" pushed the horizontal top-nav
+(Batch-38a) to six items in one row (email, Browse topics, Pending
+approvals, Admin dashboard, Facts, Change password, Log out) and it
+started visibly truncating/scrolling — a pill row doesn't scale, and
+every future batch (AI Intelligence, Assessment GUIs) only adds more
+links. Replaced with two shells, chosen by the same `isLoggedIn()`
+check in both places so they can't drift out of sync:
+- `Nav.svelte` now renders a left `<aside class="sidebar">` (grouped
+  into **Learn** — Browse topics — and **Admin** — Pending approvals /
+  Admin dashboard / Facts, with email/Change password/Log out pinned
+  at the bottom) for any logged-in identity, or the original
+  horizontal `<nav class="topbar">` (brand + Log in/Register) for a
+  logged-out caller — a guest has nothing to group, so that case is
+  unchanged.
+- `+layout.svelte` wraps `<Nav />` + `<main class="page">` in a new
+  `.app-shell` div, switching `flex-direction` (row for sidebar beside
+  content, column for top bar above content) via `app-shell--sidebar`
+  / `app-shell--topbar`.
+- `app.css` — new `.app-shell`/`.sidebar__*`/`.topbar__*` rules; old
+  `.nav__*` classes retired (only `Nav.svelte` ever referenced them).
+  `.app-shell--sidebar .page` gets `min-width: 0` so a wide `.table`
+  scrolls within `.table-scroll` instead of stretching the whole row
+  wider than the viewport.
+
+No mobile/responsive handling added (matches the project's current
+scope — nothing else in the GUI is responsive yet either); explicit
+choice, not an oversight, per Prashant.
+
+**Second follow-up (Prashant): no current-page indicator, and the
+welcome page centered oddly next to the new sidebar.**
+- `Nav.svelte` — every sidebar link now compares
+  `page.url.pathname` (from `$app/state`) against its own route via a
+  new `isCurrent()` helper and gets a `.sidebar__link--active` class
+  (persistent tinted background + left accent bar, distinct from the
+  transient `:hover` state) when it matches. Exact match, not
+  `startsWith()` — every route today is flat, no nested children yet.
+- `apps/web/src/routes/+page.svelte` (the welcome page) — a logged-in
+  caller landing on `/` (e.g. clicking the sidebar brand) now redirects
+  to `/topics` on mount instead of rendering the welcome card. Two
+  problems solved at once: the card no longer renders (and therefore
+  can't look off-center) for a logged-in caller, and `/topics`'s own
+  "Browse topics" link lighting up via the new active-state logic gives
+  a logged-in caller a real, persistent "you are here." The welcome
+  card (with its drag/minimize Easter egg) stays exactly as-is for a
+  logged-out visitor — nothing changed there. Client-side redirect only
+  (`onMount`, checks `isLoggedIn()`), consistent with this project
+  having no server-enforced route guards anywhere.
+- Considered and dropped: a "Home" sidebar link pointing at `/`. Since
+  `/` now immediately bounces a logged-in caller to `/topics`, a
+  separate "Home" entry would just be a second link to the same
+  destination — left out rather than added and immediately made
+  redundant.
+
+**Third follow-up (Prashant): account email now links to `/me`.** Was
+static text in `.sidebar__account`; now an `<a href="/me">`, reusing
+`.sidebar__link`'s padding/hover/active styling with only size, color,
+and truncation overridden (`.sidebar__email`). `/me` itself (Batch-27)
+needed no changes — it already renders the caller's own email/roles/
+status, just had no link pointing to it from the sidebar until now.
+
+Verified by Prashant (manual GUI walkthrough — active-state
+highlighting, welcome-page redirect, account link all confirmed
+working; `npm run check`/`lint`/`test` all clean) — closed and
+committed.

@@ -20,6 +20,29 @@
 	// Scoped to this one page — every other card in the app stays put,
 	// this is a playful welcome-page-only touch, not a new interaction
 	// pattern for the rest of the GUI.
+	// Sidebar follow-up (Prashant): a logged-in caller landing on "/"
+	// (e.g. clicking the sidebar brand) got this marketing/welcome card
+	// centered in the narrower space next to the sidebar — visibly
+	// off-center from the full viewport, not a good look, and this page
+	// (drag-to-peek Easter egg included) doesn't serve a logged-in caller
+	// the way it serves a first-time visitor anyway. Redirects to
+	// /topics instead, same "guest-only landing" pattern /login and
+	// /register already follow in spirit (they're reachable regardless
+	// of auth state today, but this is the first page to actually divert
+	// a logged-in caller elsewhere). Client-side redirect only, checked
+	// on mount — this project has no server-enforced route guards
+	// anywhere, consistent with every other page.
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { isLoggedIn } from '$lib/auth/session.svelte';
+
+	onMount(() => {
+		if (isLoggedIn()) {
+			goto(resolve('/topics'));
+		}
+	});
+
 	let offsetX = $state(0);
 	let offsetY = $state(0);
 	let dragging = $state(false);

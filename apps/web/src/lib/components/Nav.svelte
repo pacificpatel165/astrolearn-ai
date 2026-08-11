@@ -1,20 +1,36 @@
 <script lang="ts">
-	// Batch-38a: every page previously had to build its own way back to
-	// "home" and its own log-out button (only /me actually had one) —
-	// this is the one navigation surface every route shares, rendered
-	// once from the root +layout.svelte rather than per-page.
+	// Batch-06 follow-up (Prashant): the horizontal top-nav pill row
+	// (Batch-38a onward) started truncating/horizontal-scrolling once a
+	// sixth link (Facts, added this session) landed in one row alongside
+	// the email and Log out, and every future batch (AI Intelligence,
+	// Assessment) only adds more links, never fewer. A single row
+	// fundamentally doesn't scale past ~5-6 items; a vertical list does.
 	//
-	// Role-aware, not just login-aware: "Pending approvals" only appears
-	// for a caller whose own roles (from the shared current-identity
-	// store, not a duplicate fetch — see that module's own comment)
-	// include "Admin" — same rule /me itself has applied since Batch-33b,
-	// just centralized here now instead of only living on that one page.
+	// A logged-out caller has nothing to group (just brand + Log in/
+	// Register) and no crowding problem, so that case keeps the original
+	// horizontal top bar — two distinct layouts by design, not one
+	// component awkwardly covering both. +layout.svelte picks the
+	// matching page-shell class (`app-shell--sidebar` vs
+	// `app-shell--topbar`) off the same `isLoggedIn()` check this
+	// component uses to choose which markup to render, so the two never
+	// drift out of sync.
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { isLoggedIn, clearToken } from '$lib/auth/session.svelte';
 	import { getCurrentIdentity, clearCurrentIdentity } from '$lib/auth/current-identity.svelte';
 
 	const identity = $derived(getCurrentIdentity());
+
+	// Feedback from the sidebar redesign (Prashant): once logged in there
+	// was no way to tell which page you were actually on — every link
+	// looked the same whether current or not. Exact-match against the
+	// current URL's pathname, not startsWith(): every route here is flat
+	// (no /facts/123-style nesting yet), so exact match is unambiguous
+	// and won't need revisiting until a route actually gains children.
+	function isCurrent(path: string): boolean {
+		return page.url.pathname === path;
+	}
 
 	async function handleLogout() {
 		clearToken();
@@ -23,77 +39,242 @@
 	}
 </script>
 
-<nav class="nav">
-	<div class="nav__inner">
-		<a class="nav__brand" href={resolve('/')}>
+{#if isLoggedIn()}
+	<aside class="sidebar">
+		<a class="sidebar__brand" href={resolve('/')}>
 			<span aria-hidden="true">🪐</span>
-			<span class="nav__brand-text">AstroLearn AI</span>
+			<span class="sidebar__brand-text">AstroLearn AI</span>
 		</a>
 
-		<div class="nav__links">
-			{#if isLoggedIn()}
-				{#if identity}
-					<span class="nav__email muted">{identity.email}</span>
-					{#if identity.roles.includes('Admin')}
-						<a class="nav__link" href={resolve('/pending')}>Pending approvals</a>
-						<a class="nav__link" href={resolve('/admin')}>Admin dashboard</a>
-						<a class="nav__link" href={resolve('/facts')}>Facts</a>
-					{/if}
-				{/if}
-				<a class="nav__link" href={resolve('/change-password')}>Change password</a>
-				<button class="nav__link nav__link--button" onclick={handleLogout}>Log out</button>
-			{:else}
-				<a class="nav__link" href={resolve('/login')}>Log in</a>
-				<a class="nav__link" href={resolve('/register')}>Register</a>
+		<nav class="sidebar__nav">
+			<div class="sidebar__group">
+				<p class="sidebar__group-label">Learn</p>
+				<a
+					class="sidebar__link"
+					class:sidebar__link--active={isCurrent('/topics')}
+					href={resolve('/topics')}
+				>
+					Browse topics
+				</a>
+			</div>
+
+			{#if identity?.roles.includes('Admin')}
+				<div class="sidebar__group">
+					<p class="sidebar__group-label">Admin</p>
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/pending')}
+						href={resolve('/pending')}
+					>
+						Pending approvals
+					</a>
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/admin')}
+						href={resolve('/admin')}
+					>
+						Admin dashboard
+					</a>
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/facts')}
+						href={resolve('/facts')}
+					>
+						Facts
+					</a>
+				</div>
 			{/if}
+		</nav>
+
+		<div class="sidebar__account">
+			{#if identity}
+				<!-- Prashant: the email was static text — clicking it should
+				     take you to your own account page. /me already exists
+				     (Batch-27, "welcome, {email}" + roles/status) and needed
+				     no changes, just a link to it that wasn't there before. -->
+				<a
+					class="sidebar__link sidebar__email"
+					class:sidebar__link--active={isCurrent('/me')}
+					href={resolve('/me')}
+				>
+					{identity.email}
+				</a>
+			{/if}
+			<a
+				class="sidebar__link"
+				class:sidebar__link--active={isCurrent('/change-password')}
+				href={resolve('/change-password')}
+			>
+				Change password
+			</a>
+			<button class="sidebar__link sidebar__link--button" onclick={handleLogout}>Log out</button>
 		</div>
-	</div>
-</nav>
+	</aside>
+{:else}
+	<nav class="topbar">
+		<div class="topbar__inner">
+			<a class="topbar__brand" href={resolve('/')}>
+				<span aria-hidden="true">🪐</span>
+				<span class="topbar__brand-text">AstroLearn AI</span>
+			</a>
+
+			<div class="topbar__links">
+				<a class="topbar__link" href={resolve('/login')}>Log in</a>
+				<a class="topbar__link" href={resolve('/register')}>Register</a>
+			</div>
+		</div>
+	</nav>
+{/if}
 
 <style>
-	/* Moved to the top of this block — CSS requires @import to precede
-	   every other statement (only @charset or an empty @layer may come
-	   first). It previously sat between .nav__inner and the brand rules
-	   below, which is invalid placement; Vite/PostCSS warned on every
-	   recompile but didn't hard-fail, so it went unnoticed until now. */
+	/* @import must precede every other statement — see this file's own
+	   git history (Batch-05 review) for the invalid-placement bug this
+	   already caused once. Kept at the very top for that reason. */
 	@import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Dancing+Script:wght@700&display=swap');
 
-	/* Batch-38b: was a solid var(--color-surface) (white) bar — with a
-	   full-page space illustration now behind every route (see app.css's
-	   body background), an opaque white bar at the top looked like a
-	   disconnected strip pasted over the image instead of part of the
-	   same page.
+	/* ------------------------------------------------------------ */
+	/* Sidebar (logged in)                                           */
+	/* ------------------------------------------------------------ */
 
-	   Batch-38b follow-up #3: the "frosted glass" backdrop-filter: blur()
-	   this had is gone — expensive to recompute on every scroll frame,
-	   which is what was actually causing the reported freezing, not
-	   position. Solid near-opaque background gets the same look for free.
+	.sidebar {
+		position: sticky;
+		top: 0;
+		align-self: flex-start;
+		width: 240px;
+		flex-shrink: 0;
+		height: 100vh;
+		overflow-y: auto;
+		background: rgba(13, 11, 33, 0.85);
+		border-right: 1px solid rgba(255, 255, 255, 0.12);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding: var(--space-4) var(--space-3);
+	}
 
-	   Batch-38b follow-up #4 ("professional nav bar"): now `position:
-	   sticky; top: 0`, so the bar stays visible while the page scrolls
-	   underneath it instead of disappearing off the top — this is what
-	   "the nav bar gets hidden when I scroll down" was reporting. Safe to
-	   make sticky now that the blur is gone above: sticky/fixed
-	   positioning is exactly what made the old blurred version expensive
-	   (recomputing the blur against a background that's constantly
-	   changing underneath a pinned element); a plain solid background has
-	   no such cost, so this doesn't reintroduce the freeze. z-index keeps
-	   it above page content and the background image as things scroll
-	   past underneath. */
-	.nav {
+	.sidebar__brand {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		text-decoration: none;
+		padding: 0 var(--space-2);
+	}
+
+	.sidebar__brand-text {
+		font-family: var(--font-sans);
+		font-size: 1.15rem;
+		font-weight: 700;
+		white-space: nowrap;
+		color: #ffffff;
+		background: hsl(305, 100%, 54%);
+		padding: 0.25rem 0.6rem;
+		border-radius: 6px;
+	}
+
+	.sidebar__nav {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		flex: 1;
+	}
+
+	.sidebar__group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.sidebar__group-label {
+		margin: 0 0 var(--space-1);
+		padding: 0 var(--space-2);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: rgba(255, 255, 255, 0.45);
+	}
+
+	.sidebar__link {
+		display: block;
+		width: 100%;
+		text-align: left;
+		color: rgba(255, 255, 255, 0.92);
+		background: transparent;
+		text-decoration: none;
+		font-weight: 600;
+		font-size: 0.875rem;
+		padding: 0.45rem 0.6rem;
+		border-radius: var(--radius);
+		transition: background-color 0.12s ease;
+	}
+
+	.sidebar__link:hover {
+		background: rgba(255, 255, 255, 0.12);
+	}
+
+	/* Current-page indicator — persistent, unlike :hover, and given a
+	   left accent bar (not just a background tint) so it's still
+	   distinguishable from a hover on an inactive link right next to it. */
+	.sidebar__link--active {
+		background: rgba(91, 79, 219, 0.45);
+		color: #ffffff;
+		box-shadow: inset 3px 0 0 var(--color-primary);
+	}
+
+	.sidebar__link--active:hover {
+		background: rgba(91, 79, 219, 0.55);
+	}
+
+	/* Button-specific reset — Log out is a <button>, not an <a>, so it
+	   needs its own border/font/cursor reset to look identical to the
+	   sidebar__link <a>s around it instead of a browser-default button. */
+	.sidebar__link--button {
+		border: none;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.sidebar__account {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding-top: var(--space-3);
+		border-top: 1px solid rgba(255, 255, 255, 0.12);
+	}
+
+	/* Layered on top of .sidebar__link (same element now, not just a
+	   plain <span>) — only overrides what needs to look different: a
+	   smaller, muted, truncating label instead of a full-size nav link.
+	   Deliberately doesn't touch padding, so it stays exactly as
+	   clickable/hoverable as every other sidebar link. */
+	.sidebar__email {
+		font-size: 0.8125rem;
+		color: rgba(255, 255, 255, 0.65);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sidebar__email.sidebar__link--active {
+		color: #ffffff;
+	}
+
+	/* ------------------------------------------------------------ */
+	/* Top bar (logged out) — the pre-sidebar Nav, unchanged in look,     */
+	/* just renamed from .nav* to .topbar* now that it's only one of      */
+	/* two possible shells instead of the only one.                       */
+	/* ------------------------------------------------------------ */
+
+	.topbar {
 		position: sticky;
 		top: 0;
 		z-index: 100;
+		width: 100%;
 		background: rgba(13, 11, 33, 0.75);
 		border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 	}
 
-	/* Batch-38b follow-up #4: widened from 720px (the content column's
-	   width) to the full bar — a "professional" top nav runs edge to
-	   edge with its own internal max-width, it doesn't get squeezed to
-	   match how wide the page content underneath happens to be. Brand
-	   pinned left, links pinned right, single row always. */
-	.nav__inner {
+	.topbar__inner {
 		max-width: 1100px;
 		margin: 0 auto;
 		padding: var(--space-3) var(--space-5);
@@ -104,14 +285,7 @@
 		gap: var(--space-4);
 	}
 
-	/* Batch-38b follow-up #4: brand no longer wraps onto two lines
-	   ("AstroLearn" / "AI") when the row is tight — that happened
-	   because the pill's text was allowed to wrap like any other inline
-	   text. `white-space: nowrap` plus `flex-shrink: 0` keeps it one
-	   line and keeps it from being squeezed by the links growing next to
-	   it; the telescope emoji moved in front of the name, a more typical
-	   "icon then wordmark" reading order for a brand mark. */
-	.nav__brand {
+	.topbar__brand {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -119,7 +293,7 @@
 		flex-shrink: 0;
 	}
 
-	.nav__brand-text {
+	.topbar__brand-text {
 		font-family: var(--font-sans);
 		font-size: 1.5rem;
 		font-weight: 700;
@@ -131,39 +305,14 @@
 		border-radius: 6px;
 	}
 
-	/* Batch-38b follow-up #3/#4: on a normal desktop width this simply
-	   fits — the widened .nav__inner above gives the links row enough
-	   room even for an Admin's extra "Pending approvals" link. On a
-	   narrow viewport it scrolls horizontally instead of wrapping onto a
-	   second row (which is what pushed "Log out" underneath everything
-	   else in the screenshot) or shrinking unpredictably. */
-	.nav__links {
+	.topbar__links {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
 		flex-wrap: nowrap;
-		overflow-x: auto;
-		scrollbar-width: none;
 	}
 
-	.nav__links::-webkit-scrollbar {
-		display: none;
-	}
-
-	.nav__email {
-		font-size: 0.875rem;
-		color: rgba(255, 255, 255, 0.65);
-		white-space: nowrap;
-		flex-shrink: 0;
-	}
-
-	/* Batch-38b follow-up #2: every clickable nav item gets a background
-	   pill, not just text-colored links — consistent with Log out and
-	   the brand mark's own highlight. Log in / Register / Pending
-	   approvals / Change password all use this shared class instead of
-	   bare <a> styling, so any nav link added later automatically
-	   matches instead of needing its own one-off style. */
-	.nav__link {
+	.topbar__link {
 		display: inline-block;
 		color: var(--color-text);
 		background: rgba(255, 255, 255, 0.92);
@@ -171,26 +320,12 @@
 		font-weight: 600;
 		font-size: 0.875rem;
 		white-space: nowrap;
-		flex-shrink: 0;
 		padding: 0.3rem 0.75rem;
 		border-radius: 999px;
 		transition: background-color 0.12s ease;
 	}
 
-	/* Button-specific reset — Log out is a <button>, not an <a>, so it
-	   needs its own border/font/cursor reset to look identical to the
-	   nav__link <a>s around it instead of a browser-default button. */
-	.nav__link--button {
-		border: none;
-		font: inherit;
-		cursor: pointer;
-	}
-
-	/* A clearly "selected/active" hover, not just a faint brightening —
-	   bright light-blue background, matching Log in/Register's own link
-	   color elsewhere, so it reads as "you're about to click this," not
-	   a barely-there hover state. */
-	.nav__link:hover {
+	.topbar__link:hover {
 		background: #8ecdf7;
 		color: #0d0b21;
 	}

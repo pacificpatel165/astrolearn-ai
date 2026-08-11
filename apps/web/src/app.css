@@ -120,6 +120,34 @@ a {
 /* Page shell                                                        */
 /* ---------------------------------------------------------------- */
 
+/* Batch-06 follow-up: two shells, chosen by +layout.svelte off the
+   same isLoggedIn() check Nav.svelte uses to pick sidebar vs. top bar.
+   Sidebar shell lays out as a row (sidebar beside content); top bar
+   shell stays a column (bar above content) — the layout Nav had alone
+   since Batch-38a, unchanged for a logged-out caller. */
+.app-shell {
+	display: flex;
+	min-height: 100vh;
+}
+
+.app-shell--sidebar {
+	flex-direction: row;
+}
+
+.app-shell--topbar {
+	flex-direction: column;
+}
+
+/* min-width: 0 lets a flex item shrink below its content's natural
+   width — without it, a wide .table inside .page would push the whole
+   row wider than the viewport instead of scrolling within .table-scroll
+   the way it's meant to. Only matters in the row-direction sidebar
+   shell; harmless no-op in the column-direction top bar shell. */
+.app-shell--sidebar .page {
+	flex: 1;
+	min-width: 0;
+}
+
 .page {
 	max-width: 720px;
 	margin: 0 auto;
@@ -380,6 +408,48 @@ a {
 	background: #dff1ff;
 	color: #0b6fa8;
 	border-color: transparent;
+}
+
+/* ---------------------------------------------------------------- */
+/* Topic picker (Batch-06, Knowledge)                                 */
+/*                                                                     */
+/* /topics' filter row — deliberately its own class, not a reuse of   */
+/* .nav__link: those are pill-shaped too, but always-white/never      */
+/* "selected." A topic pill needs a third, active state (the current  */
+/* filter), which .nav__link has no notion of since nav links aren't  */
+/* mutually exclusive choices the way topics are.                     */
+/* ---------------------------------------------------------------- */
+
+.topic-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.topic-pill {
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	padding: 0.3rem 0.9rem;
+	border-radius: 999px;
+	border: 1px solid var(--color-border);
+	background: var(--color-surface);
+	color: var(--color-text);
+	cursor: pointer;
+	transition:
+		background-color 0.12s ease,
+		color 0.12s ease,
+		border-color 0.12s ease;
+}
+
+.topic-pill:hover {
+	border-color: var(--color-primary);
+}
+
+.topic-pill--active {
+	background: var(--color-primary);
+	border-color: var(--color-primary);
+	color: var(--color-primary-contrast);
 }
 
 /* ---------------------------------------------------------------- */
