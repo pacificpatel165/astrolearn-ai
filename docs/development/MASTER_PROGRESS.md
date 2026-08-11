@@ -2576,7 +2576,19 @@ and truncation overridden (`.sidebar__email`). `/me` itself (Batch-27)
 needed no changes — it already renders the caller's own email/roles/
 status, just had no link pointing to it from the sidebar until now.
 
+**Fourth follow-up (Prashant): sidebar brand mark linked to `/`, which
+redirects a logged-in caller to `/topics` — so the logo always "chose"
+Browse topics, reading wrong for what should be a neutral brand click.
+Changed the brand's `href` to `/me` instead — an existing, neutral
+"home base" (the caller's own account: email/roles/status) that isn't
+any one feature tab. Login itself still lands on `/topics`, unchanged;
+only the logo's own destination moved. `/me` now has two entry points
+in the sidebar (the brand mark and the account email link) — considered
+redundant but left as-is, since a logo-goes-home convention and an
+explicit account link are both normal, expected affordances even when
+they happen to point at the same place today.
+
 Verified by Prashant (manual GUI walkthrough — active-state
-highlighting, welcome-page redirect, account link all confirmed
-working; `npm run check`/`lint`/`test` all clean) — closed and
-committed.
+highlighting, welcome-page redirect, account link, and brand link all
+confirmed working; `npm run check`/`lint`/`test` all clean) — closed
+and committed.

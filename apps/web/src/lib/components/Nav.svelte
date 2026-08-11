@@ -41,7 +41,14 @@
 
 {#if isLoggedIn()}
 	<aside class="sidebar">
-		<a class="sidebar__brand" href={resolve('/')}>
+		<!-- Prashant: this used to link to "/", which redirects a logged-in
+		     caller straight to /topics — so the logo always "chose" Browse
+		     topics, which reads wrong for a brand mark. /me is a neutral
+		     "home base" (your own account: email/roles/status) that isn't
+		     any one feature tab, and already exists — no new page needed.
+		     Login itself still lands on /topics; only the logo's own
+		     target changed. -->
+		<a class="sidebar__brand" href={resolve('/me')}>
 			<span aria-hidden="true">🪐</span>
 			<span class="sidebar__brand-text">AstroLearn AI</span>
 		</a>
