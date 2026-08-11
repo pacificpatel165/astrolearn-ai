@@ -114,7 +114,7 @@
 	}
 
 	.nav__brand-text {
-		font-family: 'Dancing Script', var(--font-sans);
+		font-family: var(--font-sans);
 		font-size: 1.5rem;
 		font-weight: 700;
 		line-height: 1;
