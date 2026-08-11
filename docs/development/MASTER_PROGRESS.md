@@ -2028,6 +2028,59 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ---
 
+## Infrastructure fix — pytest was wiping the real dev database
+
+**Reported by Prashant (2026-08-11):** running `uv run python -m
+scripts.format; uv run python -m scripts.verify` appeared to delete the
+seeded admin/student credentials.
+
+**Confirmed, root cause:** `infrastructure/config/settings.py` hardcodes
+`env_file=".env"`. `.env.test` existed in the repo since early on but
+was never actually wired up anywhere — dead config, zero effect. That
+means every Postgres-backed test (`apps/api/tests/conftest.py`,
+`tests/infrastructure/persistence/test_sqlalchemy_*_repository.py`) has
+always connected to the exact same database the real dev app uses
+(`.env`'s `PERSISTENCE__DATABASE=astrolearn`) — not an isolated test
+database, despite several of those test files' own docstrings assuming
+otherwise (e.g. `test_sqlalchemy_identity_repository.py`: "the one test
+file in the suite that isn't hermetic, deliberately"). Their teardown
+does `db_session.query(IdentityModel/RoleModel/FactModel).delete()` —
+correct behavior against disposable test data, but those rows *are*
+`admin@example.com`, seeded students, and every real Fact once they
+exist. `scripts.verify` runs `pytest` as one of its checks (see
+`scripts/verify.py`'s `VERIFICATIONS` list) — so every `format`+`verify`
+run, or any bare `pytest` invocation, wiped them. This bug has existed
+since Batch-09/18 first added real-Postgres integration tests; it just
+had nothing real to destroy until seeded accounts and GUI-added Facts
+existed.
+
+**Fix:**
+- New root-level `conftest.py` — loads `.env.test` as real OS
+  environment variables (via `python-dotenv`'s `dotenv_values`, already
+  a transitive dependency of `pydantic-settings`) at collection time,
+  before any test module's fixtures call `get_settings()`.
+  Pydantic-settings' precedence is init kwargs > env vars > `env_file`,
+  so this overrides `.env`'s value for any key present in `.env.test`,
+  with zero changes to `settings.py` or any individual test file.
+- `.env.test` now actually does something: sets
+  `PERSISTENCE__DATABASE=astrolearn_test`. Every other setting
+  (host/port/credentials/everything else) still comes from `.env` as
+  before — only the database name differs.
+- **One-time manual step, not automated by this fix:** the
+  `astrolearn_test` database itself must exist before running the
+  suite —
+  `docker exec -it astrolearn-postgres psql -U postgres -c "CREATE DATABASE astrolearn_test;"`.
+  Each test module's own `engine` fixture already builds its schema via
+  `Base.metadata.create_all()` (Batch-18's deliberate choice), so an
+  empty database is all that's needed — no Alembic migration against
+  it.
+
+Not yet verified by Prashant — pending a `pytest` run against the new
+`astrolearn_test` database, plus confirming the real `admin@example.com`
+account survives afterward.
+
+---
+
 ## Current Task
 
 ➡ Batch-39d closed. Role management (Batch-39a–39d) is done. Knowledge
