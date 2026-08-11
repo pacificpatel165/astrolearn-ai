@@ -2215,5 +2215,65 @@ fallback) is where ADR-011 actually touches this vertical's code. See
 `docs/architecture/domains/Domain Interactions.md` Examples 1, 4, 5 for
 the full flow diagrams this conversation produced.
 
-Not yet run — `pytest domains/knowledge apps/knowledge` needs a local
-confirmation before this batch is considered closed.
+Verified by Prashant (`pytest`, 580 passed) — closed and committed.
+
+---
+
+## Batch-02 — Real persistence: `facts` table + `SqlAlchemyFactRepository`
+
+**Goal:** replace Batch-01's `InMemoryFactRepository` with a real
+Postgres-backed adapter, same playbook `roles` (Batch-39a) already
+followed for a second, independent table.
+
+- [✅] `infrastructure/persistence/models/fact_model.py` — `FactModel`
+      ORM row (`id`, `content` `String(500)`, `topic` `String(100)`,
+      `created_at`). No index on `topic` yet — deferred to Batch-04
+      ("topic-aware querying"), the batch that actually needs to filter
+      by it; adding the index now would be speculative schema design
+      ahead of a real query.
+- [✅] `infrastructure/persistence/fact_mapper.py` — `to_model`/
+      `to_domain`. No `apply_to_model` — unlike `Role` (which has
+      `rename()`), `Fact` has no mutator once created (Batch-01's own
+      "no state machine, no revision history" design), so there's
+      nothing to overwrite an existing row's columns with. `created_at`
+      round-trips the aggregate's own real value (set at `Fact.create()`
+      time), unlike `role_mapper.py`'s infrastructure-generated
+      timestamp — `Fact.created_at` is a genuine business timestamp
+      already.
+- [✅] `infrastructure/persistence/sqlalchemy_fact_repository.py` —
+      `SqlAlchemyFactRepository` implementing `FactRepository`
+      structurally (`save`/`find_all` only, same minimal port Batch-01
+      defined). `save()` still checks by primary key before inserting,
+      matching every other repository's pattern here, even though
+      nothing currently mutates a `Fact` after creation — cheap
+      consistency, not a real need yet.
+- [✅] `alembic/versions/0003_create_facts_table.py` — hand-written,
+      matching `fact_model.py` column-for-column, chained after `0002`
+      (roles). Doesn't touch `identities`/`roles`.
+- [✅] `apps/knowledge/composition.py` — the composition root deferred
+      in Batch-01 (no real adapter existed yet), now built for real:
+      `build_add_fact()`, `build_list_facts()`, wiring
+      `SqlAlchemyFactRepository` into both use cases. Same
+      one-`Session`-per-call contract as `apps/identity/composition.py`.
+- [✅] `infrastructure/persistence/models/__init__.py` and
+      `infrastructure/persistence/__init__.py` — `FactModel`/
+      `SqlAlchemyFactRepository` added to both public-API export lists
+      (ADR-007).
+- [✅] Tests — `tests/infrastructure/persistence/test_sqlalchemy_fact_repository.py`,
+      same skip-if-Postgres-unreachable, module-scoped `engine`/
+      per-test `session` fixture pattern as
+      `test_sqlalchemy_role_repository.py`. Covers Protocol conformance,
+      save/find_all round-trip, empty-result case, ordering
+      (oldest-`created_at`-first), and save-twice-doesn't-duplicate.
+
+**One-time step required, same shape as Batch-18's Alembic migration:**
+run `uv run alembic upgrade head` to apply `0003` against your real dev
+Postgres before the integration tests (or any real use of
+`SqlAlchemyFactRepository`) will pass. `uv run alembic current`
+afterward should show `0003 (head)`.
+
+**Deliberately not in this batch:** no HTTP endpoint (Batch-03), no
+topic filtering (Batch-04, and no index for it yet — see above), no
+GUI. Batch-01's domain/use-case tests (in-memory) are untouched and
+still pass regardless of this batch's outcome — persistence is additive,
+not a replacement of the design layer underneath it.

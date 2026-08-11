@@ -12,6 +12,36 @@
 
 ---
 
+## Session 48 (continued, part 3) — 2026-08-11 — Knowledge Batch-02: Facts get a real home
+
+First code since the design arc closed. Straightforward once the design
+was settled: `FactModel`/`fact_mapper.py`/`SqlAlchemyFactRepository`
+follow `RoleModel`/`role_mapper.py`/`SqlAlchemyRoleRepository`'s shape
+almost exactly, same as Batch-01's domain layer followed Identity's.
+One real difference worth naming: `role_mapper.py` generates its own
+`created_at` (Role the entity has none), but `fact_mapper.py` round-trips
+`Fact.created_at` unchanged — it's a genuine value the aggregate already
+carries from `Fact.create()`, not infrastructure bookkeeping. Getting
+that distinction right is what "one file knows both shapes" is for:
+the mapper is exactly where a copy-paste from `role_mapper.py` would
+have silently introduced a bug (overwriting a real timestamp with a
+fake one).
+
+Also decided, explicitly, not to index `facts.topic` in this batch even
+though Batch-04 ("topic-aware querying") is only two batches away and
+will obviously want one — same "add it when something asks for it"
+discipline this whole project runs on. Recorded in `fact_model.py`'s own
+docstring so it isn't a mystery later, not left implicit.
+
+`bash` is still unable to reach this project's UNC-mounted path this
+session — confirmed again by trying to at least syntax-check the new
+files before handing them over, which failed the same way it has all
+session. Prashant runs `alembic upgrade head` (new migration `0003`)
+and `pytest` locally and reports back, same as every batch since this
+limitation first showed up.
+
+---
+
 ## Session 48 (continued, part 2) — 2026-08-11 — Closing the design arc: cross-talk between the two verticals
 
 Once the two-vertical split (ADR-010) was clear, Prashant asked for the
