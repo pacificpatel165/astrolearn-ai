@@ -34,6 +34,7 @@ from domains.identity.src.value_objects import ActorType, Description, Email, Ro
 from infrastructure.config import get_settings
 from infrastructure.persistence import (
     Base,
+    FactModel,
     IdentityModel,
     RoleModel,
     SqlAlchemyIdentityRepository,
@@ -86,6 +87,9 @@ def session(engine: Engine) -> Iterator[Session]:
     # identities) would otherwise leak into the next test and trip the
     # `name` column's unique constraint.
     db_session.query(RoleModel).delete()
+    # Knowledge Batch-03: facts now persist too (Batch-02's `facts`
+    # table) — same leak-into-the-next-test risk as roles above.
+    db_session.query(FactModel).delete()
     db_session.commit()
     db_session.close()
 

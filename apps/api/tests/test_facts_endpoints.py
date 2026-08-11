@@ -1,0 +1,157 @@
+"""Integration tests for POST/GET /facts against a real FastAPI app
+(Knowledge Batch-03). Same non-hermetic, skip-if-Postgres-unreachable
+pattern as the other apps/api integration tests; fixtures live in
+conftest.py.
+
+Access, decided explicitly at batch start: POST is Admin-only, GET is
+open to any authenticated identity (see routers/knowledge.py's own
+docstring).
+"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+_PASSWORD = "a-strong-password"
+
+
+def _admin_headers(admin_token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {admin_token}"}
+
+
+class TestAddFactEndpoint:
+    def test_admin_can_add_a_fact(self, client: TestClient, admin_token: str) -> None:
+        response = client.post(
+            "/facts",
+            json={
+                "content": "Mars has two moons: Phobos and Deimos.",
+                "topic": "Mars",
+            },
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["content"] == "Mars has two moons: Phobos and Deimos."
+        assert body["topic"] == "Mars"
+        assert "id" in body
+        assert "created_at" in body
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.post(
+            "/facts", json={"content": "A fact.", "topic": "A topic."}
+        )
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="non.admin.adder@example.com"
+        )
+
+        response = client.post(
+            "/facts",
+            json={"content": "A fact.", "topic": "A topic."},
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 403
+
+    def test_rejects_empty_content_with_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/facts",
+            json={"content": "", "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_rejects_content_over_the_length_cap_with_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/facts",
+            json={"content": "x" * 501, "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+
+class TestListFactsEndpoint:
+    def test_admin_can_list_facts(self, client: TestClient, admin_token: str) -> None:
+        add_response = client.post(
+            "/facts",
+            json={
+                "content": "Earth has one natural satellite: the Moon.",
+                "topic": "Earth",
+            },
+            headers=_admin_headers(admin_token),
+        )
+        assert add_response.status_code == 201
+
+        response = client.get("/facts", headers=_admin_headers(admin_token))
+
+        assert response.status_code == 200
+        topics = [fact["topic"] for fact in response.json()]
+        assert "Earth" in topics
+
+    def test_a_non_admin_authenticated_caller_can_also_list_facts(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        client.post(
+            "/facts",
+            json={"content": "Jupiter is the largest planet.", "topic": "Jupiter"},
+            headers=_admin_headers(admin_token),
+        )
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="fact.reader@example.com"
+        )
+
+        response = client.get(
+            "/facts", headers={"Authorization": f"Bearer {student_token}"}
+        )
+
+        assert response.status_code == 200
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/facts")
+
+        assert response.status_code == 401
+
+    def test_returns_empty_list_when_nothing_added(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get("/facts", headers=_admin_headers(admin_token))
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+
+def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) -> str:
+    """Register + Admin-activate + log in a brand-new Student — the
+    token used to prove an endpoint's behavior for a non-Admin caller.
+    """
+    register_response = client.post(
+        "/identities",
+        json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+    )
+    assert register_response.status_code == 201, register_response.text
+    identity_id = register_response.json()["id"]
+
+    activate_response = client.post(
+        f"/identities/{identity_id}/activate", headers=_admin_headers(admin_token)
+    )
+    assert activate_response.status_code == 200, activate_response.text
+
+    login_response = client.post(
+        "/identities/authenticate",
+        json={"email": email, "password": _PASSWORD},
+    )
+    assert login_response.status_code == 200, login_response.text
+
+    return login_response.json()["access_token"]

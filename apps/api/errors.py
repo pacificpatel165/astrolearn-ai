@@ -53,6 +53,11 @@ from domains.identity.src.exceptions import (
     RoleNotEligibleForSelfRegistrationError,
     RoleNotFoundError,
 )
+from domains.knowledge.src.exceptions import (
+    InvalidFactContentError,
+    InvalidFactIdError,
+    InvalidTopicError,
+)
 
 _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     EmailAlreadyRegisteredError: status.HTTP_409_CONFLICT,
@@ -92,6 +97,48 @@ async def identity_domain_error_handler(
     IdentityDomainError subclass not explicitly mapped above.
     """
     status_code = _STATUS_BY_EXCEPTION.get(type(exc), status.HTTP_400_BAD_REQUEST)
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(exc) or exc.__class__.__name__},
+    )
+
+
+# Knowledge Batch-03: a separate hierarchy from IdentityDomainError, so a
+# separate handler + status map, registered on its own in main.py —
+# same "one seam per domain error hierarchy" reasoning, not one giant
+# shared map across unrelated domains.
+#
+# Status choices, and why:
+# - InvalidFactContentError, InvalidTopicError -> 422 Unprocessable
+#   Entity: well-formed JSON, value fails a domain rule (empty, over the
+#   length cap) — same family as InvalidPasswordPolicyError above.
+# - InvalidFactIdError -> 422: not reachable through today's two
+#   endpoints (neither takes a Fact id), included so a newly added
+#   by-id endpoint doesn't fall through to the generic 400 fallback
+#   without a real mapping decision having been made for it.
+# - Anything else under KnowledgeDomainError -> 400 Bad Request: same
+#   safe-fallback reasoning as the Identity handler.
+_KNOWLEDGE_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    InvalidFactContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidTopicError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidFactIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+async def knowledge_domain_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Translate any KnowledgeDomainError into an HTTP response.
+
+    Same `Exception`-typed signature and same reasoning as
+    `identity_domain_error_handler` — required by Starlette's
+    contravariant handler signature, harmless since the body never
+    relies on a KnowledgeDomainError-specific attribute.
+    """
+    status_code = _KNOWLEDGE_STATUS_BY_EXCEPTION.get(
+        type(exc), status.HTTP_400_BAD_REQUEST
+    )
 
     return JSONResponse(
         status_code=status_code,
