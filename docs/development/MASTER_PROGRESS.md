@@ -14,7 +14,7 @@
 | 2. Developer Tooling | 🚧 |
 | 3. Identity Domain | 🟡 |
 | 4. Infrastructure | ⬜ |
-| 5. Knowledge Domain | ⬜ |
+| 5. Knowledge Domain | 🚧 |
 | 6. Learning Domain | ⬜ |
 | 7. Assessment Domain | ⬜ |
 | 8. AI Intelligence | ⬜ |
@@ -33,6 +33,9 @@
 | ADR-006 | Shared kernel only once ≥3 domains need it | ✅ Accepted |
 | ADR-007 | Infra capabilities expose one public API | ✅ Accepted |
 | ADR-008 | Infra exceptions translated at the boundary | ✅ Accepted |
+| ADR-009 | Knowledge Domain models discrete Facts (Quiz/Flashcard) | ✅ Accepted (refined same day) |
+| ADR-010 | Knowledge Domain adds Document/Chunk vertical (open query) | ✅ Accepted |
+| ADR-011 | Cross-talk between Fact/Topic and Document/Chunk verticals | ✅ Accepted |
 
 ---
 
@@ -2027,13 +2030,190 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ## Current Task
 
-➡ Batch-39d closed. Role management (Batch-39a–39d) is done.
+➡ Batch-39d closed. Role management (Batch-39a–39d) is done. Knowledge
+  Domain kicked off — see Milestone 5 below.
 
 ---
 
 ## Next Task
 
-➡ Knowledge Domain kickoff — the entire Identity Domain review Prashant
-  asked for back at the start of this arc ("Lets review all pending
-  Identity Domain... Once done then we can move to next Knowledge
-  Domain") is now complete.
+➡ Knowledge Batch-02 — real persistence for Facts. Sequencing decision
+  (2026-08-11): finish Vertical A (Fact/Topic) completely — Knowledge →
+  AI Intelligence → Assessment → GUI — before starting Vertical B
+  (Document/Chunk) at all. See Milestone 5's "Batch Plan" for the full
+  three-domain sequence.
+
+---
+
+# Milestone 5 - Knowledge Domain
+
+## Batch Plan — two parallel verticals (as of 2026-08-11)
+
+The Knowledge Domain is two coexisting verticals (ADR-009 + ADR-010).
+
+**Sequencing decision (2026-08-11, Prashant):** finish Vertical A
+completely — bottom to top, meaning Knowledge *and* the Assessment and
+AI Intelligence domains it depends on for real Quiz/Flashcard
+generation (see `Domain Interactions.md` Example 4) — before starting
+Vertical B's own Batch-01. Not interleaved. The plan below is expanded
+accordingly: Vertical A now spans three domains/milestones, not just
+Knowledge, since "Generate Quiz"/"Generate Flashcard" on a GUI button
+is meaningless without Assessment (owns Quiz/Flashcard) and AI
+Intelligence (owns the LLM call) actually existing.
+
+**Vertical A — Fact/Topic (ADR-009): Quiz/Flashcard generation, full stack**
+
+*Knowledge Domain (Milestone 5) — the Fact/Topic data itself*
+
+| Batch | Scope | Status |
+|-------|-------|--------|
+| 01 | `Fact` aggregate, value objects, `FactRepository` port + in-memory fake, `AddFact`/`ListFacts` use cases | ✅ Done |
+| 02 | Real persistence — `facts` table (Alembic migration), `SqlAlchemyFactRepository`, `apps/knowledge/composition.py` | ⬜ Planned |
+| 03 | HTTP endpoints — `POST /facts`, `GET /facts` (who can add vs. read to be decided at batch start) | ⬜ Planned |
+| 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ⬜ Planned |
+| 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ⬜ Planned |
+| 06 | Learner-facing GUI — read-only browse-by-topic screen | ⬜ Planned |
+
+*AI Intelligence Domain (Milestone 8) — new domain, built from scratch here*
+
+| Batch | Scope | Status |
+|-------|-------|--------|
+| 01 | Domain scaffold + LLM client — provider abstraction (Groq/Gemini, mirroring LightYear-AI's `llm_client.py` pattern, adapted as this domain's own port/adapter), prompt orchestration | ⬜ Not yet designed |
+| 02 | "Generate question from a Fact" capability — the specific use case Assessment calls (phrase a Fact as a quiz question + distractors, or as a flashcard front) | ⬜ Planned |
+
+*Assessment Domain (Milestone 7) — new domain, built from scratch here*
+
+| Batch | Scope | Status |
+|-------|-------|--------|
+| 01 | `Quiz`/`Flashcard` aggregates, `GenerateQuiz`/`GenerateFlashcard` use cases — orchestrate Knowledge (Facts by topic) + AI Intelligence (generate question), same collaborator pattern as Question Generation elsewhere in these docs | ⬜ Planned |
+| 02 | Real persistence for generated Quiz/Flashcard content | ⬜ Planned |
+| 03 | HTTP endpoints — `POST /assessments/quiz`, `POST /assessments/flashcards` | ⬜ Planned |
+| 04 | GUI — "Generate Quiz" / "Generate Flashcard" buttons + topic picker, learner-facing | ⬜ Planned |
+| 05 | Cross-talk (ADR-011, points 1–2) — cache generated questions linked to their source Fact; no-LLM templated fallback when AI Intelligence is unavailable/quota-limited | ⬜ Planned |
+
+**Vertical B — Document/Chunk (ADR-010): open-ended query/search — on hold until Vertical A is fully done**
+
+Not yet batch-planned in detail — needs its own design discussion first
+(chunking strategy, ingestion format, storage) before batches are
+numbered, same discipline every other vertical here has followed.
+Provisional shape, to be refined at that discussion:
+
+| Batch | Scope (provisional) | Status |
+|-------|-------|--------|
+| 01 | `Document`/`Chunk` aggregates, value objects, repository ports + in-memory fakes, upload + chunking use cases | ⬜ Not yet designed |
+| 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters | ⬜ Planned |
+| 03 | HTTP endpoints — document upload, chunk retrieval | ⬜ Planned |
+| 04 | AI Intelligence integration — embedding generation + vector search over Chunks **and Facts** (ADR-011 point 4 — `source_type` tagging designed in at this batch, not retrofitted) | ⬜ Planned |
+| 05 | Open-query endpoint — learner asks a question, gets an LLM answer grounded in retrieved Chunks/Facts, with a confidence guard (ADR-011 point 3) skipping the LLM call below a similarity threshold | ⬜ Planned |
+| 06 | GUI — document upload screen (Admin) + open-query chat/search screen (learner), surfacing whether an answer came from a guaranteed Fact or an LLM-composed Chunk answer | ⬜ Planned |
+| 07 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good open-query answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
+
+## ADR-009 + ADR-010 — Facts for Quiz/Flashcard, Documents/Chunks for open query
+
+Before any code was written, the originally documented Knowledge scope
+(`Domain Model.md`: Documents, Chunks, Knowledge Upload, Document
+Processing) was discussed directly with Prashant. ADR-009 first
+introduced a discrete **Fact** grouped under a flat **Topic** tag,
+because it maps close to one-to-one onto what a flashcard/quiz question
+actually is. ADR-009 initially (and incorrectly) described this as
+*replacing* Documents/Chunks entirely — a follow-up discussion the same
+day surfaced that open-ended learner querying ("anybody can query their
+Astronomy question") is a real, near-term goal that a fixed Fact list
+structurally cannot serve. ADR-010 adds Document/Chunk as a second,
+coexisting vertical to cover that. Full rationale in
+`docs/architecture/adr/ADR-009.md` (including its same-day Refinement
+section) and `docs/architecture/adr/ADR-010.md`. `Domain Model.md`,
+`Business Capability Map.md`, `Capability Ownership.md`, and
+`Responsibility Matrix.md` were all updated to describe both verticals.
+
+## Tracked Gaps — not covered by either vertical's current batch plan
+
+Recorded explicitly, per Prashant's request for a full track record, not
+left implicit:
+
+- **Document/Chunk vertical's own Batch-01 design** — chunking
+  strategy (size, overlap, boundary handling) and ingestion format
+  (pasted text vs. real file upload vs. PDF/OCR) are real open
+  questions, not yet discussed in detail. Needs its own
+  architecture-before-code conversation, same as Fact/Topic got.
+- **Real Knowledge Search over Facts** — Vertical A's Batch-04 only
+  covers topic-filtered browsing, not keyword/full-text search over
+  Fact content. No batch currently plans this.
+- **Fact ↔ Chunk linking** — designed (ADR-011: shared vector index with
+  `source_type` tagging, plus a promote-to-Fact workflow) but not yet
+  built; lands in Vertical B's Batch-04 and Batch-07 respectively.
+- **Search metadata** — depends on a real search feature existing
+  first; same status as above.
+- **Knowledge lifecycle beyond create** — no edit, delete, retire, or
+  version-history capability for a Fact once added. Only "create" and
+  "list" exist through Vertical A Batch-06.
+- **Multi-topic tagging** — a Fact holds exactly one `Topic` today; no
+  batch plans supporting more than one.
+
+---
+
+## Batch-01 — Fact aggregate + AddFact/ListFacts use cases
+
+**Goal:** the smallest real vertical slice for a second bounded context —
+same role RegisterIdentity played for Identity: prove the `domains/`/
+`apps/` split (ADR-005) and a repository port work end to end for a
+domain other than Identity, before building anything on top.
+
+Design discussed with Prashant first (per his standing "architecture and
+design before code" instruction): content shape is discrete, self-
+contained Facts (not long-form Documents+Chunks, and not a hierarchical
+Topic structure) — closest fit to what a flashcard/quiz question will
+eventually be generated from one-to-one. First batch scope: create +
+list only, no search yet (Knowledge Search is a named responsibility in
+`docs/architecture/capabilities/Business Capability Map.md`, but nothing
+uses it yet). Persistence deliberately deferred — in-memory fake first,
+same order Identity followed with `InMemoryIdentityRepository` before
+`SqlAlchemyIdentityRepository` existed.
+
+- [✅] `domains/knowledge/` — mirrors `domains/identity/`'s exact shape:
+      `src/{aggregates,value_objects,events,exceptions,repositories}`,
+      `tests/` mirroring each.
+- [✅] Value objects: `FactId` (UUID wrapper, same shape as `IdentityId`),
+      `FactContent` (max 500 chars — flashcard/short-answer sized, not a
+      full article), `Topic` (free-text flat tag, not a hierarchy or its
+      own aggregate — same "don't model it until a use case needs it"
+      stance `RoleName` took).
+- [✅] `Fact` aggregate — id, content, topic, created_at. No state
+      machine (a Fact simply exists once added), no revision history, no
+      author/source field — none of those are asked for yet.
+      `Fact.create()` records a `FactAdded` domain event; equality by id,
+      not value, same convention every other aggregate/entity here
+      follows.
+- [✅] `FactRepository` port — `save`/`find_all` only, deliberately
+      minimal (no `find_by_id`, no `find_by_topic` yet — nothing needs
+      them). `InMemoryFactRepository` fake, contract-tested the same way
+      `IdentityRepository`'s fake is.
+- [✅] `apps/knowledge/` — `AddFact`/`ListFacts` use cases, same
+      thin-orchestration shape every Identity use case follows (no
+      business logic in the use case itself, all validation delegated to
+      the value objects). **No `composition.py` yet** — a composition
+      root's job is binding *real* adapters, and there's no real
+      `FactRepository` adapter to bind until persistence exists (same
+      sequencing `apps/identity/composition.py` followed, deferred twice
+      early in that domain's history).
+- [✅] Tests at every layer: value objects, aggregate, repository
+      contract, use cases — all in-memory, no database, no HTTP.
+
+**Deliberately not in this batch:** real Postgres persistence (a
+`roles`-table-style migration + SQLAlchemy adapter), HTTP endpoints, and
+any GUI — all explicitly deferred by Prashant's own scoping decision, to
+be picked up in later batches once this design has proven itself.
+
+**Closing note (2026-08-11, design-only, no code changed):** the
+architecture/design conversation that followed Batch-01 clarified the
+Knowledge Domain's full shape — Fact/Topic is one of two coexisting
+verticals (ADR-010 adds Document/Chunk for open query), and the two
+reinforce each other (ADR-011: shared vector index, cached questions,
+no-LLM fallback, confidence guard, promote-to-Fact). Batch-01 itself is
+unchanged and still correct as built; the new Batch-07 above (cache +
+fallback) is where ADR-011 actually touches this vertical's code. See
+`docs/architecture/domains/Domain Interactions.md` Examples 1, 4, 5 for
+the full flow diagrams this conversation produced.
+
+Not yet run — `pytest domains/knowledge apps/knowledge` needs a local
+confirmation before this batch is considered closed.

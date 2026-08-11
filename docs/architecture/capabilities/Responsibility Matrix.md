@@ -17,6 +17,7 @@ The matrix provides a quick reference for architectural decision-making and help
 | User Registration | 👤 Identity |
 | Authentication | 👤 Identity |
 | Authorization | 👤 Identity |
+| Fact Curation | 📖 Knowledge |
 | Knowledge Upload | 📖 Knowledge |
 | Document Processing | 📖 Knowledge |
 | Embedding Generation | 🤖 AI Intelligence |

@@ -15,7 +15,7 @@ Ownership ensures that responsibilities remain clear and that each capability ev
 | Capability | Owns | Does Not Own |
 |------------|------|--------------|
 | 👤 Identity | Users, Authentication, Roles | Learning, Questions |
-| 📖 Knowledge | Documents, Chunks, Metadata | User Profiles |
+| 📖 Knowledge | Facts, Topics, Documents, Chunks, Metadata | User Profiles, Embeddings/Vector Search (AI Intelligence) |
 | ❓ Question | Questions, Answers | Learning Progress |
 | 🎓 Learning | Study Plans, Sessions | Authentication |
 | 📝 Assessment | Quizzes, Flashcards | Knowledge Storage |

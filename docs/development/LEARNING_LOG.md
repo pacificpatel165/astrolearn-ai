@@ -12,6 +12,154 @@
 
 ---
 
+## Session 48 (continued, part 2) — 2026-08-11 — Closing the design arc: cross-talk between the two verticals
+
+Once the two-vertical split (ADR-010) was clear, Prashant asked for the
+two flows walked through in real detail — Generate Quiz/Flashcard and
+the open chat/query box — as domain flow diagrams. Writing them out end
+to end surfaced something the earlier discussion glossed over: I'd said
+Quiz/Flashcard generation "doesn't need an LLM," which was wrong for
+anything beyond the most bare-bones version — turning a Fact into a real
+question (especially with multiple-choice distractors) needs the LLM the
+same way the open-query path does. The actual difference between the two
+flows isn't "LLM vs. no LLM," it's *what feeds the LLM* and *how it's
+retrieved*: a cheap topic-tag filter over curated Facts, versus embedding
++ vector search over arbitrary ingested Chunks.
+
+That correction led somewhere useful: once both flows were drawn out
+properly, five concrete ways the two verticals could reinforce each
+other instead of staying fully separate became obvious — cache generated
+questions instead of re-asking the LLM for the same Fact, a no-LLM
+templated fallback for when quota's out, a confidence guard on
+open-query answers (skip the LLM below a similarity threshold rather
+than let it guess), embedding Facts into the *same* vector index as
+Chunks so an open query can land a guaranteed-correct Fact hit instead
+of only ever getting an LLM-composed one, and a promote-to-Fact
+workflow letting a good chat answer become a permanent curated Fact.
+Prashant confirmed all five are worth building in — recorded as
+ADR-011, with the "why not just keep them fully separate" alternative
+written up and rejected for real reasons (repeated LLM calls, no
+degrade path, no confidence signal, no way for good answers to become
+reusable content), not just because more features sounded nice.
+
+**Documented, no code yet:** `Domain Interactions.md` gained three new
+flow diagrams (open query refined, Quiz/Flashcard generation, and the
+cross-talk diagram itself) alongside the two that already existed.
+`MASTER_PROGRESS.md`'s batch plans for both verticals got extended with
+where each of the five points actually lands (Vertical A Batch-07 for
+caching/fallback; Vertical B Batches 04/05/07 for indexing, the
+confidence guard, and promotion). Batch-01's own section got a closing
+note pointing forward to this, deliberately without rewriting anything
+that was already built and correct.
+
+Next real decision: which vertical to start coding first — Fact/Topic
+Batch-02 (persistence, picks up where Batch-01 left off) or the
+Document/Chunk vertical's own Batch-01 design discussion (chunking
+strategy, ingestion format — not yet had, same as this whole arc
+started by *not* skipping that discussion for Fact/Topic either).
+
+---
+
+## Session 48 (continued) — 2026-08-11 — Correcting course: Fact/Topic isn't the whole Knowledge Domain
+
+Same session as the entry below, continued after Batch-01 shipped. I
+answered Prashant's "are we covering everything" question by proposing
+ADR-009 — replacing the originally documented Documents/Chunks scope
+with Facts/Topics — and, once he picked "Facts is the real design;
+update the docs," went ahead and edited four architecture docs plus
+wrote the ADR in the same turn.
+
+**That moved faster than his actual understanding.** His next message
+made clear the framing was wrong: he asked specifically why "Document
+Processing" disappeared from the Responsibility Matrix, and stated
+plainly that his original intent was literally "upload a document and
+process it in chunks" — not a hand-curated Fact list. He also asked me
+to stop and explain before changing anything further, which I did.
+
+**The real gap in ADR-009's original reasoning:** it optimized for one
+half of the product goal (Quiz/Flashcard generation, where Fact genuinely
+fits well) and silently dropped the other half — open-ended learner
+querying ("anybody can query their Astronomy question... if somebody
+cannot query in a wider perspective then what is the use of LLM?"). A
+fixed, hand-authored Fact list cannot serve open querying at any size;
+that requires retrieval over ingested content, which is what Documents/
+Chunks are for. The two aren't alternatives — they're different tools
+for different halves of the goal.
+
+**Resolution, reached through discussion rather than another single
+AskUserQuestion pick:** Fact/Topic and Document/Chunk become two
+parallel, coexisting verticals in the Knowledge Domain — Fact/Topic
+(ADR-009, unchanged) feeds Quiz/Flashcard; Document/Chunk (new,
+ADR-010) feeds open query, with embedding generation and vector search
+explicitly staying in AI Intelligence, not Knowledge, consistent with
+how Question Generation is already split from AI Intelligence's
+assistance elsewhere in these docs.
+
+**Process lesson, worth naming plainly:** an `AskUserQuestion` selection
+answers the specific question asked, not everything adjacent to it. "Facts
+is the real design; update the docs" was a real answer to "how should we
+resolve this specific divergence," but I treated it as license to act on
+four files and a new ADR immediately, rather than checking the concrete
+consequence (losing "Document Processing" as a named responsibility)
+against what Prashant actually wanted before writing it down. Explaining
+the reasoning *before* editing docs — which is what happened once he
+pushed back — is the safer order for any change that reinterprets
+previously agreed scope, not just this one.
+
+`Domain Model.md`, `Business Capability Map.md`, `Capability
+Ownership.md`, `Responsibility Matrix.md`, `MASTER_PROGRESS.md`, and
+`ADR-009.md` (via a same-day Refinement section, not a rewrite) all
+updated; `ADR-010.md` added. Next: the Document/Chunk vertical needs its
+own architecture-before-code discussion — chunking strategy and
+ingestion format aren't decided yet — before any batch plan for it gets
+numbered for real.
+
+---
+
+## Session 48 — 2026-08-11 — Knowledge Domain kickoff: the second bounded context
+
+The first session working outside Identity since this whole project
+started. The interesting question wasn't "what does a Fact look like" —
+it was whether the patterns learned building Identity (ADR-005's
+`domains/`/`apps/` split, ports satisfied structurally, value objects
+that validate themselves, thin use cases, defer persistence until the
+domain shape has settled) actually *generalize*, or whether they were
+secretly Identity-shaped and would need rework for a second domain.
+
+They generalized cleanly. `FactId` is `IdentityId` with the names
+changed; `FactContent`/`Topic` are `RoleName`/`Description` with the
+names changed; `Fact.create()` records an event and gets pulled the same
+way `Identity.create()` does; `FactRepository` is `IdentityRepository`
+with two methods instead of six. Nothing about the *shape* needed
+rethinking — only the actual domain content (what fields, what
+invariants) needed real design attention, which is exactly the point of
+having settled architecture: the boilerplate-shaped decisions stop being
+decisions at all, and the whole conversation with Prashant before
+writing any code could focus on what a Fact actually is (a discrete,
+flashcard-sized piece of content, not a Document+Chunks pair), not on
+where files go.
+
+**Scoping discipline carried over too, deliberately.** Same as
+Batch-39a's narrow scope (repository only, not the retrofit, not the
+GUI), this first Knowledge batch stopped at domain + use cases,
+in-memory only — no real Postgres table, no HTTP endpoint, no GUI.
+`apps/knowledge/` doesn't even have a `composition.py` yet, matching the
+exact reasoning `apps/identity/composition.py` itself gave for being
+deferred twice early on: a composition root's job is binding real
+adapters, and there isn't one yet. Building all four layers (domain,
+persistence, API, GUI) in one sitting for a design that's less than a
+day old would have meant re-doing at least one of them once the shape
+proved wrong under real use — cheaper to let the design sit at the
+domain/use-case layer, provable by tests alone, before committing to a
+schema.
+
+Next: real persistence for Facts (probably following the exact
+`roles`-table playbook — port already has the shape a SQLAlchemy adapter
+needs), then an HTTP surface, then GUI — in whatever order Prashant
+wants to tackle next.
+
+---
+
 ## Session 47 — 2026-08-10 — Nav polish, the admin dashboard, and starting Role management for real
 
 A long session, four real pieces of work: closing out Batch-38b's rough

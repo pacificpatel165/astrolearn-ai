@@ -53,6 +53,7 @@ The Architecture Decision Records are grouped into the following categories:
 | **Foundation** | ADR-001 → ADR-004 | Establish the architectural philosophy and long-term direction of AstroLearn AI. |
 | **Structural** | ADR-005 → ADR-006 | Define how the codebase and business capabilities are organized. |
 | **Infrastructure** | ADR-007 → ADR-008 | Govern the design and interaction of infrastructure capabilities. |
+| **Domain Modeling** | ADR-009 → ADR-011 | Record decisions about a specific domain's internal model, where it diverges from earlier planning docs. |
 
 This categorization helps contributors understand which decisions define the project's core architecture and which refine its implementation.
 
@@ -70,6 +71,9 @@ This categorization helps contributors understand which decisions define the pro
 | ADR-006 | Shared Kernel Only When Needed | ✅ Accepted |
 | ADR-007 | Infrastructure Public Package Contracts | ✅ Accepted |
 | ADR-008 | Infrastructure Exception Translation | ✅ Accepted |
+| ADR-009 | Knowledge Domain Models Discrete Facts, Not Documents/Chunks | ✅ Accepted (refined same day) |
+| ADR-010 | Knowledge Domain Adds a Document/Chunk Vertical for Open-Ended Query | ✅ Accepted |
+| ADR-011 | Cross-Talk Between the Fact/Topic and Document/Chunk Verticals | ✅ Accepted |
 
 ---
 

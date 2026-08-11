@@ -63,11 +63,21 @@ Responsible for:
 
 Responsible for:
 
-- Documents
-- Knowledge ingestion
+- Facts (discrete, self-contained pieces of knowledge) — for Quizzes/Flashcards
+- Topic-based organization
+- Documents (uploaded/ingested source content) — for open-ended query/search
+- Chunking (splitting a Document into retrieval-sized pieces)
 - Knowledge indexing
 - Search
-- Knowledge organization
+
+> **Revised 2026-08-11 (ADR-009), corrected same day (ADR-010):** Facts
+> and Documents/Chunks are two coexisting verticals, not alternatives.
+> Facts are added directly (one at a time, via an Admin-facing
+> form/endpoint) and feed Quiz/Flashcard generation. Documents are
+> uploaded and split into Chunks to support open-ended learner queries,
+> which a fixed Fact list can't cover. Embedding generation and vector
+> search over Chunks are owned by AI Intelligence, not Knowledge — see
+> ADR-009 and ADR-010 for the full rationale.
 
 ---
 
