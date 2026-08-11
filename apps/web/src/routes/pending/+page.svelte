@@ -85,7 +85,11 @@
 	// not hidden: a real "manage any identity" admin screen is future
 	// work, same as Role management (see MASTER_PROGRESS.md).
 	async function handleReject(id: string, email: string) {
-		if (!confirm(`Reject the registration for ${email}? This can be undone later, but not from this screen.`)) {
+		if (
+			!confirm(
+				`Reject the registration for ${email}? This can be undone later, but not from this screen.`
+			)
+		) {
 			return;
 		}
 
@@ -95,8 +99,7 @@
 			await authedFetch(`/identities/${id}/deactivate`, { method: 'POST' });
 			pending = (pending ?? []).filter((identity) => identity.id !== id);
 		} catch (error) {
-			errorMessage =
-				error instanceof ApiError ? error.message : 'Could not reject this identity.';
+			errorMessage = error instanceof ApiError ? error.message : 'Could not reject this identity.';
 		} finally {
 			busyId = null;
 		}

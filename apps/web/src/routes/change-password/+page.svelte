@@ -21,10 +21,7 @@
 	// helper keeps the 401 as an ordinary in-page `ApiError`.
 	import { resolve } from '$app/paths';
 	import { apiFetch, ApiError } from '$lib/api/client';
-	import {
-		getCurrentIdentity,
-		isCurrentIdentityLoaded
-	} from '$lib/auth/current-identity.svelte';
+	import { getCurrentIdentity, isCurrentIdentityLoaded } from '$lib/auth/current-identity.svelte';
 
 	const identity = $derived(getCurrentIdentity());
 	const loaded = $derived(isCurrentIdentityLoaded());

@@ -112,7 +112,9 @@
 		{#if expanded}
 			<h1 class="card__title">🔭 Welcome to AstroLearn&nbsp;AI ✨</h1>
 			<p class="card__tagline">🌌 Explore the cosmos, one lesson at a time 🌠</p>
-			<p class="muted">A learning assistant for astronomy, built as a hands-on Domain-Driven Design project:</p>
+			<p class="muted">
+				A learning assistant for astronomy, built as a hands-on Domain-Driven Design project:
+			</p>
 			<ul class="card__offerings muted">
 				<li>🪐 Quizzes</li>
 				<li>🃏 Flashcards</li>

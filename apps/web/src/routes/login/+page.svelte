@@ -77,8 +77,8 @@
 
 		{#if justRegistered}
 			<p class="alert alert-info">
-				Registration submitted. An admin needs to approve your account before you can log in —
-				check back soon.
+				Registration submitted. An admin needs to approve your account before you can log in — check
+				back soon.
 			</p>
 		{/if}
 

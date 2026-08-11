@@ -13,10 +13,7 @@
 	// only this one — this page's job narrows to just showing the
 	// caller's own profile.
 	import { resolve } from '$app/paths';
-	import {
-		getCurrentIdentity,
-		isCurrentIdentityLoaded
-	} from '$lib/auth/current-identity.svelte';
+	import { getCurrentIdentity, isCurrentIdentityLoaded } from '$lib/auth/current-identity.svelte';
 	import { statusBadgeClass } from '$lib/status';
 	import { roleBadgeClass } from '$lib/role';
 

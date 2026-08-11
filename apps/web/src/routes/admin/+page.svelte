@@ -126,8 +126,7 @@
 			await authedFetch(`/identities/${id}`, { method: 'DELETE' });
 			identities = (identities ?? []).filter((row) => row.id !== id);
 		} catch (error) {
-			errorMessage =
-				error instanceof ApiError ? error.message : 'Could not delete this identity.';
+			errorMessage = error instanceof ApiError ? error.message : 'Could not delete this identity.';
 		} finally {
 			busyId = null;
 		}

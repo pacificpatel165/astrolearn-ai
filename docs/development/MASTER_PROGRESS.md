@@ -2037,12 +2037,11 @@ closes the full Batch-39a–39d Role-management arc.**
 
 ## Next Task
 
-➡ Knowledge Batch-05 — Admin GUI for Facts (add-a-Fact form + full
-  list). Batch-02 (persistence), Batch-03 (HTTP endpoints), and
-  Batch-04 (topic-aware querying) all done and verified. Sequencing
-  decision (2026-08-11): finish Vertical A (Fact/Topic) completely —
-  Knowledge → AI Intelligence → Assessment → GUI — before starting
-  Vertical B (Document/Chunk) at all. See Milestone 5's "Batch Plan"
+➡ Knowledge Batch-06 — learner-facing browse-by-topic GUI (read-only).
+  Batch-02 through Batch-05 all done and verified. Sequencing decision
+  (2026-08-11): finish Vertical A (Fact/Topic) completely — Knowledge →
+  AI Intelligence → Assessment → GUI — before starting Vertical B
+  (Document/Chunk) at all. See Milestone 5's "Batch Plan"
   for the full
   three-domain sequence.
 
@@ -2074,7 +2073,7 @@ Intelligence (owns the LLM call) actually existing.
 | 02 | Real persistence — `facts` table (Alembic migration), `SqlAlchemyFactRepository`, `apps/knowledge/composition.py` | ✅ Done |
 | 03 | HTTP endpoints — `POST /facts` (Admin-only), `GET /facts` (any authenticated identity) | ✅ Done |
 | 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ✅ Done |
-| 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ⬜ Planned |
+| 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ✅ Done |
 | 06 | Learner-facing GUI — read-only browse-by-topic screen | ⬜ Planned |
 
 *AI Intelligence Domain (Milestone 8) — new domain, built from scratch here*
@@ -2408,3 +2407,66 @@ multi-topic tagging — a Fact still holds exactly one Topic (tracked gap,
 unchanged by this batch).
 
 Verified by Prashant (`pytest` green) — closed and committed.
+
+---
+
+## Batch-05 — Admin GUI: add-a-Fact form + full list
+
+**Goal:** the first Knowledge Domain screen — an Admin can add a Fact
+and see the full list, same role `/admin` played for Identity.
+
+- [✅] `apps/web/src/routes/facts/+page.svelte` — add-a-Fact form
+      (`POST /facts`) + full list (`GET /facts`, unfiltered — no topic
+      filter UI, that's Batch-06's job). No client-side route guard,
+      same pattern `/admin` already established — the API's 403 is what
+      actually enforces Admin-only for the add form; `GET /facts` is
+      open to any authenticated identity (Batch-03's access decision),
+      so a non-Admin visiting this page directly sees the list load,
+      only Add fails.
+- [✅] `apps/web/src/app.css` — `.field` styling extended to cover
+      `textarea` (first multi-line form field in the app).
+- [✅] `apps/web/src/lib/components/Nav.svelte` — Facts link, Admin-gated,
+      alongside Pending approvals / Admin dashboard.
+
+**Fixed during review, before this batch closed:**
+- `register/+page.svelte`'s `goto(resolve('/login') + '?registered=1')`
+  tripped `svelte/no-navigation-without-resolve` — concatenating onto
+  `resolve()`'s result loses the branded `ResolvedPathname` type the
+  lint rule checks for. Fixed to `resolve('/login?registered=1')` —
+  `resolve()` itself accepts a query string as part of its pathname
+  argument, no concatenation needed at all. Unrelated to this batch's
+  own code, caught while getting `npm run lint` clean.
+- `Nav.svelte`'s `<style>` block had `@import` (the Google Font) placed
+  *after* other rules — invalid CSS (`@import` must precede every other
+  statement); Vite/PostCSS warned on every recompile without hard-failing,
+  so it went unnoticed until now. Moved to the top of the block.
+- **`docker-compose.override.yml` was missing an `apps/knowledge` bind
+  mount.** The live-reload dev overlay (Batch-32) mounts `apps/api`,
+  `apps/identity`, `domains`, `infrastructure` into the running `api`
+  container — written before the Knowledge Domain existed, so
+  `apps/knowledge/` was never added. Once `apps/api/main.py` started
+  importing from `apps.knowledge.*` (Batch-03), the container was
+  running against whatever `apps/knowledge` was baked into its image at
+  build time (nothing — it didn't exist yet), causing `GET /docs` and
+  every request to fail with an empty response. Fixed by adding
+  `./apps/knowledge:/app/apps/knowledge` alongside the `apps/identity`
+  line; `docker compose up -d` (recreate, not just restart, since the
+  volume list itself changed) picked it up cleanly.
+
+**Tracked, not chased down today:** after the container recreation
+above, the first admin login attempt still failed and only succeeded
+after registering a Student first — no code-level dependency exists
+between the two (independent identities, independent flows), so this
+is most likely first-request-after-restart timing (uvicorn/DB pool
+still settling), not a real bug. Prashant's own call to revisit if it
+recurs rather than chase a possibly-transient issue now.
+
+No dedicated automated test for this page — matches the project's
+existing convention (no other route under `apps/web/src/routes/` has
+its own test file either, only `lib/` logic does). Verified manually:
+add a Fact (appears at the top of the list without reload), over-length
+content rejected with 422 inline, non-Admin sees the list but Add fails
+with 403.
+
+Verified by Prashant (manual GUI walkthrough, `npm run check`/`lint`/`test`
+all clean) — closed and committed.

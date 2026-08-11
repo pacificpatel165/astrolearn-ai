@@ -51,8 +51,7 @@
 	--radius: 8px;
 	--shadow: 0 1px 3px rgba(28, 28, 40, 0.08);
 
-	--font-sans:
-		system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 * {
@@ -168,7 +167,8 @@ a {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
 	font: inherit;
 	padding: var(--space-2) var(--space-3);
 	border: 1px solid var(--color-border);
@@ -177,8 +177,19 @@ a {
 	color: var(--color-text);
 }
 
+/* Batch-05 (Knowledge): first form with a multi-line field (Fact
+   content, up to 500 chars) — textarea needs its own resize/line-height
+   rules `input`/`select` never had to care about. `resize: vertical`
+   only, not both axes: letting a field get wider than the form's own
+   column just breaks the layout for no benefit. */
+.field textarea {
+	resize: vertical;
+	line-height: 1.5;
+}
+
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 1px;
 }

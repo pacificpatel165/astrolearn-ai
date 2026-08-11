@@ -26,6 +26,14 @@ services:
     volumes:
       - ./apps/api:/app/apps/api
       - ./apps/identity:/app/apps/identity
+      # Knowledge Domain (Batch-01 onward) added apps/knowledge/ after
+      # this override was first written — missing here meant the
+      # container fell back to whatever apps/knowledge/ was baked into
+      # the image at build time (nothing, since it didn't exist yet),
+      # so apps/api/main.py's import of apps.knowledge.routers/
+      # composition failed inside the container even though it worked
+      # fine on the host. Same reasoning as the apps/identity line above.
+      - ./apps/knowledge:/app/apps/knowledge
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
     # --reload-dir scopes uvicorn's file watcher to just the mounted

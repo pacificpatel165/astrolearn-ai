@@ -37,6 +37,7 @@
 					{#if identity.roles.includes('Admin')}
 						<a class="nav__link" href={resolve('/pending')}>Pending approvals</a>
 						<a class="nav__link" href={resolve('/admin')}>Admin dashboard</a>
+						<a class="nav__link" href={resolve('/facts')}>Facts</a>
 					{/if}
 				{/if}
 				<a class="nav__link" href={resolve('/change-password')}>Change password</a>
@@ -50,6 +51,13 @@
 </nav>
 
 <style>
+	/* Moved to the top of this block — CSS requires @import to precede
+	   every other statement (only @charset or an empty @layer may come
+	   first). It previously sat between .nav__inner and the brand rules
+	   below, which is invalid placement; Vite/PostCSS warned on every
+	   recompile but didn't hard-fail, so it went unnoticed until now. */
+	@import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Dancing+Script:wght@700&display=swap');
+
 	/* Batch-38b: was a solid var(--color-surface) (white) bar — with a
 	   full-page space illustration now behind every route (see app.css's
 	   body background), an opaque white bar at the top looked like a
@@ -95,8 +103,6 @@
 		flex-wrap: nowrap;
 		gap: var(--space-4);
 	}
-
-	@import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Dancing+Script:wght@700&display=swap');
 
 	/* Batch-38b follow-up #4: brand no longer wraps onto two lines
 	   ("AstroLearn" / "AI") when the row is tight — that happened
