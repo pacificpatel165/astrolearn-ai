@@ -3,6 +3,13 @@ Knowledge Application Use Cases.
 """
 
 from .add_fact import AddFact, AddFactRequest, AddFactResult
+from .import_facts import (
+    FactImportEntry,
+    ImportFacts,
+    ImportFactsRequest,
+    ImportFactsResult,
+    SkippedFactEntry,
+)
 from .list_facts import ListFacts, ListFactsResult
 from .list_facts_by_topic import (
     ListFactsByTopic,
@@ -15,6 +22,11 @@ __all__ = [
     "AddFact",
     "AddFactRequest",
     "AddFactResult",
+    "FactImportEntry",
+    "ImportFacts",
+    "ImportFactsRequest",
+    "ImportFactsResult",
+    "SkippedFactEntry",
     "ListFacts",
     "ListFactsResult",
     "ListFactsByTopic",

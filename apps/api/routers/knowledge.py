@@ -20,14 +20,25 @@ from sqlalchemy.orm import Session
 
 from apps.knowledge.composition import (
     build_add_fact,
+    build_import_facts,
     build_list_facts,
     build_list_facts_by_topic,
     build_list_topics,
 )
-from apps.knowledge.use_cases import AddFactRequest, ListFactsByTopicRequest
+from apps.knowledge.use_cases import (
+    AddFactRequest,
+    FactImportEntry,
+    ImportFactsRequest,
+    ListFactsByTopicRequest,
+)
 
 from ..dependencies import get_current_identity, get_db_session, require_admin
-from ..schemas.knowledge import AddFactRequestSchema, FactResponseSchema
+from ..schemas.knowledge import (
+    AddFactRequestSchema,
+    FactResponseSchema,
+    ImportFactEntrySchema,
+    ImportFactsResponseSchema,
+)
 
 router = APIRouter(tags=["facts"])
 
@@ -50,6 +61,37 @@ def add_fact(
     )
 
     return FactResponseSchema.from_fact(result.fact)
+
+
+@router.post(
+    "/facts/bulk",
+    response_model=ImportFactsResponseSchema,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def import_facts(
+    request: list[ImportFactEntrySchema],
+    session: Session = Depends(get_db_session),
+) -> ImportFactsResponseSchema:
+    """Bulk-import Facts from a JSON array of `{content, topic}` entries.
+    Admin-only, same access rule as `POST /facts`.
+
+    Batch-07: best-effort, not all-or-nothing — an invalid or duplicate
+    entry is skipped and reported individually; the rest of the file
+    still gets imported. 200, not 201: this isn't creating *the*
+    resource at this URI the way `POST /facts` does, it's a processing
+    operation that returns a summary report, so there's no single
+    `Location` header that would make sense.
+    """
+    use_case = build_import_facts(session)
+
+    entries = [
+        FactImportEntry(content=item.content, topic=item.topic) for item in request
+    ]
+
+    result = use_case.execute(ImportFactsRequest(entries=entries))
+
+    return ImportFactsResponseSchema.from_result(result)
 
 
 @router.get(

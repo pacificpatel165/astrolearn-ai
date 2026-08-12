@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from infrastructure.persistence import SqlAlchemyFactRepository
 
-from .use_cases import AddFact, ListFacts, ListFactsByTopic, ListTopics
+from .use_cases import AddFact, ImportFacts, ListFacts, ListFactsByTopic, ListTopics
 
 
 def build_add_fact(session: Session) -> AddFact:
@@ -30,6 +30,16 @@ def build_add_fact(session: Session) -> AddFact:
     repository = SqlAlchemyFactRepository(session)
 
     return AddFact(repository=repository)
+
+
+def build_import_facts(session: Session) -> ImportFacts:
+    """Wire a fully real ImportFacts use case for one unit of work.
+
+    Batch-07.
+    """
+    repository = SqlAlchemyFactRepository(session)
+
+    return ImportFacts(repository=repository)
 
 
 def build_list_facts(session: Session) -> ListFacts:

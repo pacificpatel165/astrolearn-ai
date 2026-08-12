@@ -82,6 +82,98 @@ class TestAddFactEndpoint:
         assert response.status_code == 422
 
 
+class TestBulkImportFactsEndpoint:
+    def test_admin_can_bulk_import_facts(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/facts/bulk",
+            json=[
+                {"content": "Mars has two moons.", "topic": "Mars"},
+                {"content": "Jupiter is the largest planet.", "topic": "Jupiter"},
+            ],
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["created"]) == 2
+        assert body["skipped"] == []
+
+    def test_invalid_entries_are_skipped_and_reported_not_rejected(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/facts/bulk",
+            json=[
+                {"content": "Mars has two moons.", "topic": "Mars"},
+                {"content": "", "topic": "Mars"},
+                {"content": "Jupiter is the largest planet.", "topic": ""},
+            ],
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["created"]) == 1
+        assert len(body["skipped"]) == 2
+        reasons = {entry["reason"] for entry in body["skipped"]}
+        assert reasons == {"invalid_content", "invalid_topic"}
+
+    def test_duplicate_of_an_existing_fact_is_skipped(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        client.post(
+            "/facts",
+            json={"content": "Mars has two moons.", "topic": "Mars"},
+            headers=_admin_headers(admin_token),
+        )
+
+        response = client.post(
+            "/facts/bulk",
+            json=[{"content": "  MARS has two moons. ", "topic": "Mars"}],
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["created"] == []
+        assert len(body["skipped"]) == 1
+        assert body["skipped"][0]["reason"] == "duplicate"
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.post(
+            "/facts/bulk", json=[{"content": "A fact.", "topic": "A topic."}]
+        )
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="non.admin.bulk-importer@example.com"
+        )
+
+        response = client.post(
+            "/facts/bulk",
+            json=[{"content": "A fact.", "topic": "A topic."}],
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 403
+
+    def test_returns_empty_result_for_an_empty_array(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/facts/bulk", json=[], headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"created": [], "skipped": []}
+
+
 class TestListFactsEndpoint:
     def test_admin_can_list_facts(self, client: TestClient, admin_token: str) -> None:
         add_response = client.post(

@@ -2129,6 +2129,7 @@ Intelligence (owns the LLM call) actually existing.
 | 04 | Topic-aware querying — filter facts by topic, `GET /topics` (distinct topic list) | ✅ Done |
 | 05 | Admin GUI — add-a-Fact form + full list, alongside the existing `/admin` identity screen | ✅ Done |
 | 06 | Learner-facing GUI — read-only browse-by-topic screen | ✅ Done |
+| 07 | Bulk Fact import — `POST /facts/bulk`, JSON upload from the Admin GUI | ✅ Done |
 
 *AI Intelligence Domain (Milestone 8) — new domain, built from scratch here*
 
@@ -2181,6 +2182,94 @@ coexisting vertical to cover that. Full rationale in
 section) and `docs/architecture/adr/ADR-010.md`. `Domain Model.md`,
 `Business Capability Map.md`, `Capability Ownership.md`, and
 `Responsibility Matrix.md` were all updated to describe both verticals.
+
+## Batch-07 (design) — Bulk Fact import via JSON upload
+
+**Raised by Prashant (2026-08-12):** manually adding Facts one at a
+time through the `/facts` form doesn't scale to actually populating a
+knowledge base — a real content-loading path is needed.
+
+**Design confirmed:**
+- `POST /facts/bulk` (new endpoint, Admin-only — same access rule as
+  `POST /facts`), body: a JSON array of `{content, topic}` objects.
+- New `ImportFacts` use case, not a loop calling the existing single
+  `AddFact` use case per entry — bulk-specific behavior (validation
+  reporting, dedupe) belongs in its own use case, not bolted onto the
+  one built for a single Fact.
+- **Best-effort import:** invalid entries (empty/over-length content or
+  topic) are skipped individually and reported with a reason; valid
+  entries are still created. Chosen over all-or-nothing so one typo in
+  a 50-Fact file doesn't block the other 49.
+- **Exact-content dedupe, case-insensitive + trimmed (Prashant,
+  2026-08-12):** an entry whose `content` — lowercased and stripped of
+  leading/trailing whitespace before comparing — matches an
+  already-existing Fact's content (same normalization applied), or
+  another entry earlier in the same file, is skipped as a duplicate and
+  reported. Not full fuzzy/semantic matching (see this batch's own
+  "explicitly deferred" note below) — just enough normalization to
+  catch copy-paste noise (a trailing space, a capitalized first letter)
+  without treating two differently-worded Facts as duplicates.
+  Implementation plan: call the existing `FactRepository.find_all()`
+  once at the start (no new repository method needed), build an
+  in-memory set of *normalized* existing content strings, and
+  check/grow that set per entry — avoids a query per entry. The stored
+  `Fact.content` itself stays exactly as submitted (normalization is
+  only applied for the comparison, never written to the database).
+- GUI: a "Bulk import" section on the Admin `/facts` page — pick a
+  `.json` file, read via `file.text()` + `JSON.parse()` client-side,
+  POST the parsed array directly (no multipart/file-upload handling
+  needed on the backend, since it's just JSON). Result shown as a
+  summary: created count, skipped entries with reasons.
+- **Explicitly deferred, not part of this batch:** CSV/other formats
+  (JSON only for now), fuzzy/near-duplicate detection (exact match
+  only), undo/rollback of a completed import.
+
+**Implementation (2026-08-12):**
+- `domains/knowledge/src/exceptions`, value objects — unchanged; no new
+  domain rule was needed, `ImportFacts` reuses `FactContent`/`Topic`'s
+  existing validation per entry.
+- `apps/knowledge/use_cases/import_facts.py` (new) —
+  `FactImportEntry`/`SkippedFactEntry`/`ImportFactsRequest`/
+  `ImportFactsResult`/`ImportFacts`. Calls `FactRepository.find_all()`
+  once up front (no new repository method), builds an in-memory set of
+  normalized (`.strip().lower()`) existing content strings, and grows
+  that set as entries are accepted — catches duplicates against
+  existing Facts *and* duplicates within the same uploaded file, in one
+  pass, no per-entry query.
+- `apps/knowledge/composition.py` — `build_import_facts(session)`.
+- `apps/api/schemas/knowledge.py` — `ImportFactEntrySchema` (no
+  `min_length=1`, unlike `AddFactRequestSchema` — an empty entry must
+  reach `ImportFacts` to be skipped-and-reported, not bounce the whole
+  request as a 422), `SkippedFactEntrySchema`, `ImportFactsResponseSchema`.
+- `apps/api/routers/knowledge.py` — `POST /facts/bulk` (Admin-only,
+  same access rule as `POST /facts`), body is a bare JSON array (not
+  wrapped in an object) so the GUI can POST a parsed file's contents
+  directly. Returns `200`, not `201` — this endpoint returns a summary
+  report, not "the" created resource at this URI.
+- `apps/web/src/routes/facts/+page.svelte` — new "Bulk import" section
+  between the single-Fact form and the full list: a file input reads
+  the selected `.json` file client-side (`file.text()` +
+  `JSON.parse()`, with its own "not valid JSON" / "not an array" error
+  messages before ever calling the API) and POSTs the parsed array
+  directly. Result renders as a summary line (created/skipped counts)
+  plus a table of skipped entries with their reason, using the same
+  `.table`/`.table-scroll` classes as the main Fact list. The file
+  input's value is reset after every attempt so re-selecting the same
+  file re-fires `change`.
+- Tests: `apps/knowledge/tests/test_import_facts.py` (use-case level,
+  in-memory repository — creation, per-reason skipping, duplicate
+  detection against existing Facts, duplicate detection within the same
+  file, case-insensitive/trimmed matching, empty-file edge case);
+  `apps/api/tests/test_facts_endpoints.py`'s new
+  `TestBulkImportFactsEndpoint` (real-Postgres integration — success,
+  mixed valid/invalid entries in one request, duplicate-of-existing,
+  401, 403, empty array).
+
+`data/facts-sample.json` (Prashant: moved into a new repo-root `data/`
+folder, kept as the home for sample/seed content going forward — 25
+real astronomy Facts across Solar System/planet/star/galaxy/etc.
+topics, produced alongside the design discussion) is ready to use as
+the first real import file via the new Bulk import section on `/facts`.
 
 ## Tracked Gaps — not covered by either vertical's current batch plan
 
