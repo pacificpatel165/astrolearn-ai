@@ -27,5 +27,21 @@ class LLMProviderError(AIIntelligenceDomainError):
     exception subclasses was responsible. `GroqLLMClient`/
     `GeminiLLMClient` each catch their own SDK's exceptions broadly and
     re-raise as this one, so nothing above the adapter layer needs to
-    import `groq`/`google.generativeai` exception types at all.
+    import `groq`/`google.genai` exception types at all.
+    """
+
+
+class MalformedLLMResponseError(AIIntelligenceDomainError):
+    """Raised when an LLM call succeeds, but its response can't be used
+    for what it was asked for — e.g. `GenerateQuizQuestion` (Batch-02)
+    asks for JSON in a specific shape and gets back something that
+    isn't valid JSON, or is missing the fields it needs.
+
+    Deliberately separate from `LLMProviderError` — that one means "the
+    call itself failed" (network, auth, timeout); this one means "the
+    call succeeded, but what came back isn't usable," a different
+    failure mode a caller may want to handle differently (e.g. retry
+    once with a stricter prompt, vs. give up immediately on a real
+    provider outage). No retry logic exists yet for either — same
+    "crude on purpose" scope this whole domain has had since Batch-01.
     """

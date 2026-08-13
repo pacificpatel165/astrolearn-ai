@@ -2083,20 +2083,23 @@ account survives afterward.
 
 ## Current Task
 
-➡ AI Intelligence Batch-01 closed. Knowledge Domain (Batch-01 through
-  Batch-07) and AI Intelligence Batch-01 are both done and verified —
+➡ AI Intelligence Batch-02 closed. Knowledge Domain (Batch-01 through
+  Batch-07) and AI Intelligence (Batch-01, Batch-02) are all done —
   see Milestone 5 and Milestone 8 below.
 
 ---
 
 ## Next Task
 
-➡ AI Intelligence Batch-02 — "generate a question from a Fact"
-  capability, the specific use case Assessment will call. Sequencing
-  decision (2026-08-11): finish Vertical A (Fact/Topic) completely —
-  Knowledge → AI Intelligence → Assessment → GUI — before starting
-  Vertical B (Document/Chunk) at all. See Milestone 5's "Batch Plan"
-  for the full three-domain sequence.
+➡ Assessment Batch-01 — `Quiz`/`Flashcard` aggregates,
+  `GenerateQuiz`/`GenerateFlashcard` use cases orchestrating Knowledge
+  (Facts by topic) + AI Intelligence (`GenerateQuizQuestion`/
+  `GenerateFlashcardFront`, Batch-02) — the collaboration Domain
+  Interactions.md's Example 4 describes. Sequencing decision
+  (2026-08-11): finish Vertical A (Fact/Topic) completely — Knowledge →
+  AI Intelligence → Assessment → GUI — before starting Vertical B
+  (Document/Chunk) at all. See Milestone 5's "Batch Plan" for the full
+  three-domain sequence.
 
 ---
 
@@ -2135,7 +2138,7 @@ Intelligence (owns the LLM call) actually existing.
 | Batch | Scope | Status |
 |-------|-------|--------|
 | 01 | Domain scaffold + LLM client — provider abstraction (Groq/Gemini, mirroring LightYear-AI's `llm_client.py` pattern, adapted as this domain's own port/adapter) | ✅ Done |
-| 02 | "Generate question from a Fact" capability — the specific use case Assessment calls (phrase a Fact as a quiz question + distractors, or as a flashcard front) | ⬜ Planned |
+| 02 | "Generate question from a Fact" capability — the specific use case Assessment calls (phrase a Fact as a quiz question + distractors, or as a flashcard front) | ✅ Done |
 
 *Assessment Domain (Milestone 7) — new domain, built from scratch here*
 
@@ -2863,6 +2866,108 @@ exists). No retries/backoff/streaming (matches LightYear-AI's own
 "crude on purpose" scope for its first slice). No `Prompt` value object
 (tracked above, under "Departures").
 
-Not yet verified by Prashant — pending `pytest`/`scripts.verify` and,
-optionally, a real key + `uv run python -m scripts.verify_ai_provider`
-spot-check.
+Verified by Prashant (`pytest`, 509 passed) — closed and committed.
+Same-day fix: `google.generativeai` → `google-genai` migration (see
+`gemini_llm_client.py`'s own docstring) and a `pyproject.toml`
+`filterwarnings` entry silencing a cosmetic `DeprecationWarning` from
+inside `google-genai` itself (a private CPython typing internal on
+Python 3.14, not this project's code — see that config entry's own
+comment).
+
+## Batch-02 — "Generate question from a Fact" capability
+
+**Goal:** the specific use case Assessment (not yet built) will call —
+Domain Interactions.md's Example 4: "for each Fact with no cached
+question → AI Intelligence → LLM available → phrase the Fact as a
+question + distractors."
+
+**Scope, confirmed with Prashant before coding:** the plan text named
+two distinct capabilities ("quiz question + distractors, **or** a
+flashcard front") — asked explicitly whether to build one now or both;
+answer was **both, as two separate use cases**, not a single
+capability trying to cover both shapes.
+
+**Design (shared by both use cases):**
+- Take raw strings (`fact_content: str`, `topic: str`), not a
+  `domains.knowledge.src.aggregates.Fact` — this domain has no
+  dependency on Knowledge's domain layer and shouldn't need one just to
+  build a prompt. The future Assessment use case that orchestrates
+  "get Facts from Knowledge, generate a question for each" is the one
+  place that talks to both domains.
+- The correct answer is always the caller's own `fact_content`, echoed
+  through unchanged — never derived from the LLM. Same "scored against
+  the Fact's known-correct content, no LLM involved in scoring, ever"
+  guarantee Example 4 describes; the LLM's only job is phrasing.
+
+**Built:**
+- [✅] `apps/ai_intelligence/use_cases/generate_flashcard_front.py` —
+      `GenerateFlashcardFrontRequest`/`Result`/`GenerateFlashcardFront`.
+      One LLM call, plain-text response, no parsing beyond
+      `.strip()` — `back` is `fact_content` verbatim.
+- [✅] `apps/ai_intelligence/use_cases/generate_quiz_question.py` —
+      `GenerateQuizQuestionRequest`/`Result`/`GenerateQuizQuestion`. A
+      real step up in complexity: the prompt asks for strict JSON
+      (`{"question": "...", "distractors": ["...", "...", "..."]}`),
+      and `_parse_response()` defensively parses it — strips a markdown
+      code fence if the model wrapped the JSON in one anyway (common
+      even when a prompt says "no markdown"), then validates the
+      question is a non-empty string and distractors is a list of
+      exactly 3 non-empty strings, raising `MalformedLLMResponseError`
+      (new exception, see below) on anything else.
+- [✅] `domains/ai_intelligence/src/exceptions` — new
+      `MalformedLLMResponseError`, deliberately separate from
+      `LLMProviderError`: one means "the call itself failed" (network,
+      auth, timeout), the other means "the call succeeded, but what
+      came back isn't usable" — a caller may reasonably want to handle
+      those two differently later (e.g. retry once vs. give up), even
+      though no retry logic exists yet for either.
+- [✅] `apps/ai_intelligence/composition.py` —
+      `build_generate_flashcard_front()`, `build_generate_quiz_question()`,
+      both just wiring `build_llm_client()` into the use case, same
+      pattern `build_generate_text()` already established.
+- [✅] Tests: `test_generate_flashcard_front.py` (LLM response used
+      verbatim as `front`, `back` always equals the caller's
+      `fact_content` regardless of what the LLM returns, prompt
+      contains the fact content and topic, whitespace stripped,
+      `LLMProviderError` propagates) and `test_generate_quiz_question.py`
+      (valid JSON parses correctly, `correct_answer` is always the
+      caller's `fact_content`, a markdown-fenced response still parses,
+      and five distinct malformed-response cases — invalid JSON, missing
+      `question`, wrong distractor count, an empty distractor, and a
+      provider-level failure — each raise the right exception). All via
+      `FakeLLMClient`, no real provider ever called.
+
+**Deliberately not in this batch:** no caching of generated questions
+(ADR-011 point 1) and no no-LLM templated fallback (ADR-011 point 2) —
+both explicitly Assessment's job (tracked as "Assessment Batch-05:
+cache generated questions + no-LLM fallback"), not this domain's. No
+HTTP endpoint (nothing user-facing calls these directly; Assessment
+will). No shared `PromptBuilder` abstraction — two use cases each with
+their own private `_build_prompt()` is simple enough to not need one
+yet; revisit if a third prompt-building use case makes the duplication
+actually annoying.
+
+**Fixed same day, before this batch closed:** a real Groq spot-check
+(`scripts.verify_ai_provider`-style manual call) returned a `question`
+that was a restated statement, not an actual question — e.g. "Mars is
+known for having at least one natural satellite..." instead of "How
+many moons does Mars have?". Valid text (flashcard) / valid JSON
+(quiz), so it passed every check that existed at the time; just not
+usable as a question. Fixed in both use cases the same way:
+- `_build_prompt()` in each now explicitly demands a question ending in
+  "?" and shows one concrete example (the quiz prompt's example is now
+  in the requested JSON shape itself, not prose).
+- `GenerateFlashcardFront.execute()` and `GenerateQuizQuestion`'s
+  `_parse_response()` both now also *validate* the response ends in
+  "?", raising `MalformedLLMResponseError` if not — trusting the prompt
+  instruction alone wasn't enough (real models don't always comply);
+  the parsing/validation layer is the actual enforcement, prompt
+  wording is only the first attempt.
+- Two new tests (one per use case) confirm a non-question response is
+  rejected rather than silently accepted.
+
+Verified by Prashant — real Groq spot-check via
+`build_generate_quiz_question()` returned a genuine question ("How
+many moons does Mars have?"), three plausible distractors, and
+`correct_answer` exactly the literal Fact content — closed and
+committed.

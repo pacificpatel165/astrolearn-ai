@@ -20,7 +20,7 @@ from domains.ai_intelligence.src.ports import LLMClient
 from infrastructure.ai_provider import GeminiLLMClient, GroqLLMClient, StubLLMClient
 from infrastructure.config import get_settings
 
-from .use_cases import GenerateText
+from .use_cases import GenerateFlashcardFront, GenerateQuizQuestion, GenerateText
 
 
 def build_llm_client() -> LLMClient:
@@ -59,3 +59,23 @@ def build_generate_text() -> GenerateText:
     llm_client = build_llm_client()
 
     return GenerateText(llm_client=llm_client)
+
+
+def build_generate_flashcard_front() -> GenerateFlashcardFront:
+    """Wire a fully real GenerateFlashcardFront use case.
+
+    Batch-02.
+    """
+    llm_client = build_llm_client()
+
+    return GenerateFlashcardFront(llm_client=llm_client)
+
+
+def build_generate_quiz_question() -> GenerateQuizQuestion:
+    """Wire a fully real GenerateQuizQuestion use case.
+
+    Batch-02.
+    """
+    llm_client = build_llm_client()
+
+    return GenerateQuizQuestion(llm_client=llm_client)
