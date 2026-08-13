@@ -40,6 +40,15 @@ RUN uv sync --frozen --no-dev
 # would bloat this image with an entirely unrelated toolchain).
 COPY apps/api/ apps/api/
 COPY apps/identity/ apps/identity/
+# Knowledge/AI Intelligence/Assessment added after this list was first
+# written — same gap docker-compose.override.yml's own comment already
+# documents for that overlay: each new apps/<domain>/ package has to be
+# added explicitly here too, or apps.api.main's import of it fails
+# inside the plain (non-override) build even though it works on the
+# host. Add the next one here the moment it's imported by apps/api.
+COPY apps/knowledge/ apps/knowledge/
+COPY apps/ai_intelligence/ apps/ai_intelligence/
+COPY apps/assessment/ apps/assessment/
 COPY apps/__init__.py apps/__init__.py
 COPY domains/ domains/
 COPY infrastructure/ infrastructure/

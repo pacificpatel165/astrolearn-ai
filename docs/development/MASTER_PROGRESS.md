@@ -3201,7 +3201,54 @@ configured (same as AI Intelligence Batch-02's own verification), not
 asserted on in the test suite. No GUI yet. No caching/no-LLM fallback
 (ADR-011 points 1-2, still tracked for a future "Assessment Batch-05").
 
-**Current task:** Assessment Batch-03 implemented, awaiting Prashant's
-`pytest` run and review.
-**Next task:** Assessment GUI (Learner-facing "Generate Quiz"/"Generate
-Flashcards" screens), then Batch-05's caching/no-LLM fallback.
+Verified by Prashant (`pytest` run after `scripts.format` reformatted a
+few files — no functional changes) — closed and committed.
+
+## Batch-04 — GUI: Generate Quiz/Flashcard buttons + topic picker
+
+**Built:**
+- [✅] `apps/web/src/routes/study/+page.svelte` (new) — same `GET
+      /topics` + pill-picker pattern `/topics` (Knowledge Batch-06)
+      already established, minus its "All" option (generation is always
+      scoped to exactly one topic — `GenerateQuiz`/`GenerateFlashcards`
+      both take a single `topic: str`, nothing for "All" to mean here).
+      Two independent "Generate quiz" / "Generate flashcards" buttons,
+      each disabled until a topic is selected, each with its own
+      loading/error/result panel — same "each async thing owns its own
+      state" pattern `/topics` uses for its topic list vs. fact list, so
+      generating one never blocks or clobbers the other.
+- [✅] Quiz results: each question renders collapsed by default with a
+      per-question "Reveal answer" toggle (correct answer + distractors
+      hidden until clicked) — a small UX call beyond just wiring the
+      endpoint, since a quiz that shows every answer immediately isn't
+      useful as a quiz.
+- [✅] Flashcard results: a grid of flip-on-click cards (front shown by
+      default, click reveals `back`) rather than a static two-column
+      list — closer to how a flashcard actually gets used.
+- [✅] Both panels surface a `skipped` count inline, plus a shared
+      "Skipped Facts" table underneath (content + reason, using a
+      `SKIP_REASON_LABEL` map same as `/facts`' bulk-import summary) —
+      same "the caller needs to see what was skipped, not just a
+      smaller-than-expected result" reasoning the backend's own
+      `SkippedFactResponseSchema` already carries through.
+- [✅] `apps/web/src/lib/components/Nav.svelte` — new "Study" link in
+      the sidebar's "Learn" group, right after "Browse topics".
+- [✅] No new global CSS — `.question-card`/`.flashcard`/
+      `.flashcard-grid` are component-scoped styles inside
+      `+page.svelte` itself (Svelte's default), everything else
+      (`.card`, `.topic-picker`/`.topic-pill`, `.btn`, `.alert`,
+      `.table`, `.badge`) reused from `app.css` as-is.
+
+**Deliberately not in this batch:** no persistence of which
+answers/flashcards a learner has already seen or gotten right — that's
+Learning Domain territory (progress tracking), not this batch's job.
+No "regenerate"/history of past quizzes — `POST /assessments/quiz`
+always generates a fresh one; nothing reads a previously generated Quiz
+back yet (Batch-02's repositories still have no `find_*` method).
+
+**Current task:** Assessment Batch-04 implemented, awaiting Prashant's
+manual click-through (a real LLM key is needed to see actual generated
+questions — under the dev `.env`'s `SKIP_LLM_CALLS` setting, every Fact
+will show as skipped, same as Batch-03's own HTTP test).
+**Next task:** Batch-05's caching/no-LLM fallback (ADR-011 points 1-2),
+or move on to the Learning Domain — undecided, pending Prashant's call.

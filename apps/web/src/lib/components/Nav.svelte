@@ -63,6 +63,13 @@
 				>
 					Browse topics
 				</a>
+				<a
+					class="sidebar__link"
+					class:sidebar__link--active={isCurrent('/study')}
+					href={resolve('/study')}
+				>
+					Study
+				</a>
 			</div>
 
 			{#if identity?.roles.includes('Admin')}

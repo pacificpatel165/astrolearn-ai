@@ -34,6 +34,14 @@ services:
       # composition failed inside the container even though it worked
       # fine on the host. Same reasoning as the apps/identity line above.
       - ./apps/knowledge:/app/apps/knowledge
+      # AI Intelligence and Assessment hit the exact same gap Knowledge's
+      # own comment above already describes — added here the moment
+      # Assessment's router (apps/api/routers/assessment.py) started
+      # importing apps.assessment.composition, which itself imports
+      # apps.ai_intelligence.composition. Add the next apps/<domain>/
+      # here too, the moment apps/api imports it.
+      - ./apps/ai_intelligence:/app/apps/ai_intelligence
+      - ./apps/assessment:/app/apps/assessment
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
     # --reload-dir scopes uvicorn's file watcher to just the mounted
