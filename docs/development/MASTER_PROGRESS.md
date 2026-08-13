@@ -3142,7 +3142,66 @@ shape as `FactModel`.
 repository, no HTTP endpoint, no GUI — same "one batch, one real slice"
 discipline every prior batch has followed.
 
-**Current task:** Assessment Batch-02 implemented, awaiting Prashant's
-`uv run alembic upgrade head` + `pytest` run and review.
-**Next task:** Assessment HTTP endpoints, then GUI, then Batch-05's
-caching/no-LLM fallback.
+Verified by Prashant (`pytest` run after `scripts.format` reformatted a
+few files — no functional changes) — closed and committed.
+
+## Batch-03 — HTTP endpoints: POST /assessments/quiz, /assessments/flashcards
+
+**Access, decided the same way Knowledge Batch-03's own docstring
+decided Facts' access:** both endpoints are open to any authenticated
+identity, not Admin-only — generating study material is a learner-facing
+action, not curation, same rule `GET /facts` already uses.
+
+**Built:**
+- [✅] `apps/api/schemas/assessment.py` — `GenerateForTopicRequestSchema`
+      (shared by both endpoints, just `topic: str`),
+      `QuizResponseSchema`/`QuizQuestionResponseSchema`,
+      `FlashcardResponseSchema`, `SkippedFactResponseSchema` (same shape
+      as Knowledge's `SkippedFactEntrySchema`), and the two top-level
+      `GenerateQuizResponseSchema`/`GenerateFlashcardsResponseSchema`
+      wrapping a result plus its `skipped` list.
+- [✅] `apps/api/routers/assessment.py` — `POST /assessments/quiz` (201 —
+      creates exactly one Quiz resource, same as `POST /facts`) and
+      `POST /assessments/flashcards` (200 — creates a *list* of
+      independent Flashcard resources, same "no single Location header
+      makes sense" reasoning `POST /facts/bulk` already established).
+      Both thin: parse → `build_generate_quiz`/`build_generate_flashcards`
+      → execute → project.
+- [✅] `apps/api/errors.py` — new `assessment_domain_error_handler` +
+      status map. `QuizMustHaveAtLeastOneQuestionError` → 422 (a
+      well-formed topic string that simply produces nothing generatable
+      — not 404, a topic isn't a looked-up-by-id resource; not 409, no
+      existing-state conflict). The three `Invalid*IdError`s mapped to
+      422 too, even though unreachable through today's two endpoints —
+      same "don't leave a future by-id endpoint falling through to the
+      generic 400 without a real decision" reasoning the Knowledge
+      handler already follows.
+- [✅] `apps/api/main.py` — registered the new handler + router.
+- [✅] `apps/api/tests/conftest.py` — `session` fixture teardown now also
+      clears `QuizModel`/`FlashcardModel`, same leak-into-the-next-test
+      guard every other table already has.
+- [✅] Tests: `apps/api/tests/test_assessment_endpoints.py` — 401 with no
+      token, 422 for an empty/no-Facts topic (quiz), 200 empty result
+      for a no-Facts topic (flashcards), and a non-Admin authenticated
+      caller succeeding at both (proving the access rule, not just that
+      *an* Admin can). One deterministic "real" generation test:
+      `.env.test` forces `SKIP_LLM_CALLS=true`, so a seeded Fact reaches
+      `StubLLMClient`, whose canned response never satisfies the "?"
+      validation — asserts the endpoint round-trips that into a 200
+      with an empty result and `reason: "malformed_response"` in
+      `skipped`, exercising the full real stack (HTTP → composition →
+      Knowledge → AI Intelligence → back) without a live provider key.
+
+**Deliberately not in this batch, and why no "happy path with real
+generated content" test exists:** these endpoints call through to AI
+Intelligence's real LLM client, and `pytest` always runs under
+`SKIP_LLM_CALLS=true` — a real Quiz/Flashcard with real questions can
+only be observed via a manual spot-check with a real provider key
+configured (same as AI Intelligence Batch-02's own verification), not
+asserted on in the test suite. No GUI yet. No caching/no-LLM fallback
+(ADR-011 points 1-2, still tracked for a future "Assessment Batch-05").
+
+**Current task:** Assessment Batch-03 implemented, awaiting Prashant's
+`pytest` run and review.
+**Next task:** Assessment GUI (Learner-facing "Generate Quiz"/"Generate
+Flashcards" screens), then Batch-05's caching/no-LLM fallback.

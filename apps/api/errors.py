@@ -53,6 +53,12 @@ from domains.identity.src.exceptions import (
     RoleNotEligibleForSelfRegistrationError,
     RoleNotFoundError,
 )
+from domains.assessment.src.exceptions import (
+    InvalidFlashcardIdError,
+    InvalidQuizIdError,
+    InvalidQuizQuestionIdError,
+    QuizMustHaveAtLeastOneQuestionError,
+)
 from domains.knowledge.src.exceptions import (
     InvalidFactContentError,
     InvalidFactIdError,
@@ -137,6 +143,51 @@ async def knowledge_domain_error_handler(
     relies on a KnowledgeDomainError-specific attribute.
     """
     status_code = _KNOWLEDGE_STATUS_BY_EXCEPTION.get(
+        type(exc), status.HTTP_400_BAD_REQUEST
+    )
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(exc) or exc.__class__.__name__},
+    )
+
+
+# Assessment Batch-03: separate hierarchy, separate handler + status map,
+# same "one seam per domain error hierarchy" reasoning as the Knowledge
+# handler above.
+#
+# Status choices, and why:
+# - QuizMustHaveAtLeastOneQuestionError -> 422 Unprocessable Entity: the
+#   request itself (a topic string) is well-formed, but that value
+#   produces nothing generatable — either the topic has no Facts, or
+#   every Fact failed generation (routers/assessment.py's own docstring).
+#   Not 404: a topic isn't a resource with an id this endpoint looked up
+#   and failed to find, it's an input value. Not 409: there's no
+#   existing-state conflict, just an unprocessable outcome for this
+#   input — same family as InvalidFactContentError above.
+# - InvalidQuizIdError, InvalidQuizQuestionIdError, InvalidFlashcardIdError
+#   -> 422: not reachable through today's two endpoints (neither takes an
+#   id), included so a future by-id endpoint doesn't fall through to the
+#   generic 400 fallback without a real mapping decision having been made.
+# - Anything else under AssessmentDomainError -> 400 Bad Request: same
+#   safe-fallback reasoning as the other two handlers.
+_ASSESSMENT_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    QuizMustHaveAtLeastOneQuestionError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidQuizIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidQuizQuestionIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidFlashcardIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+async def assessment_domain_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Translate any AssessmentDomainError into an HTTP response.
+
+    Same `Exception`-typed signature and same reasoning as the other two
+    handlers in this module.
+    """
+    status_code = _ASSESSMENT_STATUS_BY_EXCEPTION.get(
         type(exc), status.HTTP_400_BAD_REQUEST
     )
 

@@ -35,7 +35,9 @@ from infrastructure.config import get_settings
 from infrastructure.persistence import (
     Base,
     FactModel,
+    FlashcardModel,
     IdentityModel,
+    QuizModel,
     RoleModel,
     SqlAlchemyIdentityRepository,
 )
@@ -90,6 +92,10 @@ def session(engine: Engine) -> Iterator[Session]:
     # Knowledge Batch-03: facts now persist too (Batch-02's `facts`
     # table) — same leak-into-the-next-test risk as roles above.
     db_session.query(FactModel).delete()
+    # Assessment Batch-03: quizzes/flashcards now reachable over HTTP too
+    # (Batch-02's `quizzes`/`flashcards` tables) — same leak risk.
+    db_session.query(QuizModel).delete()
+    db_session.query(FlashcardModel).delete()
     db_session.commit()
     db_session.close()
 
