@@ -15,9 +15,9 @@ docs/architecture/domains/Domain Interactions.md's Example 4 describes,
 so it's the only package allowed to reach across two domains' apps/
 layers like this.
 
-No composition.py yet — same "nothing real to bind until a real
-adapter exists" sequencing every other domain's application layer in
-this codebase has followed (Knowledge through Batch-01, AI Intelligence
-never needed one for a Session at all). Batch-01 only has
+Batch-01 had no `composition.py` — nothing real to bind yet, only
 `InMemoryQuizRepository`/`InMemoryFlashcardRepository` test fakes.
+Batch-02 adds it, now that `SqlAlchemyQuizRepository`/
+`SqlAlchemyFlashcardRepository` exist — see `composition.py`'s own
+docstring.
 """

@@ -3070,8 +3070,79 @@ real to bind until a real adapter exists" sequencing Knowledge's own
 `apps/knowledge` followed from Batch-01 to Batch-02. No HTTP endpoint,
 no GUI. No caching/no-LLM-fallback (ADR-011 points 1-2, tracked above).
 
-**Current task:** Assessment Batch-01 implemented, awaiting Prashant's
-`pytest` run and review.
-**Next task:** Assessment Batch-02 (real persistence + composition
-root), then HTTP endpoints, then GUI, then Batch-05's caching/no-LLM
-fallback.
+Verified by Prashant (`pytest` run after `scripts.format` reformatted
+the new test files/use cases — no functional changes) — closed and
+committed.
+
+## Batch-02 — Persistence for generated Quiz/Flashcard content
+
+**Goal:** replace Batch-01's `InMemoryQuizRepository`/
+`InMemoryFlashcardRepository` test fakes with real Postgres-backed
+adapters, same sequencing Knowledge's own Batch-01 → Batch-02 followed.
+
+**Design decision:** `QuizModel` stores its `questions` as an embedded
+JSON snapshot, not a normalized `quiz_questions` table with a `quiz_id`
+foreign key. Same reasoning `IdentityModel.roles`'s own docstring
+already established: nothing in this codebase queries a `QuizQuestion`
+independently of its owning `Quiz` (it's an entity, not its own
+aggregate — see that entity's own docstring), so a relational table
+would model an access pattern no real use case needs yet. `Flashcard`
+has no such nested entity, so `FlashcardModel` is a flat row, same
+shape as `FactModel`.
+
+**Built:**
+- [✅] `infrastructure/persistence/models/quiz_model.py` — `QuizModel`
+      (`id`, `topic` indexed from the start — unlike `facts.topic`,
+      which waited for Knowledge Batch-04, Assessment already knows
+      it'll need topic-scoped queries and a JSON column can't be
+      cheaply indexed the way a normalized FK could — `questions: JSON`,
+      `created_at`).
+- [✅] `infrastructure/persistence/models/flashcard_model.py` —
+      `FlashcardModel`, flat row. `source_fact_id` is a plain
+      `String(36)`, not a foreign key into `facts.id` — Assessment
+      takes no hard persistence dependency on Knowledge's schema, same
+      boundary `Flashcard.source_fact_id: str`'s own docstring already
+      keeps at the domain layer.
+- [✅] `infrastructure/persistence/quiz_mapper.py` /
+      `flashcard_mapper.py` — same one-file-knows-both-shapes
+      convention as `fact_mapper.py`. `quiz_mapper.py`'s
+      `_questions_to_json`/`_questions_from_json` are the JSON-embedding
+      equivalent of `identity_mapper.py`'s `_roles_to_json`/
+      `_roles_from_json`.
+- [✅] `infrastructure/persistence/sqlalchemy_quiz_repository.py` /
+      `sqlalchemy_flashcard_repository.py` — `save()` only, matching
+      each port's own "nothing reads one back yet" scope. Same
+      insert-vs-update-by-primary-key-lookup shape as every other
+      repository adapter here, even though neither aggregate mutates
+      after creation today.
+- [✅] `alembic/versions/0005_create_quizzes_table.py` /
+      `0006_create_flashcards_table.py` — hand-written, matching the
+      models column-for-column, same no-live-connection-to-autogenerate
+      caveat as every prior migration. **Run `uv run alembic upgrade
+      head` before using these repositories against real Postgres.**
+- [✅] `apps/assessment/composition.py` — `build_generate_quiz(session)`/
+      `build_generate_flashcards(session)`. The one composition root in
+      this codebase that wires together *two other domains'*
+      composition roots at once —
+      `apps.knowledge.composition.build_list_facts_by_topic(session)`
+      and `apps.ai_intelligence.composition.build_generate_quiz_question()`/
+      `build_generate_flashcard_front()` (no session — no DB
+      unit-of-work) — alongside this domain's own real repository.
+- [✅] `infrastructure/persistence/models/__init__.py` /
+      `infrastructure/persistence/__init__.py` — both public APIs
+      (ADR-007) extended with the two new models/repositories.
+- [✅] Tests: `tests/infrastructure/persistence/test_sqlalchemy_quiz_repository.py` /
+      `test_sqlalchemy_flashcard_repository.py`, same non-hermetic,
+      skip-if-Postgres-unreachable pattern as
+      `test_sqlalchemy_fact_repository.py` — Protocol conformance,
+      save-then-reload round-trip (including the JSON `questions`
+      snapshot for Quiz), and save-twice-doesn't-duplicate.
+
+**Deliberately not in this batch:** no `find_*` methods on either
+repository, no HTTP endpoint, no GUI — same "one batch, one real slice"
+discipline every prior batch has followed.
+
+**Current task:** Assessment Batch-02 implemented, awaiting Prashant's
+`uv run alembic upgrade head` + `pytest` run and review.
+**Next task:** Assessment HTTP endpoints, then GUI, then Batch-05's
+caching/no-LLM fallback.
