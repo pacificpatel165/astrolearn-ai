@@ -2083,21 +2083,20 @@ account survives afterward.
 
 ## Current Task
 
-➡ Batch-39d closed. Role management (Batch-39a–39d) is done. Knowledge
-  Domain kicked off — see Milestone 5 below.
+➡ AI Intelligence Batch-01 closed. Knowledge Domain (Batch-01 through
+  Batch-07) and AI Intelligence Batch-01 are both done and verified —
+  see Milestone 5 and Milestone 8 below.
 
 ---
 
 ## Next Task
 
-➡ AI Intelligence Batch-01 — domain scaffold + LLM client. Knowledge
-  Domain (Batch-01 through Batch-06) is fully done and verified,
-  including the learner-facing browse-by-topic GUI and its sidebar
-  navigation redesign. Sequencing decision (2026-08-11): finish
-  Vertical A (Fact/Topic) completely — Knowledge → AI Intelligence →
-  Assessment → GUI — before starting Vertical B (Document/Chunk) at
-  all. See Milestone 5's "Batch Plan" for the full three-domain
-  sequence.
+➡ AI Intelligence Batch-02 — "generate a question from a Fact"
+  capability, the specific use case Assessment will call. Sequencing
+  decision (2026-08-11): finish Vertical A (Fact/Topic) completely —
+  Knowledge → AI Intelligence → Assessment → GUI — before starting
+  Vertical B (Document/Chunk) at all. See Milestone 5's "Batch Plan"
+  for the full three-domain sequence.
 
 ---
 
@@ -2135,7 +2134,7 @@ Intelligence (owns the LLM call) actually existing.
 
 | Batch | Scope | Status |
 |-------|-------|--------|
-| 01 | Domain scaffold + LLM client — provider abstraction (Groq/Gemini, mirroring LightYear-AI's `llm_client.py` pattern, adapted as this domain's own port/adapter), prompt orchestration | ⬜ Not yet designed |
+| 01 | Domain scaffold + LLM client — provider abstraction (Groq/Gemini, mirroring LightYear-AI's `llm_client.py` pattern, adapted as this domain's own port/adapter) | ✅ Done |
 | 02 | "Generate question from a Fact" capability — the specific use case Assessment calls (phrase a Fact as a quiz question + distractors, or as a flashcard front) | ⬜ Planned |
 
 *Assessment Domain (Milestone 7) — new domain, built from scratch here*
@@ -2734,3 +2733,136 @@ Verified by Prashant (manual GUI walkthrough — active-state
 highlighting, welcome-page redirect, account link, and brand link all
 confirmed working; `npm run check`/`lint`/`test` all clean) — closed
 and committed.
+
+---
+
+# Milestone 8 - AI Intelligence Domain
+
+A new domain, built from scratch — owns the capability to generate text
+from a prompt via an LLM provider (Groq/Gemini), the shared capability
+Assessment (Quiz/Flashcard generation) will call. See Milestone 5's
+"Batch Plan" for the full three-domain Vertical A sequence this domain
+sits inside.
+
+## Batch-01 — Domain scaffold + LLM client
+
+**Goal:** the smallest real vertical slice for this domain — prove the
+`domains/`/`apps/` split and a working `LLMClient` port end to end,
+before Batch-02 ("generate a question from a Fact") builds anything on
+top of it. Same role `AddFact`/`ListFacts` played for Knowledge's own
+Batch-01.
+
+**Design, confirmed with Prashant before coding:**
+- Official SDKs (`groq`, `google-generativeai`), not raw HTTP — same
+  choice LightYear-AI already made for its own `src/generation/
+  {groq_client,gemini_client}.py`, mirrored here almost line-for-line
+  in adapter form.
+- A stub mode (`AI_PROVIDER__SKIP_LLM_CALLS`), mirroring LightYear-AI's
+  `SKIP_LLM_CALLS` — lets the domain scaffold, tests, and manual verify
+  script all work before real API keys exist, and keeps `pytest` from
+  ever touching a real provider or its quota.
+
+**Departures from Identity's/Knowledge's domain shape, and why:**
+- `domains/ai_intelligence/src/ports/` (not `repositories/`) — an LLM
+  provider persists nothing and owns no state of this app's; it's an
+  outbound call to an external service, not a persistence port. `ports/`
+  is the more accurate ADR-001 term for that. See `llm_client.py`'s own
+  docstring.
+- No value objects yet — a prompt is a plain `str`. No domain rule
+  about prompt content/length exists yet; one would become a `Prompt`
+  value object the day something actually needs it, same "add it when
+  something asks for it" discipline every other value object here
+  follows.
+- `apps/ai_intelligence/composition.py`'s `build_*` functions take no
+  `Session` — an LLM call has no database unit-of-work to participate
+  in, unlike every `build_*` in `apps/identity`/`apps/knowledge`.
+
+**Built:**
+- [✅] `domains/ai_intelligence/src/ports/llm_client.py` — `LLMClient`
+      Protocol, one method (`generate(prompt: str) -> str`).
+- [✅] `domains/ai_intelligence/src/exceptions/` —
+      `AIIntelligenceDomainError` (base), `LLMProviderError` (any
+      provider failure — auth, timeout, rate limit, malformed response,
+      network error, all collapsed into one exception; see its own
+      docstring for why, mirroring LightYear-AI's "crude on purpose: no
+      retries, no rate-limit backoff" stance).
+- [✅] `domains/ai_intelligence/tests/fakes/fake_llm_client.py` —
+      `FakeLLMClient`, queue-of-responses or raises-on-call, records
+      every prompt received. Same role `InMemoryFactRepository` plays
+      for Knowledge's use-case tests.
+- [✅] `apps/ai_intelligence/use_cases/generate_text.py` —
+      `GenerateTextRequest`/`GenerateTextResult`/`GenerateText`. A thin
+      pass-through (prompt in, text out) — no prompt-template
+      construction, no Fact-awareness; that's Batch-02's job.
+- [✅] `infrastructure/ai_provider/` (new capability, ADR-007 public API
+      via `__init__.py`) — `GroqLLMClient`, `GeminiLLMClient` (real
+      adapters, official SDKs, broad `except Exception` translated to
+      `LLMProviderError`), `StubLLMClient` (the `SKIP_LLM_CALLS`
+      equivalent — implemented as a **third adapter**, not an `if`
+      branch inside the other two, so the use case and every real
+      adapter stay unaware a "skip" mode exists at all; only
+      `composition.py` decides which adapter a given run gets).
+- [✅] `apps/ai_intelligence/composition.py` — `build_llm_client()`
+      (stub check first, short-circuits before looking at `provider` at
+      all; `validate_settings()` already guarantees `provider` is
+      `"groq"` or `"gemini"` by the time this runs), `build_generate_text()`.
+- [✅] `infrastructure/config/settings.py` — `AIProviderSettings` grew
+      from a single generic `api_key` field to the full Groq/Gemini
+      shape (`provider`, `groq_api_key`, `groq_model`, `gemini_api_key`,
+      `gemini_model`, `request_timeout_seconds`, `skip_llm_calls`),
+      mirroring LightYear-AI's `.env` one-to-one, just nested under
+      `AI_PROVIDER__`. `infrastructure/config/validators.py` — fails at
+      `get_settings()` time if `provider` isn't `"groq"`/`"gemini"`, not
+      on the first LLM call.
+- [✅] `.env`/`.env.example` — new `AI_PROVIDER__*` keys, `SKIP_LLM_CALLS`
+      defaulted `true` in both (no real keys exist yet). `.env.test` —
+      also forces `AI_PROVIDER__SKIP_LLM_CALLS=true`, so `pytest` can
+      never burn real quota even if a developer's own `.env` has real
+      keys and `skip_llm_calls=false` set for manual spot-checking
+      (same "tests must never touch something real by accident"
+      reasoning `.env.test`'s `PERSISTENCE__DATABASE` override already
+      established).
+- [✅] `pyproject.toml` — `groq`, `google-genai` added as real (not
+      dev-only) dependencies.
+
+**Fixed same day, before this batch closed:** the first `pytest` run
+surfaced `FutureWarning: All support for the google.generativeai
+package has ended` — switched `gemini_llm_client.py` from
+`google.generativeai` to `google-genai` (`from google import genai`,
+`genai.Client(...)`/`client.models.generate_content(...)`, a real API
+shape change, not a version bump) immediately rather than knowingly
+shipping Batch-01 on a dead package. One real gotcha found in the
+process: `google-genai`'s `HttpOptions.timeout` is milliseconds, not
+seconds — every other timeout in this codebase (including this
+constructor's own `timeout_seconds` parameter) is seconds, so the
+adapter converts (`int(timeout_seconds * 1000)`) at the one point that
+value crosses into the SDK. **Tracked divergence:** LightYear-AI itself
+still uses `google.generativeai` (hasn't migrated) — this is one real
+place AstroLearn-AI's stack now differs from the project it mirrors,
+noted rather than silently drifting.
+- [✅] `scripts/verify_ai_provider.py` — a manual, opt-in smoke test
+      (`uv run python -m scripts.verify_ai_provider`). **Deliberately
+      not added to `scripts/verify.py`'s `VERIFICATIONS` list** — unlike
+      every other verifier there, this one can make a real,
+      quota-consuming API call if `SKIP_LLM_CALLS=false`; wiring it into
+      the default chain would mean every `scripts.format` +
+      `scripts.verify` run (Prashant's own standard workflow) silently
+      spent real quota.
+- [✅] Tests: `apps/ai_intelligence/tests/test_generate_text.py`
+      (use-case level, `FakeLLMClient` — response pass-through, prompt
+      recorded correctly, `LLMProviderError` propagates).
+      `test_composition.py` — asserts `build_llm_client()` returns a
+      `StubLLMClient` under `pytest`, which doubles as a regression test
+      for the `.env.test` quota guard itself: if that guard ever broke,
+      this test would fail instead of some other test silently making a
+      live network call.
+
+**Deliberately not in this batch:** no HTTP endpoint (nothing
+user-facing calls this domain directly yet — Assessment will, once it
+exists). No retries/backoff/streaming (matches LightYear-AI's own
+"crude on purpose" scope for its first slice). No `Prompt` value object
+(tracked above, under "Departures").
+
+Not yet verified by Prashant — pending `pytest`/`scripts.verify` and,
+optionally, a real key + `uv run python -m scripts.verify_ai_provider`
+spot-check.

@@ -1,0 +1,61 @@
+"""Composition Root for apps/ai_intelligence — wires real adapters
+together.
+
+Same role `apps/identity/composition.py`/`apps/knowledge/composition.py`
+play for their domains: the one file allowed to import concrete
+infrastructure classes (`infrastructure.ai_provider`) on behalf of this
+domain's application layer. `GenerateText` itself only ever depends on
+`LLMClient`, never on `infrastructure/` directly.
+
+Unlike `apps/identity`/`apps/knowledge`, `build_llm_client()` doesn't
+take a `Session` — an LLM provider call has no database unit-of-work to
+participate in, so there's nothing to scope per-request the way a
+SQLAlchemy session is. It reads `get_settings()` directly instead,
+same as any other process-wide (not per-request) configuration.
+"""
+
+from __future__ import annotations
+
+from domains.ai_intelligence.src.ports import LLMClient
+from infrastructure.ai_provider import GeminiLLMClient, GroqLLMClient, StubLLMClient
+from infrastructure.config import get_settings
+
+from .use_cases import GenerateText
+
+
+def build_llm_client() -> LLMClient:
+    """Wire the real LLMClient adapter selected by
+    `AI_PROVIDER__PROVIDER` — or the stub, if
+    `AI_PROVIDER__SKIP_LLM_CALLS=true`.
+
+    The stub check happens first and short-circuits: skipping means
+    "don't call any provider," not "call whichever provider is
+    configured, but pretend." `validate_settings()`
+    (infrastructure/config/validators.py) already guarantees `provider`
+    is one of the two known values by the time this runs, so no
+    `else`/fallback branch is needed here for an unrecognized provider.
+    """
+    settings = get_settings().ai_provider
+
+    if settings.skip_llm_calls:
+        return StubLLMClient()
+
+    if settings.provider == "groq":
+        return GroqLLMClient(
+            api_key=settings.groq_api_key,
+            model=settings.groq_model,
+            timeout_seconds=settings.request_timeout_seconds,
+        )
+
+    return GeminiLLMClient(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        timeout_seconds=settings.request_timeout_seconds,
+    )
+
+
+def build_generate_text() -> GenerateText:
+    """Wire a fully real GenerateText use case."""
+    llm_client = build_llm_client()
+
+    return GenerateText(llm_client=llm_client)

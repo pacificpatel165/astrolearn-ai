@@ -43,7 +43,38 @@ class VectorStoreSettings(BaseModel):
 
 
 class AIProviderSettings(BaseModel):
-    api_key: str
+    """AI Intelligence Batch-01: provider-agnostic LLM config, mirroring
+    LightYear-AI's `.env` shape (`GENERATION_PROVIDER`, `GROQ_*`,
+    `GEMINI_*`, `REQUEST_TIMEOUT_SECONDS`, `SKIP_LLM_CALLS`) one-to-one,
+    just nested under `AI_PROVIDER__` like every other section here.
+
+    No hardcoded fallback for `provider`/model names — same "config that
+    can change belongs only in .env" reasoning `AuthSettings.secret_key`
+    already follows; a stale code-level default silently drifting from
+    `.env.example` is exactly how LightYear-AI's model-deprecation bugs
+    happened (see that project's docs/decisions.md).
+
+    Groq is the intended default (`.env.example`, not this file) —
+    llama-3.1-8b-instant's 14,400 req/day free tier dwarfs Gemini's
+    real-world limits, confirmed there via a live 429, not the
+    higher number originally researched. Gemini stays wired up as the
+    fallback for occasional spot-checks. Both keys/models are always
+    read (not just the active provider's) so flipping `provider` in
+    `.env` needs no other code or config change.
+    """
+
+    provider: str
+    groq_api_key: str
+    groq_model: str
+    gemini_api_key: str
+    gemini_model: str
+    request_timeout_seconds: float
+    # Defaulted (unlike the fields above) since its absence has one
+    # obvious, safe meaning — "don't skip," i.e. make real calls — same
+    # reasoning `CorsSettings.allowed_origins` already gives for why an
+    # optional field here doesn't need a required, spelled-out `.env`
+    # entry.
+    skip_llm_calls: bool = False
 
 
 class LoggingSettings(BaseModel):

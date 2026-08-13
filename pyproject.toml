@@ -11,6 +11,18 @@ dependencies = [
     "colorlog>=6.11.0",
     "email-validator>=2.2.0",
     "fastapi>=0.115.0",
+    # AI Intelligence Batch-01: official SDKs, same choice LightYear-AI's
+    # src/generation/{groq_client,gemini_client}.py already made — see
+    # infrastructure/ai_provider/'s own docstrings for why SDKs over raw
+    # HTTP. google-genai, not google-generativeai — the first `pytest`
+    # run under this batch surfaced a real FutureWarning that Google has
+    # ended all support for google-generativeai; switched immediately,
+    # see infrastructure/ai_provider/gemini_llm_client.py's own
+    # docstring for the full story (LightYear-AI itself hasn't migrated
+    # yet, so this is one real difference from the project being
+    # mirrored).
+    "google-genai>=1.3.0",
+    "groq>=0.11.0",
     "psycopg[binary]>=3.3.4",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.2",
@@ -39,6 +51,19 @@ dev = [
 # for BaseSettings classes because it cannot infer that values are populated
 # from environment variables at runtime.
 # ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+filterwarnings = [
+    # AI Intelligence Batch-01: google-genai's own types.py touches a
+    # private CPython typing internal (_UnionGenericAlias) that Python
+    # 3.14 has started deprecating — third-party library code, not ours,
+    # and purely cosmetic (behavior is unaffected). Module-scoped, not a
+    # blanket DeprecationWarning ignore, so a real deprecation warning
+    # from our own code (or any other dependency) still surfaces
+    # normally. Safe to remove once google-genai ships a release that no
+    # longer references it.
+    "ignore::DeprecationWarning:google.genai.types",
+]
+
 [tool.mypy]
 plugins = ["pydantic.mypy"]
 
