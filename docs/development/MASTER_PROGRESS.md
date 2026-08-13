@@ -16,7 +16,7 @@
 | 4. Infrastructure | ⬜ |
 | 5. Knowledge Domain | 🚧 |
 | 6. Learning Domain | ⬜ |
-| 7. Assessment Domain | ⬜ |
+| 7. Assessment Domain | 🚧 |
 | 8. AI Intelligence | ⬜ |
 | 9. Integration Domain | ⬜ |
 | 10. Deployment | ⬜ |
@@ -2971,3 +2971,107 @@ Verified by Prashant — real Groq spot-check via
 many moons does Mars have?"), three plausible distractors, and
 `correct_answer` exactly the literal Fact content — closed and
 committed.
+
+---
+
+# Milestone 9 - Assessment Domain
+
+## Batch-01 — Quiz/Flashcard aggregates + GenerateQuiz/GenerateFlashcard use cases
+
+**Goal:** Assessment's first batch, and the first use case in this
+codebase that orchestrates two other domains at once — Knowledge
+(`ListFactsByTopic`) and AI Intelligence (`GenerateQuizQuestion`/
+`GenerateFlashcardFront`) — the flow
+docs/architecture/domains/Domain Interactions.md's Example 4 describes,
+minus that example's cache-check and no-LLM templated-fallback steps
+(ADR-011 points 1-2), which stay tracked as a future "Assessment
+Batch-05: cache generated questions + no-LLM fallback" batch, not part
+of this first slice.
+
+**Design, confirmed with Prashant before coding (asked in chat after an
+AskUserQuestion tool call was rejected):**
+1. **Aggregate shape — asymmetric, not symmetric.** `Quiz` is one
+   multi-question aggregate holding many `QuizQuestion` entities;
+   `Flashcard` is many independent single-card aggregates, one per
+   Fact — not a matching `FlashcardSet`. Mirrors how `Topic` is already
+   just a tag on `Fact` in Knowledge, not its own aggregate: a quiz is
+   naturally one thing a learner takes and gets scored on as a whole; a
+   flashcard is naturally one independent card reviewed on its own.
+2. **Uncapped, one question/card per Fact.** No count/limit parameter.
+3. **Best-effort, not fail-fast.** A Fact that fails generation (either
+   `LLMProviderError` or `MalformedLLMResponseError`) is skipped and
+   reported, not allowed to abort the whole batch — same pattern
+   `ImportFacts` already established for Knowledge's own bulk operation.
+
+**Built:**
+- [✅] `domains/assessment/src/` — full domain scaffold: `QuizId`/
+      `QuizQuestionId`/`FlashcardId` value objects (UUID wrappers, same
+      shape as `FactId`); `AssessmentDomainError` base plus the three
+      `Invalid*IdError`s and `QuizMustHaveAtLeastOneQuestionError` (same
+      "not a smaller version of the thing, just not the thing"
+      reasoning as `IdentityMustHaveAtLeastOneRoleError` — Flashcard has
+      no equivalent invariant, since it's a single card per aggregate,
+      not a collection); `QuizGenerated`/`FlashcardGenerated` domain
+      events (same accumulate-then-drain `pull_domain_events()` pattern
+      as every other aggregate); `QuizQuestion` entity (has its own id,
+      but only ever reached through its owning `Quiz`, same relationship
+      `Permission` has to `Role`); `Quiz`/`Flashcard` aggregates;
+      `QuizRepository`/`FlashcardRepository` ports (`save` only for
+      now — no read method exists yet since nothing reads a Quiz/
+      Flashcard back this batch, same "add it when something asks for
+      it" discipline `FactRepository` follows).
+- [✅] **Deliberate departure:** no `QuestionText`/`AnswerText` value
+      object wrapping the question/answer/distractor strings the way
+      Knowledge wraps content in `FactContent`. That text already passes
+      through validation once, at the point it's produced (Knowledge's
+      `Topic.from_string`/`FactContent.from_string`, AI Intelligence's
+      "?"-ending check) before Assessment ever sees it — documented in
+      `domains/assessment/src/value_objects/__init__.py`'s own docstring
+      as a decision, not an oversight.
+- [✅] `apps/assessment/use_cases/generate_quiz.py` — `GenerateQuiz`:
+      Knowledge lookup → per-Fact AI Intelligence call (best-effort
+      skip on either exception type, distinct `SkipReason` per type,
+      same reasoning AI Intelligence itself keeps the two exceptions
+      separate) → `Quiz.create()` → `QuizRepository.save()`. Raises
+      `QuizMustHaveAtLeastOneQuestionError` (not caught) if the topic
+      has no Facts or every Fact fails generation — a Quiz is
+      meaningless with zero questions, so this is a real error for the
+      caller to handle, not a silently empty result.
+- [✅] `apps/assessment/use_cases/generate_flashcards.py` —
+      `GenerateFlashcards` (named plural, not matching the batch title's
+      singular "GenerateFlashcard" — one call creates many independent
+      aggregates, same "one call, many aggregates" naming precedent
+      `ImportFacts` set over `AddFact`). Same shape as `GenerateQuiz`,
+      one structural difference: no "at least one" invariant, so a topic
+      where everything fails generation just returns an empty
+      `flashcards` list alongside a full `skipped` list.
+- [✅] `apps/assessment/__init__.py` — documents this package as the one
+      place in the codebase allowed to import from two other domains'
+      `apps/` layers at once, and why (`ListFactsByTopic`/
+      `GenerateQuizQuestion`/`GenerateFlashcardFront` were all
+      deliberately built to take/return plain values for exactly this
+      reason, per their own docstrings).
+- [✅] Tests: domain layer (`Quiz.create`/`Flashcard.create`/
+      `QuizQuestion.create`, all three ids, both repository contracts
+      against in-memory fakes, `QuizMustHaveAtLeastOneQuestionError`) and
+      application layer (`test_generate_quiz.py`/`test_generate_flashcards.py`,
+      wiring the *real* `ListFactsByTopic`/`GenerateQuizQuestion`/
+      `GenerateFlashcardFront` against `InMemoryFactRepository`/
+      `FakeLLMClient` at the boundary — same "fake only the ports" shape
+      `ImportFacts`'s own end-to-end test follows one domain down):
+      one-question/card-per-Fact, correct-answer/back always the Fact's
+      own content, saved to the repository, per-reason skip on
+      malformed response and on provider error, topic-filtering, and the
+      empty/all-failed edge cases for both use cases.
+
+**Deliberately not in this batch:** no `SqlAlchemyQuizRepository`/
+`SqlAlchemyFlashcardRepository`, no `composition.py` — same "nothing
+real to bind until a real adapter exists" sequencing Knowledge's own
+`apps/knowledge` followed from Batch-01 to Batch-02. No HTTP endpoint,
+no GUI. No caching/no-LLM-fallback (ADR-011 points 1-2, tracked above).
+
+**Current task:** Assessment Batch-01 implemented, awaiting Prashant's
+`pytest` run and review.
+**Next task:** Assessment Batch-02 (real persistence + composition
+root), then HTTP endpoints, then GUI, then Batch-05's caching/no-LLM
+fallback.

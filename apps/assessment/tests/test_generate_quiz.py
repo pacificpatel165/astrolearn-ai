@@ -1,0 +1,157 @@
+"""End-to-end test for the GenerateQuiz use case.
+
+Wires real `ListFactsByTopic` (Knowledge) and real `GenerateQuizQuestion`
+(AI Intelligence) against test fakes at the boundary — `InMemoryFactRepository`
+and `FakeLLMClient` — the same "wire the real use cases, fake only the
+ports" shape `ImportFacts`'s own end-to-end test follows one domain down.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from apps.ai_intelligence.use_cases import GenerateQuizQuestion
+from apps.assessment.use_cases import GenerateQuiz, GenerateQuizRequest
+from apps.knowledge.use_cases import ListFactsByTopic
+from domains.ai_intelligence.src.exceptions import LLMProviderError
+from domains.ai_intelligence.tests.fakes.fake_llm_client import FakeLLMClient
+from domains.assessment.src.exceptions import QuizMustHaveAtLeastOneQuestionError
+from domains.assessment.tests.repositories.in_memory_quiz_repository import (
+    InMemoryQuizRepository,
+)
+from domains.knowledge.src.aggregates import Fact
+from domains.knowledge.src.value_objects import FactContent, Topic
+from domains.knowledge.tests.repositories.in_memory_fact_repository import (
+    InMemoryFactRepository,
+)
+
+_VALID_JSON_RESPONSE = (
+    '{"question": "How many moons does Mars have?", '
+    '"distractors": ["One moon.", "Three moons.", "No moons."]}'
+)
+
+
+def _seed_fact(
+    fact_repository: InMemoryFactRepository,
+    content: str = "Mars has two moons.",
+    topic: str = "Mars",
+) -> Fact:
+    fact = Fact.create(
+        content=FactContent.from_string(content), topic=Topic.from_string(topic)
+    )
+    fact_repository.save(fact)
+    return fact
+
+
+def _make_generate_quiz(
+    *, fact_repository: InMemoryFactRepository, llm_client, quiz_repository
+) -> GenerateQuiz:
+    return GenerateQuiz(
+        list_facts_by_topic=ListFactsByTopic(repository=fact_repository),
+        generate_quiz_question=GenerateQuizQuestion(llm_client=llm_client),
+        repository=quiz_repository,
+    )
+
+
+class TestGenerateQuiz:
+    def test_generates_one_question_per_fact_in_the_topic(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        _seed_fact(fact_repository, "Mars has a thin atmosphere.", "Mars")
+        llm_client = FakeLLMClient(
+            responses=[_VALID_JSON_RESPONSE, _VALID_JSON_RESPONSE]
+        )
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+        assert len(result.quiz.questions) == 2
+        assert result.skipped == []
+
+    def test_correct_answer_is_always_the_facts_own_content(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+        assert result.quiz.questions[0].correct_answer == "Mars has two moons."
+
+    def test_saves_the_quiz_to_the_repository(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository)
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE])
+        quiz_repository = InMemoryQuizRepository()
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=quiz_repository,
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+        assert quiz_repository.find_all() == [result.quiz]
+
+    def test_skips_a_fact_whose_response_is_malformed_and_reports_why(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        _seed_fact(fact_repository, "Mars has a thin atmosphere.", "Mars")
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE, "not json at all"])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+        assert len(result.quiz.questions) == 1
+        assert len(result.skipped) == 1
+        assert result.skipped[0].reason == "malformed_response"
+
+    def test_raises_when_the_topic_has_no_facts(self) -> None:
+        generate_quiz = _make_generate_quiz(
+            fact_repository=InMemoryFactRepository(),
+            llm_client=FakeLLMClient(),
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+    def test_raises_when_every_fact_fails_generation(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository)
+        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+    def test_does_not_generate_for_facts_outside_the_topic(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        _seed_fact(fact_repository, "Jupiter is the largest planet.", "Jupiter")
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+
+        assert len(result.quiz.questions) == 1
