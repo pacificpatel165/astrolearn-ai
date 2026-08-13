@@ -22,15 +22,21 @@ if TYPE_CHECKING:
 
 class GenerateForTopicRequestSchema(BaseModel):
     """HTTP request body shared by both `POST /assessments/quiz` and
-    `POST /assessments/flashcards` — both take the same single input.
+    `POST /assessments/flashcards`.
 
-    `min_length=1` only — same cheap-early-rejection role
+    `min_length=1`/`ge=1` only — same cheap-early-rejection role
     `AddFactRequestSchema`'s own fields play; the real "does this topic
     have any Facts" question is answered by `ListFactsByTopic`, not
     here.
+
+    `max_count` added Batch A (Prashant, 2026-08-13): the student
+    chooses how many questions/flashcards to generate, up to however
+    many Facts the topic actually has (over-requesting caps silently,
+    see `GenerateQuizRequest`'s own docstring).
     """
 
     topic: str = Field(min_length=1)
+    max_count: int = Field(ge=1)
 
 
 class QuizQuestionResponseSchema(BaseModel):
@@ -137,6 +143,7 @@ class GenerateQuizResponseSchema(BaseModel):
 
     quiz: QuizResponseSchema
     skipped: list[SkippedFactResponseSchema]
+    available_count: int
 
     @classmethod
     def from_result(cls, result: "GenerateQuizResult") -> "GenerateQuizResponseSchema":
@@ -149,6 +156,7 @@ class GenerateQuizResponseSchema(BaseModel):
                 SkippedFactResponseSchema.from_skipped_quiz_fact(entry)
                 for entry in result.skipped
             ],
+            available_count=result.available_count,
         )
 
 
@@ -157,6 +165,7 @@ class GenerateFlashcardsResponseSchema(BaseModel):
 
     flashcards: list[FlashcardResponseSchema]
     skipped: list[SkippedFactResponseSchema]
+    available_count: int
 
     @classmethod
     def from_result(
@@ -174,4 +183,5 @@ class GenerateFlashcardsResponseSchema(BaseModel):
                 SkippedFactResponseSchema.from_skipped_flashcard_fact(entry)
                 for entry in result.skipped
             ],
+            available_count=result.available_count,
         )

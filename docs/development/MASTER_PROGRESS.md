@@ -3255,6 +3255,48 @@ will show as skipped, same as Batch-03's own HTTP test).
 Batch-05's caching/no-LLM fallback (ADR-011 points 1-2) stays tracked
 but undecided.
 
+## Batch A — count parameter (max_count on quiz/flashcard generation)
+
+**Goal:** first of four batches (A, B, C, E — D deferred to project end)
+scoped out of the design discussion following Prashant's review of the
+`/study` page. Replaces Batch-01's uncapped "one question/card per
+Fact" default with a student-chosen `max_count`.
+
+**Design, confirmed with Prashant via AskUserQuestion:** over-requesting
+(more than the topic has Facts) caps silently to what's available,
+rather than erroring — `available_count` on the result tells the
+caller how many actually existed. Under-requesting takes a **random**
+sample of the topic's Facts, not the first N — so generating twice on
+the same topic surfaces different questions/cards.
+
+**Built:**
+- [✅] `GenerateQuizRequest`/`GenerateFlashcardsRequest` gain
+      `max_count: int` (required, no default — same explicitness
+      `topic` already has). `execute()` guards `max_count < 1` with a
+      plain `ValueError` (the real boundary is `GenerateForTopic
+      RequestSchema`'s `Field(ge=1)` at HTTP; the use-case-level guard
+      exists for direct callers, e.g. tests).
+- [✅] `random.sample(facts, max_count)` when the topic has more Facts
+      than requested; otherwise every available Fact is used, same as
+      Batch-01. `GenerateQuizResult`/`GenerateFlashcardsResult` both
+      gain `available_count: int`.
+- [✅] `apps/api/schemas/assessment.py` — `max_count` added to
+      `GenerateForTopicRequestSchema`; `available_count` added to both
+      response schemas.
+- [✅] `apps/api/routers/assessment.py` — threads `request.max_count`
+      through to both use cases.
+- [✅] `/study` GUI — a "How many?" number input (default 5, min 1)
+      shared by both Generate buttons, disabled until valid; an inline
+      notice when `available_count < maxCount` ("Only N facts
+      available for this topic — generated as many as possible").
+- [✅] Tests: new cases for capping, random-sampling to exactly
+      `max_count`, and the `ValueError`/422 guard, at both the use-case
+      and HTTP layers.
+
+**Deliberately not in this batch:** no persistence of the student's
+chosen count, no per-student default. Batch D (Admin Analytics) stays
+deferred to the end of the project, per Prashant's call.
+
 ---
 
 # Milestone 11 - Analytics Domain

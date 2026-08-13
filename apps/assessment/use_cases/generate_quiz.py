@@ -17,10 +17,19 @@ response, a provider error), that Fact is skipped and reported, not
 allowed to abort the whole quiz — same "one bad entry shouldn't block
 the rest" reasoning `ImportFacts` already established for Knowledge's
 own bulk operation.
+
+Batch A (Prashant, 2026-08-13): `max_count` replaces Batch-01's
+uncapped "one question per Fact" default — a student now chooses how
+many questions they want before generating. Confirmed design: over-
+requesting (more than the topic has Facts) silently caps to what's
+available rather than erroring, and under-requesting takes a random
+sample of the topic's Facts (not the first N) so repeated generation
+on the same topic doesn't always surface the same subset.
 """
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from typing import Literal
 
@@ -42,9 +51,17 @@ SkipReason = Literal["llm_provider_error", "malformed_response"]
 
 @dataclass(frozen=True, slots=True)
 class GenerateQuizRequest:
-    """Input for the Generate Quiz use case."""
+    """Input for the Generate Quiz use case.
+
+    Attributes:
+        topic: The topic to generate questions for.
+        max_count: The most questions to generate. If the topic has
+            fewer Facts than this, every available Fact is used (no
+            error) — see `execute()`'s own docstring.
+    """
 
     topic: str
+    max_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,10 +85,19 @@ class SkippedQuizFact:
 
 @dataclass(frozen=True, slots=True)
 class GenerateQuizResult:
-    """Output for the Generate Quiz use case."""
+    """Output for the Generate Quiz use case.
+
+    Attributes:
+        quiz: The generated Quiz.
+        skipped: Facts that couldn't be turned into a question.
+        available_count: How many Facts the topic actually had, before
+            sampling down to `max_count` — lets the caller tell a
+            student "you asked for 10, only 6 exist for this topic."
+    """
 
     quiz: Quiz
     skipped: list[SkippedQuizFact]
+    available_count: int
 
 
 class GenerateQuiz:
@@ -96,13 +122,17 @@ class GenerateQuiz:
         self._repository = repository
 
     def execute(self, request: GenerateQuizRequest) -> GenerateQuizResult:
-        """Generate a Quiz covering every Fact in a topic.
+        """Generate a Quiz of at most `max_count` questions from a topic.
 
-        One question per Fact, uncapped (Prashant, 2026-08-13) — the
-        simplest option, and the right default until a real use case
-        asks for a capped/sampled count.
+        Over-requesting caps silently to whatever the topic has (Prashant,
+        2026-08-13) — no error, `available_count` on the result tells the
+        caller how many actually existed. Under-requesting takes a random
+        sample of the topic's Facts, not the first `max_count` — so
+        generating twice on the same topic doesn't always produce the
+        same subset.
 
         Raises:
+            ValueError: If `max_count` is less than 1.
             QuizMustHaveAtLeastOneQuestionError: If the topic has no
                 Facts, or generation failed for every Fact it has —
                 deliberately not caught here and turned into an empty
@@ -110,9 +140,16 @@ class GenerateQuiz:
                 `Quiz.create`'s own docstring), so this is a real error
                 for the caller to handle, not a silent empty result.
         """
+        if request.max_count < 1:
+            raise ValueError("max_count must be at least 1.")
+
         facts = self._list_facts_by_topic.execute(
             ListFactsByTopicRequest(topic=request.topic)
         ).facts
+        available_count = len(facts)
+
+        if available_count > request.max_count:
+            facts = random.sample(facts, request.max_count)
 
         questions: list[QuizQuestion] = []
         skipped: list[SkippedQuizFact] = []
@@ -157,4 +194,6 @@ class GenerateQuiz:
 
         self._repository.save(quiz)
 
-        return GenerateQuizResult(quiz=quiz, skipped=skipped)
+        return GenerateQuizResult(
+            quiz=quiz, skipped=skipped, available_count=available_count
+        )

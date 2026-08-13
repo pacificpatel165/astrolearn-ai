@@ -71,7 +71,9 @@ def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) 
 
 class TestGenerateQuizEndpoint:
     def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
-        response = client.post("/assessments/quiz", json={"topic": "Mars"})
+        response = client.post(
+            "/assessments/quiz", json={"topic": "Mars", "max_count": 5}
+        )
 
         assert response.status_code == 401
 
@@ -80,7 +82,7 @@ class TestGenerateQuizEndpoint:
     ) -> None:
         response = client.post(
             "/assessments/quiz",
-            json={"topic": "A topic with no facts."},
+            json={"topic": "A topic with no facts.", "max_count": 5},
             headers=_admin_headers(admin_token),
         )
 
@@ -100,7 +102,7 @@ class TestGenerateQuizEndpoint:
 
         response = client.post(
             "/assessments/quiz",
-            json={"topic": "A topic with no facts."},
+            json={"topic": "A topic with no facts.", "max_count": 5},
             headers={"Authorization": f"Bearer {student_token}"},
         )
 
@@ -111,7 +113,18 @@ class TestGenerateQuizEndpoint:
     ) -> None:
         response = client.post(
             "/assessments/quiz",
-            json={"topic": ""},
+            json={"topic": "", "max_count": 5},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_rejects_a_max_count_below_one_with_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/assessments/quiz",
+            json={"topic": "Mars", "max_count": 0},
             headers=_admin_headers(admin_token),
         )
 
@@ -120,7 +133,9 @@ class TestGenerateQuizEndpoint:
 
 class TestGenerateFlashcardsEndpoint:
     def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
-        response = client.post("/assessments/flashcards", json={"topic": "Mars"})
+        response = client.post(
+            "/assessments/flashcards", json={"topic": "Mars", "max_count": 5}
+        )
 
         assert response.status_code == 401
 
@@ -129,7 +144,7 @@ class TestGenerateFlashcardsEndpoint:
     ) -> None:
         response = client.post(
             "/assessments/flashcards",
-            json={"topic": "A topic with no facts."},
+            json={"topic": "A topic with no facts.", "max_count": 5},
             headers=_admin_headers(admin_token),
         )
 
@@ -137,6 +152,7 @@ class TestGenerateFlashcardsEndpoint:
         body = response.json()
         assert body["flashcards"] == []
         assert body["skipped"] == []
+        assert body["available_count"] == 0
 
     def test_skips_every_fact_under_the_stub_llm_client(
         self, client: TestClient, admin_token: str
@@ -147,7 +163,7 @@ class TestGenerateFlashcardsEndpoint:
 
         response = client.post(
             "/assessments/flashcards",
-            json={"topic": "Mars-Flashcards"},
+            json={"topic": "Mars-Flashcards", "max_count": 5},
             headers=_admin_headers(admin_token),
         )
 
@@ -156,6 +172,7 @@ class TestGenerateFlashcardsEndpoint:
         assert body["flashcards"] == []
         assert len(body["skipped"]) == 1
         assert body["skipped"][0]["reason"] == "malformed_response"
+        assert body["available_count"] == 1
 
     def test_a_non_admin_authenticated_caller_can_call_this_endpoint(
         self, client: TestClient, admin_token: str
@@ -166,7 +183,7 @@ class TestGenerateFlashcardsEndpoint:
 
         response = client.post(
             "/assessments/flashcards",
-            json={"topic": "A topic with no facts."},
+            json={"topic": "A topic with no facts.", "max_count": 5},
             headers={"Authorization": f"Bearer {student_token}"},
         )
 
@@ -177,7 +194,18 @@ class TestGenerateFlashcardsEndpoint:
     ) -> None:
         response = client.post(
             "/assessments/flashcards",
-            json={"topic": ""},
+            json={"topic": "", "max_count": 5},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_rejects_a_max_count_below_one_with_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/assessments/flashcards",
+            json={"topic": "Mars", "max_count": 0},
             headers=_admin_headers(admin_token),
         )
 

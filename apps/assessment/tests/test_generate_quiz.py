@@ -67,7 +67,7 @@ class TestGenerateQuiz:
             quiz_repository=InMemoryQuizRepository(),
         )
 
-        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert len(result.quiz.questions) == 2
         assert result.skipped == []
@@ -82,7 +82,7 @@ class TestGenerateQuiz:
             quiz_repository=InMemoryQuizRepository(),
         )
 
-        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert result.quiz.questions[0].correct_answer == "Mars has two moons."
 
@@ -97,7 +97,7 @@ class TestGenerateQuiz:
             quiz_repository=quiz_repository,
         )
 
-        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert quiz_repository.find_all() == [result.quiz]
 
@@ -112,7 +112,7 @@ class TestGenerateQuiz:
             quiz_repository=InMemoryQuizRepository(),
         )
 
-        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert len(result.quiz.questions) == 1
         assert len(result.skipped) == 1
@@ -126,7 +126,7 @@ class TestGenerateQuiz:
         )
 
         with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
-            generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
     def test_raises_when_every_fact_fails_generation(self) -> None:
         fact_repository = InMemoryFactRepository()
@@ -139,7 +139,51 @@ class TestGenerateQuiz:
         )
 
         with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
-            generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+    def test_caps_silently_when_max_count_exceeds_available_facts(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+        assert len(result.quiz.questions) == 1
+        assert result.available_count == 1
+
+    def test_samples_down_to_max_count_when_more_facts_are_available(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        _seed_fact(fact_repository, "Mars has a thin atmosphere.", "Mars")
+        _seed_fact(fact_repository, "Mars is the fourth planet.", "Mars")
+        llm_client = FakeLLMClient(
+            responses=[_VALID_JSON_RESPONSE, _VALID_JSON_RESPONSE]
+        )
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=2))
+
+        assert len(result.quiz.questions) == 2
+        assert result.available_count == 3
+
+    def test_raises_value_error_when_max_count_is_zero(self) -> None:
+        generate_quiz = _make_generate_quiz(
+            fact_repository=InMemoryFactRepository(),
+            llm_client=FakeLLMClient(),
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        with pytest.raises(ValueError, match="max_count"):
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=0))
 
     def test_does_not_generate_for_facts_outside_the_topic(self) -> None:
         fact_repository = InMemoryFactRepository()
@@ -152,6 +196,6 @@ class TestGenerateQuiz:
             quiz_repository=InMemoryQuizRepository(),
         )
 
-        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars"))
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert len(result.quiz.questions) == 1

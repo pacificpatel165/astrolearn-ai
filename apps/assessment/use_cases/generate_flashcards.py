@@ -17,10 +17,15 @@ difference: Flashcard has no "must have at least one" invariant the way
 Quiz does (see `Quiz.create`'s docstring), so a topic where every Fact
 fails generation simply returns an empty `flashcards` list alongside a
 full `skipped` list, rather than raising.
+
+Batch A (Prashant, 2026-08-13): `max_count` replaces Batch-01's
+uncapped default, same "cap silently, sample randomly" design as
+`GenerateQuiz`'s own Batch A change — see that module's docstring.
 """
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from typing import Literal
 
@@ -41,9 +46,17 @@ SkipReason = Literal["llm_provider_error", "malformed_response"]
 
 @dataclass(frozen=True, slots=True)
 class GenerateFlashcardsRequest:
-    """Input for the Generate Flashcards use case."""
+    """Input for the Generate Flashcards use case.
+
+    Attributes:
+        topic: The topic to generate flashcards for.
+        max_count: The most flashcards to generate. If the topic has
+            fewer Facts than this, every available Fact is used (no
+            error) — see `execute()`'s own docstring.
+    """
 
     topic: str
+    max_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,10 +73,18 @@ class SkippedFlashcardFact:
 
 @dataclass(frozen=True, slots=True)
 class GenerateFlashcardsResult:
-    """Output for the Generate Flashcards use case."""
+    """Output for the Generate Flashcards use case.
+
+    Attributes:
+        flashcards: The generated Flashcards.
+        skipped: Facts that couldn't be turned into a flashcard.
+        available_count: How many Facts the topic actually had, before
+            sampling down to `max_count`.
+    """
 
     flashcards: list[Flashcard]
     skipped: list[SkippedFlashcardFact]
+    available_count: int
 
 
 class GenerateFlashcards:
@@ -82,18 +103,29 @@ class GenerateFlashcards:
         self._repository = repository
 
     def execute(self, request: GenerateFlashcardsRequest) -> GenerateFlashcardsResult:
-        """Generate one Flashcard per Fact in a topic.
+        """Generate at most `max_count` Flashcards from a topic's Facts.
 
-        Uncapped, one Flashcard per Fact (Prashant, 2026-08-13) — same
-        default `GenerateQuiz` uses. Unlike `GenerateQuiz`, a topic with
-        no Facts, or where every Fact fails generation, is not an error
+        Over-requesting caps silently to whatever the topic has;
+        under-requesting takes a random sample — same rules as
+        `GenerateQuiz.execute()`. Unlike `GenerateQuiz`, a topic with no
+        Facts, or where every Fact fails generation, is not an error
         here — it simply returns an empty `flashcards` list; see this
         module's own docstring for why Flashcard has no "at least one"
         invariant to violate.
+
+        Raises:
+            ValueError: If `max_count` is less than 1.
         """
+        if request.max_count < 1:
+            raise ValueError("max_count must be at least 1.")
+
         facts = self._list_facts_by_topic.execute(
             ListFactsByTopicRequest(topic=request.topic)
         ).facts
+        available_count = len(facts)
+
+        if available_count > request.max_count:
+            facts = random.sample(facts, request.max_count)
 
         flashcards: list[Flashcard] = []
         skipped: list[SkippedFlashcardFact] = []
@@ -136,4 +168,6 @@ class GenerateFlashcards:
 
             flashcards.append(flashcard)
 
-        return GenerateFlashcardsResult(flashcards=flashcards, skipped=skipped)
+        return GenerateFlashcardsResult(
+            flashcards=flashcards, skipped=skipped, available_count=available_count
+        )

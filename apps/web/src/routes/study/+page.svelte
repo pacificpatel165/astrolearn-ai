@@ -47,8 +47,12 @@
 		reason: string;
 	};
 
-	type GenerateQuizResponse = { quiz: Quiz; skipped: SkippedFact[] };
-	type GenerateFlashcardsResponse = { flashcards: Flashcard[]; skipped: SkippedFact[] };
+	type GenerateQuizResponse = { quiz: Quiz; skipped: SkippedFact[]; available_count: number };
+	type GenerateFlashcardsResponse = {
+		flashcards: Flashcard[];
+		skipped: SkippedFact[];
+		available_count: number;
+	};
 
 	const SKIP_REASON_LABEL: Record<string, string> = {
 		llm_provider_error: 'AI provider unavailable',
@@ -58,6 +62,17 @@
 	let topics = $state<string[] | null>(null);
 	let topicsErrorMessage = $state<string | null>(null);
 	let selectedTopic = $state<string | null>(null);
+
+	// Batch A (Prashant): the student now chooses how many
+	// questions/flashcards to generate, instead of Batch-01's uncapped
+	// "one per Fact" default. Shared by both Generate buttons, same as
+	// `selectedTopic` — one count applies to whichever panel is
+	// generated next. Defaults to 5: small enough to be a reasonable
+	// single-sitting quiz, without forcing a student to type a number
+	// before their first try.
+	let maxCount = $state(5);
+
+	const isMaxCountValid = $derived(Number.isInteger(maxCount) && maxCount >= 1);
 
 	async function loadTopics() {
 		topicsErrorMessage = null;
@@ -86,6 +101,7 @@
 	let quizErrorMessage = $state<string | null>(null);
 	let quiz = $state<Quiz | null>(null);
 	let quizSkipped = $state<SkippedFact[]>([]);
+	let quizAvailableCount = $state<number | null>(null);
 	// Which question ids currently have their answer revealed — a
 	// learner opts into seeing the correct answer/distractors per
 	// question, rather than a quiz that gives everything away at once.
@@ -97,22 +113,24 @@
 	let revealedQuestions = new SvelteSet<string>();
 
 	async function generateQuiz() {
-		if (selectedTopic === null) return;
+		if (selectedTopic === null || !isMaxCountValid) return;
 
 		quizErrorMessage = null;
 		quiz = null;
 		quizSkipped = [];
+		quizAvailableCount = null;
 		revealedQuestions.clear();
 		quizGenerating = true;
 
 		try {
 			const result = await authedFetch<GenerateQuizResponse>('/assessments/quiz', {
 				method: 'POST',
-				body: JSON.stringify({ topic: selectedTopic })
+				body: JSON.stringify({ topic: selectedTopic, max_count: maxCount })
 			});
 
 			quiz = result.quiz;
 			quizSkipped = result.skipped;
+			quizAvailableCount = result.available_count;
 		} catch (error) {
 			// 422 covers both "no Facts in this topic" and "every Fact
 			// failed generation" (routers/assessment.py's own docstring) —
@@ -140,27 +158,30 @@
 	let flashcardsErrorMessage = $state<string | null>(null);
 	let flashcards = $state<Flashcard[] | null>(null);
 	let flashcardsSkipped = $state<SkippedFact[]>([]);
+	let flashcardsAvailableCount = $state<number | null>(null);
 	// Which flashcard ids are currently flipped to show their back.
 	// SvelteSet — same reactivity reasoning as revealedQuestions above.
 	let flippedFlashcards = new SvelteSet<string>();
 
 	async function generateFlashcards() {
-		if (selectedTopic === null) return;
+		if (selectedTopic === null || !isMaxCountValid) return;
 
 		flashcardsErrorMessage = null;
 		flashcards = null;
 		flashcardsSkipped = [];
+		flashcardsAvailableCount = null;
 		flippedFlashcards.clear();
 		flashcardsGenerating = true;
 
 		try {
 			const result = await authedFetch<GenerateFlashcardsResponse>('/assessments/flashcards', {
 				method: 'POST',
-				body: JSON.stringify({ topic: selectedTopic })
+				body: JSON.stringify({ topic: selectedTopic, max_count: maxCount })
 			});
 
 			flashcards = result.flashcards;
 			flashcardsSkipped = result.skipped;
+			flashcardsAvailableCount = result.available_count;
 		} catch (error) {
 			flashcardsErrorMessage =
 				error instanceof ApiError ? error.message : 'Could not generate flashcards.';
@@ -203,12 +224,20 @@
 	{/if}
 
 	<div class="row">
-		<button class="btn" disabled={selectedTopic === null || quizGenerating} onclick={generateQuiz}>
+		<label class="field field--inline">
+			<span>How many?</span>
+			<input type="number" min="1" step="1" bind:value={maxCount} />
+		</label>
+		<button
+			class="btn"
+			disabled={selectedTopic === null || !isMaxCountValid || quizGenerating}
+			onclick={generateQuiz}
+		>
 			{quizGenerating ? 'Generating quiz…' : 'Generate quiz'}
 		</button>
 		<button
 			class="btn btn-secondary"
-			disabled={selectedTopic === null || flashcardsGenerating}
+			disabled={selectedTopic === null || !isMaxCountValid || flashcardsGenerating}
 			onclick={generateFlashcards}
 		>
 			{flashcardsGenerating ? 'Generating flashcards…' : 'Generate flashcards'}
@@ -223,6 +252,13 @@
 		{#if quizErrorMessage}
 			<p class="alert alert-error" role="alert">{quizErrorMessage}</p>
 		{:else if quiz}
+			{#if quizAvailableCount !== null && quizAvailableCount < maxCount}
+				<p class="alert alert-info" role="status">
+					Only {quizAvailableCount}
+					{quizAvailableCount === 1 ? 'fact' : 'facts'} available for this topic — generated as many as
+					possible.
+				</p>
+			{/if}
 			{#if quizSkipped.length > 0}
 				<p class="alert alert-info" role="status">
 					Skipped {quizSkipped.length}
@@ -264,6 +300,13 @@
 		{#if flashcardsErrorMessage}
 			<p class="alert alert-error" role="alert">{flashcardsErrorMessage}</p>
 		{:else if flashcards}
+			{#if flashcardsAvailableCount !== null && flashcardsAvailableCount < maxCount}
+				<p class="alert alert-info" role="status">
+					Only {flashcardsAvailableCount}
+					{flashcardsAvailableCount === 1 ? 'fact' : 'facts'} available for this topic — generated as
+					many as possible.
+				</p>
+			{/if}
 			{#if flashcardsSkipped.length > 0}
 				<p class="alert alert-info" role="status">
 					Skipped {flashcardsSkipped.length}
@@ -316,6 +359,22 @@
 {/if}
 
 <style>
+	/* Batch A: the count input sits inline in the same row as the two
+	   Generate buttons, not stacked above a form the way `.field` is
+	   normally used elsewhere (e.g. /register) — this override keeps
+	   `.field`'s label styling but drops its block-form margin-bottom
+	   and narrows the input, since it's one number, not a whole form. */
+	.field--inline {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: 0;
+	}
+
+	.field--inline input {
+		width: 4.5rem;
+	}
+
 	.question-card {
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);

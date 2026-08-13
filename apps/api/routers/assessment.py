@@ -59,7 +59,9 @@ def generate_quiz(
     """
     use_case = build_generate_quiz(session)
 
-    result = use_case.execute(GenerateQuizRequest(topic=request.topic))
+    result = use_case.execute(
+        GenerateQuizRequest(topic=request.topic, max_count=request.max_count)
+    )
 
     return GenerateQuizResponseSchema.from_result(result)
 
@@ -83,6 +85,8 @@ def generate_flashcards(
     """
     use_case = build_generate_flashcards(session)
 
-    result = use_case.execute(GenerateFlashcardsRequest(topic=request.topic))
+    result = use_case.execute(
+        GenerateFlashcardsRequest(topic=request.topic, max_count=request.max_count)
+    )
 
     return GenerateFlashcardsResponseSchema.from_result(result)
