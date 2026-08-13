@@ -20,6 +20,7 @@
 | 8. AI Intelligence | ⬜ |
 | 9. Integration Domain | ⬜ |
 | 10. Deployment | ⬜ |
+| 11. Analytics Domain | 🚧 |
 
 ## Architecture Decision Records
 
@@ -3250,5 +3251,96 @@ back yet (Batch-02's repositories still have no `find_*` method).
 manual click-through (a real LLM key is needed to see actual generated
 questions — under the dev `.env`'s `SKIP_LLM_CALLS` setting, every Fact
 will show as skipped, same as Batch-03's own HTTP test).
-**Next task:** Batch-05's caching/no-LLM fallback (ADR-011 points 1-2),
-or move on to the Learning Domain — undecided, pending Prashant's call.
+**Next task:** superseded by the Analytics Domain kickoff below —
+Batch-05's caching/no-LLM fallback (ADR-011 points 1-2) stays tracked
+but undecided.
+
+---
+
+# Milestone 11 - Analytics Domain
+
+## Batch-01 — QuizAttempt aggregate + record/list use cases
+
+**Goal:** Analytics's first batch. Sparked by Prashant reviewing the
+working `/study` quiz UI and asking why there was no clickable
+multiple-choice, no immediate feedback, and — the part that mattered
+architecturally — no progress bar or record of what a learner had done.
+Clarified through a few rounds of questions: feedback should be
+immediate per question (client-side, GUI concern, not this batch's
+job); progress should be shown to the learner **and** recorded for
+Admin; and the domain that owns recording an attempt is **Analytics**,
+not Assessment (despite Assessment's own Domain Model entry listing
+"Scoring") — confirmed against `docs/architecture/domains/Domain
+Model.md`'s own "Analytics Domain" entry ("Owns: Reports, Dashboards,
+Learning metrics, Usage insights") and `Business Capability Map.md`
+("Progress reporting"), so this is a catalogued bounded context, not an
+invented one. Diverges from `Domain Interactions.md`'s Example 2 sketch
+("Assessment → Learning → Analytics") since the Learning Domain doesn't
+exist yet — Analytics takes the reporting role directly for now.
+
+**Design:**
+- **`QuizAttempt` aggregate — deliberately small.** One record per
+  completed quiz: `learner_id`, `quiz_id`, `topic`, `total_questions`,
+  `correct_count`, `completed_at`. No per-question answer breakdown —
+  the learner already gets immediate right/wrong feedback client-side
+  at attempt time (once the GUI is redesigned); this aggregate exists
+  purely for later reporting (score history), not to replay an attempt
+  question-by-question. `score_percentage` is computed, not stored —
+  always derivable from `correct_count`/`total_questions`, so storing
+  it separately would just be a value that could drift from its source.
+- **Opaque references, same boundary as `Flashcard.source_fact_id`.**
+  `learner_id`/`quiz_id` are plain `str`, not `IdentityId`/`QuizId` —
+  Analytics has no dependency on Identity's or Assessment's domain
+  layers.
+- **`QuizAttemptRepository` — three methods from day one**, not just
+  `save` the way Assessment's Batch-01 ports started. Unlike
+  Quiz/Flashcard (nothing read one back in their first batch),
+  reporting is this domain's whole point from batch one: a learner
+  viewing their own history (`find_by_learner`) and an Admin viewing
+  everyone's (`find_all`) are both real, immediate use cases.
+
+**Built:**
+- [✅] `domains/analytics/src/` — full domain scaffold: `QuizAttemptId`
+      value object (UUID wrapper, same shape as every other domain's
+      own Id); `AnalyticsDomainError` base plus `InvalidQuizAttemptIdError`
+      and `InvalidQuizAttemptError` (raised when `total_questions < 1`
+      or `correct_count` falls outside `[0, total_questions]`);
+      `QuizAttemptRecorded` domain event (same accumulate-then-drain
+      `pull_domain_events()` pattern as every other aggregate);
+      `QuizAttempt` aggregate; `QuizAttemptRepository` port.
+- [✅] `apps/analytics/use_cases/record_quiz_attempt.py` —
+      `RecordQuizAttempt`: takes an already-graded attempt's raw
+      numbers and persists it. Does not grade anything itself — the
+      caller (the `/study` GUI, once redesigned) already knows the
+      score from running the interactive quiz client-side, same
+      "immediate per-question feedback" decision.
+- [✅] `apps/analytics/use_cases/list_my_quiz_attempts.py` —
+      `ListMyQuizAttempts`: scoped to one `learner_id` supplied by the
+      caller — the future HTTP layer will pass the calling identity's
+      own id, never an arbitrary one.
+- [✅] `apps/analytics/use_cases/list_all_quiz_attempts.py` —
+      `ListAllQuizAttempts`: no request object (nothing to scope by),
+      returns every attempt. Access control (Admin-only) is deliberately
+      left as an HTTP-layer concern, same as every other Admin-only
+      endpoint in this codebase — the use case itself has no notion of
+      "who is allowed to call it."
+- [✅] Tests: full domain-layer coverage
+      (`test_quiz_attempt_creation.py`, `test_quiz_attempt_id.py`,
+      `test_quiz_attempt_repository_contract.py` against
+      `InMemoryQuizAttemptRepository`) plus end-to-end tests for all
+      three use cases wired against the same in-memory fake.
+
+**Deliberately not in this batch:** no persistence (SQLAlchemy model/
+migration), no HTTP endpoints, no GUI, no redesigned interactive quiz
+UI — same "one batch, one real slice" discipline every prior domain's
+first batch has followed. All in-memory only, per Prashant's confirmed
+"Split into batches" sequencing.
+
+**Current task:** Analytics Batch-01 implemented, not yet verified by
+Prashant.
+**Next task:** Batch-02 (real SQLAlchemy persistence for `QuizAttempt`),
+then Batch-03 (HTTP endpoints — `POST /analytics/quiz-attempts` to
+record, `GET /analytics/quiz-attempts/me` for the learner, `GET
+/analytics/quiz-attempts` Admin-only), then Batch-04 (GUI — the
+redesigned interactive `/study` quiz UI wired to submit an attempt on
+completion, plus a learner progress view and an Admin progress report).
