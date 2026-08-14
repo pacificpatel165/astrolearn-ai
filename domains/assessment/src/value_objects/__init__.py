@@ -14,11 +14,15 @@ real rule specific to Assessment (e.g. a max question length different
 from Knowledge's) actually needs enforcing.
 """
 
+from .cached_flashcard_front_id import CachedFlashcardFrontId
+from .cached_quiz_question_id import CachedQuizQuestionId
 from .flashcard_id import FlashcardId
 from .quiz_id import QuizId
 from .quiz_question_id import QuizQuestionId
 
 __all__ = [
+    "CachedFlashcardFrontId",
+    "CachedQuizQuestionId",
     "FlashcardId",
     "QuizId",
     "QuizQuestionId",

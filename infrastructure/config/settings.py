@@ -55,12 +55,16 @@ class AIProviderSettings(BaseModel):
     happened (see that project's docs/decisions.md).
 
     Groq is the intended default (`.env.example`, not this file) —
-    llama-3.1-8b-instant's 14,400 req/day free tier dwarfs Gemini's
-    real-world limits, confirmed there via a live 429, not the
-    higher number originally researched. Gemini stays wired up as the
-    fallback for occasional spot-checks. Both keys/models are always
-    read (not just the active provider's) so flipping `provider` in
-    `.env` needs no other code or config change.
+    currently `openai/gpt-oss-20b` (migrated 2026-08-14 off
+    llama-3.1-8b-instant, which Groq decommissioned 2026-08-16). Its
+    1,000 req/day free tier is still ahead of Gemini's real-world
+    limits, confirmed there via a live 429, not the higher number
+    originally researched — but it's a real drop from the old model's
+    14,400 req/day, so quota is worth watching more closely than
+    before. Gemini stays wired up as the fallback for occasional
+    spot-checks. Both keys/models are always read (not just the active
+    provider's) so flipping `provider` in `.env` needs no other code or
+    config change.
     """
 
     provider: str

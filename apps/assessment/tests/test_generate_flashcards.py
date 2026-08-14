@@ -13,6 +13,10 @@ from apps.assessment.use_cases import GenerateFlashcards, GenerateFlashcardsRequ
 from apps.knowledge.use_cases import ListFactsByTopic
 from domains.ai_intelligence.src.exceptions import LLMProviderError
 from domains.ai_intelligence.tests.fakes.fake_llm_client import FakeLLMClient
+from domains.assessment.src.aggregates import CachedFlashcardFront
+from domains.assessment.tests.repositories.in_memory_cached_flashcard_front_repository import (
+    InMemoryCachedFlashcardFrontRepository,
+)
 from domains.assessment.tests.repositories.in_memory_flashcard_repository import (
     InMemoryFlashcardRepository,
 )
@@ -36,12 +40,20 @@ def _seed_fact(
 
 
 def _make_generate_flashcards(
-    *, fact_repository: InMemoryFactRepository, llm_client, flashcard_repository
+    *,
+    fact_repository: InMemoryFactRepository,
+    llm_client,
+    flashcard_repository,
+    cached_flashcard_front_repository=None,
 ) -> GenerateFlashcards:
     return GenerateFlashcards(
         list_facts_by_topic=ListFactsByTopic(repository=fact_repository),
         generate_flashcard_front=GenerateFlashcardFront(llm_client=llm_client),
         repository=flashcard_repository,
+        cached_flashcard_front_repository=(
+            cached_flashcard_front_repository
+            or InMemoryCachedFlashcardFrontRepository()
+        ),
     )
 
 
@@ -190,10 +202,12 @@ class TestGenerateFlashcards:
         assert result.flashcards == []
         assert result.skipped == []
 
-    def test_returns_empty_flashcards_when_every_fact_fails_generation(self) -> None:
+    def test_returns_empty_flashcards_when_every_fact_fails_with_a_malformed_response(
+        self,
+    ) -> None:
         fact_repository = InMemoryFactRepository()
         _seed_fact(fact_repository)
-        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        llm_client = FakeLLMClient(responses=["Mars has two moons."])
         generate_flashcards = _make_generate_flashcards(
             fact_repository=fact_repository,
             llm_client=llm_client,
@@ -206,4 +220,115 @@ class TestGenerateFlashcards:
 
         assert result.flashcards == []
         assert len(result.skipped) == 1
-        assert result.skipped[0].reason == "llm_provider_error"
+        assert result.skipped[0].reason == "malformed_response"
+
+
+class TestGenerateFlashcardsBatch05CacheAndFallback:
+    def test_reuses_a_cached_front_without_calling_the_llm(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        cache = InMemoryCachedFlashcardFrontRepository()
+        cache.save(
+            CachedFlashcardFront.create(
+                source_fact_id=str(fact.id),
+                front="How many moons does Mars have?",
+            )
+        )
+        llm_client = FakeLLMClient(responses=[])
+        generate_flashcards = _make_generate_flashcards(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            flashcard_repository=InMemoryFlashcardRepository(),
+            cached_flashcard_front_repository=cache,
+        )
+
+        result = generate_flashcards.execute(
+            GenerateFlashcardsRequest(topic="Mars", max_count=10)
+        )
+
+        assert llm_client.prompts_received == []
+        assert len(result.flashcards) == 1
+        assert result.flashcards[0].front == "How many moons does Mars have?"
+        assert result.flashcards[0].back == "Mars has two moons."
+        assert result.cached_count == 1
+        assert result.fallback_count == 0
+
+    def test_a_successful_generation_is_written_to_the_cache(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=["How many moons does Mars have?"])
+        cache = InMemoryCachedFlashcardFrontRepository()
+        generate_flashcards = _make_generate_flashcards(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            flashcard_repository=InMemoryFlashcardRepository(),
+            cached_flashcard_front_repository=cache,
+        )
+
+        generate_flashcards.execute(
+            GenerateFlashcardsRequest(topic="Mars", max_count=10)
+        )
+
+        cached = cache.find_by_source_fact_id(str(fact.id))
+        assert cached is not None
+        assert cached.front == "How many moons does Mars have?"
+
+    def test_llm_provider_error_falls_back_instead_of_skipping(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        generate_flashcards = _make_generate_flashcards(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            flashcard_repository=InMemoryFlashcardRepository(),
+        )
+
+        result = generate_flashcards.execute(
+            GenerateFlashcardsRequest(topic="Mars", max_count=10)
+        )
+
+        assert len(result.flashcards) == 1
+        assert result.flashcards[0].front == "True or False: Mars has two moons."
+        # Confirmed, scoped exception (Prashant, 2026-08-14) to the usual
+        # back == fact.content invariant — see this use case's own
+        # module docstring.
+        assert result.flashcards[0].back == "True"
+        assert result.skipped == []
+        assert result.fallback_count == 1
+        assert result.cached_count == 0
+
+    def test_fallback_front_is_not_written_to_the_cache(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        cache = InMemoryCachedFlashcardFrontRepository()
+        generate_flashcards = _make_generate_flashcards(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            flashcard_repository=InMemoryFlashcardRepository(),
+            cached_flashcard_front_repository=cache,
+        )
+
+        generate_flashcards.execute(
+            GenerateFlashcardsRequest(topic="Mars", max_count=10)
+        )
+
+        assert cache.find_by_source_fact_id(str(fact.id)) is None
+
+    def test_malformed_response_still_skips_rather_than_falling_back(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=["Mars has two moons."])
+        generate_flashcards = _make_generate_flashcards(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            flashcard_repository=InMemoryFlashcardRepository(),
+        )
+
+        result = generate_flashcards.execute(
+            GenerateFlashcardsRequest(topic="Mars", max_count=10)
+        )
+
+        assert result.flashcards == []
+        assert len(result.skipped) == 1
+        assert result.skipped[0].reason == "malformed_response"

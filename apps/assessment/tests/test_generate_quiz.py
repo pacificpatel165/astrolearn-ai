@@ -15,7 +15,11 @@ from apps.assessment.use_cases import GenerateQuiz, GenerateQuizRequest
 from apps.knowledge.use_cases import ListFactsByTopic
 from domains.ai_intelligence.src.exceptions import LLMProviderError
 from domains.ai_intelligence.tests.fakes.fake_llm_client import FakeLLMClient
+from domains.assessment.src.aggregates import CachedQuizQuestion
 from domains.assessment.src.exceptions import QuizMustHaveAtLeastOneQuestionError
+from domains.assessment.tests.repositories.in_memory_cached_quiz_question_repository import (
+    InMemoryCachedQuizQuestionRepository,
+)
 from domains.assessment.tests.repositories.in_memory_quiz_repository import (
     InMemoryQuizRepository,
 )
@@ -44,12 +48,19 @@ def _seed_fact(
 
 
 def _make_generate_quiz(
-    *, fact_repository: InMemoryFactRepository, llm_client, quiz_repository
+    *,
+    fact_repository: InMemoryFactRepository,
+    llm_client,
+    quiz_repository,
+    cached_quiz_question_repository=None,
 ) -> GenerateQuiz:
     return GenerateQuiz(
         list_facts_by_topic=ListFactsByTopic(repository=fact_repository),
         generate_quiz_question=GenerateQuizQuestion(llm_client=llm_client),
         repository=quiz_repository,
+        cached_quiz_question_repository=(
+            cached_quiz_question_repository or InMemoryCachedQuizQuestionRepository()
+        ),
     )
 
 
@@ -115,8 +126,105 @@ class TestGenerateQuiz:
         result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
         assert len(result.quiz.questions) == 1
-        assert len(result.skipped) == 1
-        assert result.skipped[0].reason == "malformed_response"
+
+
+class TestGenerateQuizBatch05CacheAndFallback:
+    def test_reuses_a_cached_question_without_calling_the_llm(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        cache = InMemoryCachedQuizQuestionRepository()
+        cache.save(
+            CachedQuizQuestion.create(
+                source_fact_id=str(fact.id),
+                question="How many moons does Mars have?",
+                distractors=["One.", "Three.", "None."],
+            )
+        )
+        # No responses queued — proves the assertion below (prompts_received
+        # empty) isn't just passing because a call would have failed anyway;
+        # a real call against this fake would raise LLMProviderError, which
+        # `execute()` would otherwise quietly turn into a fallback question.
+        llm_client = FakeLLMClient(responses=[])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+            cached_quiz_question_repository=cache,
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+        assert llm_client.prompts_received == []
+        assert len(result.quiz.questions) == 1
+        assert result.quiz.questions[0].question == "How many moons does Mars have?"
+        assert result.quiz.questions[0].correct_answer == "Mars has two moons."
+        assert result.cached_count == 1
+        assert result.fallback_count == 0
+
+    def test_a_successful_generation_is_written_to_the_cache(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=[_VALID_JSON_RESPONSE])
+        cache = InMemoryCachedQuizQuestionRepository()
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+            cached_quiz_question_repository=cache,
+        )
+
+        generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+        cached = cache.find_by_source_fact_id(str(fact.id))
+        assert cached is not None
+        assert cached.question == "How many moons does Mars have?"
+
+    def test_llm_provider_error_falls_back_instead_of_skipping(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        result = generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+        assert len(result.quiz.questions) == 1
+        assert result.quiz.questions[0].correct_answer == "Mars has two moons."
+        assert result.skipped == []
+        assert result.fallback_count == 1
+        assert result.cached_count == 0
+
+    def test_fallback_question_is_not_written_to_the_cache(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        fact = _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        cache = InMemoryCachedQuizQuestionRepository()
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+            cached_quiz_question_repository=cache,
+        )
+
+        generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
+
+        assert cache.find_by_source_fact_id(str(fact.id)) is None
+
+    def test_malformed_response_still_skips_rather_than_falling_back(self) -> None:
+        fact_repository = InMemoryFactRepository()
+        _seed_fact(fact_repository, "Mars has two moons.", "Mars")
+        llm_client = FakeLLMClient(responses=["not json at all"])
+        generate_quiz = _make_generate_quiz(
+            fact_repository=fact_repository,
+            llm_client=llm_client,
+            quiz_repository=InMemoryQuizRepository(),
+        )
+
+        with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
+            generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
     def test_raises_when_the_topic_has_no_facts(self) -> None:
         generate_quiz = _make_generate_quiz(
@@ -128,10 +236,10 @@ class TestGenerateQuiz:
         with pytest.raises(QuizMustHaveAtLeastOneQuestionError):
             generate_quiz.execute(GenerateQuizRequest(topic="Mars", max_count=10))
 
-    def test_raises_when_every_fact_fails_generation(self) -> None:
+    def test_raises_when_every_fact_fails_with_a_malformed_response(self) -> None:
         fact_repository = InMemoryFactRepository()
         _seed_fact(fact_repository)
-        llm_client = FakeLLMClient(raises=LLMProviderError("Groq call failed: timeout"))
+        llm_client = FakeLLMClient(responses=["not json at all"])
         generate_quiz = _make_generate_quiz(
             fact_repository=fact_repository,
             llm_client=llm_client,

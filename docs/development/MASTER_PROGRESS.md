@@ -30,51 +30,47 @@ deliberately not scoped into batches yet, since the design discussion
 for the Document/Chunk vertical is meant to happen fresh at the start
 of Session 2, not be pre-decided here.
 
-### Session 1 (next) — Groq model migration + Assessment Batch-05
+### Session 1 — Groq model migration + Assessment Batch-05 — ✅ both done 2026-08-14, one manual step outstanding
 
-**1. Groq model migration — triggered by a real deprecation notice,
-not a refactor for its own sake.** Groq's email (received by Prashant,
+**1. Groq model migration — ✅ config/docs done 2026-08-14, live
+spot-check still outstanding.** Groq's email (received by Prashant,
 2026-08-14): **`llama-3.1-8b-instant` is decommissioned August 16,
 2026** — requests to it stop being served after that date. Groq's
 recommended replacement: **`openai/gpt-oss-20b`** (confirmed exact
 Groq API model id via web search — GPT-OSS 20B, OpenAI's open-weight
 MoE model, served through Groq's existing `chat.completions` API, same
-call shape `groq_llm_client.py` already uses). Scoped as mechanical,
-pending verification once actually run:
-   - `AI_PROVIDER__GROQ_MODEL` in both `.env` and `.env.example` →
-     `openai/gpt-oss-20b`. `groq_llm_client.py` takes the model name
-     injected via constructor (never hardcoded), so no code change is
-     expected there — `apps/ai_intelligence/composition.py` is the one
-     place that reads the setting and passes it in.
-   - `.env.example`'s own AI Provider comment block (currently still
-     says "llama-3.1-8b-instant: 14,400 requests/day free, the default
-     provider below") needs updating to match — free-tier request
-     limits for `gpt-oss-20b` should be confirmed against Groq's
-     console/docs rather than assumed, same "verify against the actual
-     API behavior, don't trust a researched number" discipline
-     LightYear-AI's own decisions log warns about.
-   - `groq_llm_client.py`'s module docstring references the old model
-     by name too ("Groq is the intended default provider... llama-3.1-
-     8b-instant's 14,400 requests/day free tier") — update alongside.
-   - Spot-check with a real key (`AI_PROVIDER__SKIP_LLM_CALLS=false`)
-     that a real quiz/flashcard question generates successfully against
-     the new model, same manual-verification pattern AI Intelligence
-     Batch-02 already established (pytest only ever exercises
-     `StubLLMClient`, never a live provider).
-   - Must land **before August 16, 2026** — after that date the old
+call shape `groq_llm_client.py` already uses). Done:
+   - `AI_PROVIDER__GROQ_MODEL` → `openai/gpt-oss-20b` in both `.env`
+     and `.env.example`. `groq_llm_client.py` needed no code change —
+     model name is constructor-injected, `apps/ai_intelligence/
+     composition.py` is the one place that reads the setting.
+   - `.env.example`'s AI Provider comment block, `groq_llm_client.py`'s
+     module docstring, and `AIProviderSettings`' class docstring
+     (`infrastructure/config/settings.py`) all updated off the old
+     model name.
+   - Free-tier limits for `openai/gpt-oss-20b` confirmed directly from
+     Groq's own docs (console.groq.com/docs/rate-limits, fetched
+     2026-08-14), not assumed: **30 RPM / 1,000 RPD / 8K TPM / 200K
+     TPD** — a real drop from llama-3.1-8b-instant's 30 RPM / 14,400
+     RPD / 6K TPM / 500K TPD. Worth watching quota more closely once
+     usage grows; noted in both docstrings above.
+   - Still outstanding: an actual **live spot-check** (real key,
+     `AI_PROVIDER__SKIP_LLM_CALLS=false`) that a quiz/flashcard question
+     generates successfully against the new model — this session's
+     sandbox shell couldn't execute anything (`UNC paths are not
+     supported`, every `bash` call), so this needs a manual run on
+     Prashant's own machine: start the API, generate a quiz/flashcard
+     for a topic with `AI_PROVIDER__SKIP_LLM_CALLS=false` in `.env`
+     (already set), and confirm no `LLMProviderError`/429 comes back.
+   - Deadline: **before August 16, 2026** — after that date the old
      model stops being served entirely, not just deprecated-with-warning.
 
-**2. Assessment Batch-05 — ADR-011 points 1-2.** "Cache generated
+**2. Assessment Batch-05 — ✅ done 2026-08-14.** "Cache generated
 Quiz/Flashcard questions" and "No-LLM templated fallback for
-Quiz/Flashcard generation" — the two ADR-011 points that belong to the
-Fact/Topic vertical (points 3-5 are Document/Chunk's, see Session 2
-below). Design questions to settle first, per this project's own
-"architecture before code" rule: where the cache lives (ADR-011 itself
-defers this to "when Assessment/Question get designed" — that's this
-batch), and the fallback template's exact shape (ADR-011's own example
-is "True or False: `<fact.content>`", not a final answer). Any other
-small pending item that surfaces while touching this code path gets
-folded in here rather than opening a separate thread.
+Quiz/Flashcard generation" (ADR-011 points 1-2) — full write-up under
+Milestone 9's own "Batch-05" section (design, what was built, what was
+deliberately left out). Design was discussed and confirmed via
+AskUserQuestion before any code, per this project's standing rule.
 
 ### Session 2 — Document/Chunk vertical, through to the real chatbox
 
@@ -3358,9 +3354,8 @@ back yet (Batch-02's repositories still have no `find_*` method).
 manual click-through (a real LLM key is needed to see actual generated
 questions — under the dev `.env`'s `SKIP_LLM_CALLS` setting, every Fact
 will show as skipped, same as Batch-03's own HTTP test).
-**Next task:** superseded by the Analytics Domain kickoff below —
-Batch-05's caching/no-LLM fallback (ADR-011 points 1-2) stays tracked
-but undecided.
+**Next task (superseded, 2026-08-14):** caching/no-LLM fallback shipped
+as Batch-05 — see that section below, after Batch A.
 
 ## Batch A — count parameter (max_count on quiz/flashcard generation)
 
@@ -3403,6 +3398,101 @@ the same topic surfaces different questions/cards.
 **Deliberately not in this batch:** no persistence of the student's
 chosen count, no per-student default. Batch D (Admin Analytics) stays
 deferred to the end of the project, per Prashant's call.
+
+## Batch-05 — cache generated questions + no-LLM fallback (ADR-011 points 1-2)
+
+**Goal:** the one piece of cross-talk between Fact/Topic and
+Document/Chunk that belongs to *this* vertical (ADR-011 points 3-5
+belong to Document/Chunk, deferred to a future session). Two related
+but separable things: reuse an already-phrased question/front instead
+of re-calling the LLM for a Fact that's been seen before, and degrade
+gracefully instead of skipping a Fact outright when the LLM is
+unavailable.
+
+**Design, confirmed with Prashant 2026-08-14** (discussed before any
+code, per this project's standing rule): caching splits asymmetrically
+because Quiz and Flashcard already have asymmetric shapes in this
+domain (see `Quiz`'s own docstring). Flashcard is already one-Fact-
+per-aggregate, but reusing the *main* `FlashcardRepository` for cache
+lookups would let a fallback-produced Flashcard's low-quality content
+get treated as "the real cached answer" for future generations — so
+both Quiz and Flashcard instead get their own small, dedicated
+memoization tables (`cached_quiz_questions`, `cached_flashcard_fronts`),
+neither of which is ever written to by a fallback path. Quiz's own
+`questions` stay embedded JSON, unchanged — the cache is a side table,
+not a normalization of `Quiz`'s existing schema.
+
+No-LLM fallback triggers only on `LLMProviderError` (unavailable/quota)
+and only after a cache miss — `MalformedLLMResponseError` still skips
+the Fact unchanged, since a template wouldn't fix a real parsing bug.
+Two explicit calls confirmed via AskUserQuestion:
+- **Flashcard fallback** follows ADR-011's own literal example —
+  `front = "True or False: <fact.content>"`, `back = "True"` — a
+  confirmed, scoped exception to `Flashcard.create()`'s usual
+  `back == fact.content` invariant, only in this one degraded path.
+- **Quiz fallback** keeps `QuizQuestion`'s existing 4-option shape
+  (`correct_answer` stays `fact.content`, invariant untouched) with
+  generic, deliberately-not-plausible placeholder distractors, since
+  there's no LLM available to invent believable wrong answers.
+
+**Built:**
+- [✅] Domain layer — `CachedQuizQuestion`/`CachedFlashcardFront`
+      aggregates (no domain event; a cache write isn't business-
+      meaningful), their `Id` value objects, exceptions, and
+      `CachedQuizQuestionRepository`/`CachedFlashcardFrontRepository`
+      ports (`find_by_source_fact_id`/`save`, both present from this
+      first batch since the lookup is the whole point).
+- [✅] Domain tests — value object, aggregate, and repository-contract
+      tests for both, plus in-memory fakes, same conventions every
+      other aggregate in this domain follows.
+- [✅] Infra layer — `CachedQuizQuestionModel`/`CachedFlashcardFrontModel`
+      (both `source_fact_id` unique-indexed — one cache entry per Fact
+      is a real schema-level invariant here, not just a query pattern),
+      mappers, `SqlAlchemyCachedQuizQuestionRepository`/
+      `SqlAlchemyCachedFlashcardFrontRepository`, migration `0008`.
+      Integration tests included (skip-if-Postgres-unreachable, same
+      pattern every other adapter test follows), including a
+      duplicate-`source_fact_id`-fails-to-insert case.
+- [✅] `GenerateQuiz`/`GenerateFlashcards` — per Fact: check cache →
+      reuse on hit; on miss, call the LLM, use the result, and cache it
+      on success; on `LLMProviderError`, build a fallback
+      question/flashcard instead of skipping (never cached); on
+      `MalformedLLMResponseError`, skip as before. Both use cases now
+      take the new cache repository as a constructor-injected port.
+      `GenerateQuizResult`/`GenerateFlashcardsResult` gain
+      `cached_count`/`fallback_count`, same caller-visibility reasoning
+      `available_count` (Batch A) established. `SkipReason` narrowed to
+      `Literal["malformed_response"]` in both modules —
+      `"llm_provider_error"` is no longer a possible skip reason now
+      that it produces a fallback instead.
+- [✅] `apps/assessment/composition.py` — wires the two new SQL
+      repositories alongside the existing ones, same `Session`.
+- [✅] `apps/api/schemas/assessment.py` — `cached_count`/`fallback_count`
+      added to both response schemas.
+- [✅] Use-case-level tests updated for the new behavior — notably,
+      the old "every Fact fails generation via `LLMProviderError`"
+      tests for both use cases changed meaning (they now assert a
+      fallback question/flashcard is produced, not a skip/empty
+      result) — plus new tests for cache-hit reuse (asserting the fake
+      LLM client's `prompts_received` stayed empty, not just that the
+      result "looked" reused), cache-write-on-success,
+      fallback-not-cached, and malformed-response-still-skips.
+
+**Deliberately not in this batch:**
+- No GUI surfacing of `cached_count`/`fallback_count` on `/study` yet
+  — `available_count`'s existing notice pattern is the natural place
+  to extend, left as a follow-up rather than done reflexively here.
+- No cache invalidation/expiry — a cached question is reused forever
+  once written; revisit if a Fact's content is ever edited after
+  Facts support editing (they don't yet).
+- Groq model migration (see "Session 1" note above) shipped alongside
+  this batch, same session, but is a fully separate concern — see its
+  own entry above.
+
+**Next task:** Session 2 — Document/Chunk vertical design discussion,
+then Batch-07 (promote-to-Fact), then the real chatbox document
+upload + query feature. See the "Pending / Next Steps" section near
+the top of this file for the full three-session plan.
 
 ---
 

@@ -7,10 +7,14 @@ itself (ADR-001), same convention `domains/knowledge/src/repositories/`
 established.
 """
 
+from .cached_flashcard_front_repository import CachedFlashcardFrontRepository
+from .cached_quiz_question_repository import CachedQuizQuestionRepository
 from .flashcard_repository import FlashcardRepository
 from .quiz_repository import QuizRepository
 
 __all__ = [
+    "CachedFlashcardFrontRepository",
+    "CachedQuizQuestionRepository",
     "FlashcardRepository",
     "QuizRepository",
 ]

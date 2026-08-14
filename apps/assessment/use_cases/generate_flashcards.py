@@ -21,6 +21,20 @@ full `skipped` list, rather than raising.
 Batch A (Prashant, 2026-08-13): `max_count` replaces Batch-01's
 uncapped default, same "cap silently, sample randomly" design as
 `GenerateQuiz`'s own Batch A change — see that module's docstring.
+
+Batch-05 (ADR-011 points 1-2), design confirmed with Prashant
+2026-08-14: same cache-check / generate-and-cache / fallback sequencing
+`GenerateQuiz` now follows — see that module's own docstring for the
+full reasoning. The one difference here: Flashcard's fallback is
+allowed to follow ADR-011's literal example (`front = "True or False:
+<fact.content>"`, `back = "True"`), which means `back` is *not* the
+Fact's own content for a fallback-produced Flashcard — a deliberate,
+scoped exception to `Flashcard.create()`'s documented "back is always
+the source Fact's content" invariant, confirmed with Prashant as
+acceptable specifically for this one degraded path. Fallback fronts are
+never written to the cache, same "don't let a quota outage pollute
+future generations" reasoning `CachedFlashcardFront`'s own docstring
+gives.
 """
 
 from __future__ import annotations
@@ -38,10 +52,16 @@ from domains.ai_intelligence.src.exceptions import (
     LLMProviderError,
     MalformedLLMResponseError,
 )
-from domains.assessment.src.aggregates import Flashcard
-from domains.assessment.src.repositories import FlashcardRepository
+from domains.assessment.src.aggregates import CachedFlashcardFront, Flashcard
+from domains.assessment.src.repositories import (
+    CachedFlashcardFrontRepository,
+    FlashcardRepository,
+)
 
-SkipReason = Literal["llm_provider_error", "malformed_response"]
+#: Batch-05 note: `"llm_provider_error"` was removed as a possible
+#: value — see `generate_quiz.py`'s own `SkipReason` for the identical
+#: reasoning.
+SkipReason = Literal["malformed_response"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +83,9 @@ class GenerateFlashcardsRequest:
 class SkippedFlashcardFact:
     """One Fact that couldn't be turned into a flashcard, and why.
 
-    Same shape as `GenerateQuiz`'s own `SkippedQuizFact`.
+    Same shape as `GenerateQuiz`'s own `SkippedQuizFact` — as of
+    Batch-05, the only reason left is a malformed LLM response; an
+    `LLMProviderError` produces a fallback flashcard instead of a skip.
     """
 
     fact_id: str
@@ -80,11 +102,19 @@ class GenerateFlashcardsResult:
         skipped: Facts that couldn't be turned into a flashcard.
         available_count: How many Facts the topic actually had, before
             sampling down to `max_count`.
+        cached_count: How many fronts were reused from the cache
+            (Batch-05) instead of calling the LLM.
+        fallback_count: How many flashcards used the no-LLM template
+            fallback (Batch-05) because the LLM was unavailable — see
+            this module's own docstring for the `back != fact.content`
+            caveat that applies only to these.
     """
 
     flashcards: list[Flashcard]
     skipped: list[SkippedFlashcardFact]
     available_count: int
+    cached_count: int
+    fallback_count: int
 
 
 class GenerateFlashcards:
@@ -96,11 +126,13 @@ class GenerateFlashcards:
         list_facts_by_topic: ListFactsByTopic,
         generate_flashcard_front: GenerateFlashcardFront,
         repository: FlashcardRepository,
+        cached_flashcard_front_repository: CachedFlashcardFrontRepository,
     ) -> None:
-        """Initialize with the use cases and port this use case depends on."""
+        """Initialize with the use cases and ports this use case depends on."""
         self._list_facts_by_topic = list_facts_by_topic
         self._generate_flashcard_front = generate_flashcard_front
         self._repository = repository
+        self._cached_flashcard_front_repository = cached_flashcard_front_repository
 
     def execute(self, request: GenerateFlashcardsRequest) -> GenerateFlashcardsResult:
         """Generate at most `max_count` Flashcards from a topic's Facts.
@@ -112,6 +144,14 @@ class GenerateFlashcards:
         here — it simply returns an empty `flashcards` list; see this
         module's own docstring for why Flashcard has no "at least one"
         invariant to violate.
+
+        Per Fact (Batch-05, ADR-011 points 1-2): check the cache first;
+        on a miss, call the LLM and cache a real success; on
+        `LLMProviderError` with no cache hit, fall back to
+        `front = "True or False: <fact.content>"`, `back = "True"` —
+        see this module's own docstring for the confirmed, scoped
+        exception to `Flashcard.create()`'s usual `back == fact.content`
+        invariant. `MalformedLLMResponseError` still skips unchanged.
 
         Raises:
             ValueError: If `max_count` is less than 1.
@@ -129,8 +169,27 @@ class GenerateFlashcards:
 
         flashcards: list[Flashcard] = []
         skipped: list[SkippedFlashcardFact] = []
+        cached_count = 0
+        fallback_count = 0
 
         for fact in facts:
+            source_fact_id = str(fact.id)
+            cached = self._cached_flashcard_front_repository.find_by_source_fact_id(
+                source_fact_id
+            )
+
+            if cached is not None:
+                flashcard = Flashcard.create(
+                    topic=fact.topic.value,
+                    front=cached.front,
+                    back=fact.content.value,
+                    source_fact_id=source_fact_id,
+                )
+                self._repository.save(flashcard)
+                flashcards.append(flashcard)
+                cached_count += 1
+                continue
+
             try:
                 result = self._generate_flashcard_front.execute(
                     GenerateFlashcardFrontRequest(
@@ -139,18 +198,20 @@ class GenerateFlashcards:
                     )
                 )
             except LLMProviderError:
-                skipped.append(
-                    SkippedFlashcardFact(
-                        fact_id=str(fact.id),
-                        content=fact.content.value,
-                        reason="llm_provider_error",
-                    )
+                flashcard = Flashcard.create(
+                    topic=fact.topic.value,
+                    front=f"True or False: {fact.content.value}",
+                    back="True",
+                    source_fact_id=source_fact_id,
                 )
+                self._repository.save(flashcard)
+                flashcards.append(flashcard)
+                fallback_count += 1
                 continue
             except MalformedLLMResponseError:
                 skipped.append(
                     SkippedFlashcardFact(
-                        fact_id=str(fact.id),
+                        fact_id=source_fact_id,
                         content=fact.content.value,
                         reason="malformed_response",
                     )
@@ -161,13 +222,23 @@ class GenerateFlashcards:
                 topic=fact.topic.value,
                 front=result.front,
                 back=result.back,
-                source_fact_id=str(fact.id),
+                source_fact_id=source_fact_id,
             )
 
             self._repository.save(flashcard)
 
             flashcards.append(flashcard)
 
+            self._cached_flashcard_front_repository.save(
+                CachedFlashcardFront.create(
+                    source_fact_id=source_fact_id, front=result.front
+                )
+            )
+
         return GenerateFlashcardsResult(
-            flashcards=flashcards, skipped=skipped, available_count=available_count
+            flashcards=flashcards,
+            skipped=skipped,
+            available_count=available_count,
+            cached_count=cached_count,
+            fallback_count=fallback_count,
         )

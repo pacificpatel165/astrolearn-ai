@@ -31,6 +31,8 @@ from apps.ai_intelligence.composition import (
 )
 from apps.knowledge.composition import build_list_facts_by_topic
 from infrastructure.persistence import (
+    SqlAlchemyCachedFlashcardFrontRepository,
+    SqlAlchemyCachedQuizQuestionRepository,
     SqlAlchemyFlashcardRepository,
     SqlAlchemyQuizRepository,
 )
@@ -44,21 +46,35 @@ def build_generate_quiz(session: Session) -> GenerateQuiz:
     A `Session` is passed in rather than created here — same
     one-Session-per-call contract every `build_*` function taking a
     session in this codebase follows. Only the Knowledge lookup and
-    this domain's own repository need that session; the AI Intelligence
-    call has no database unit-of-work to participate in (see that
-    domain's own `composition.py` docstring).
+    this domain's own repositories need that session; the AI
+    Intelligence call has no database unit-of-work to participate in
+    (see that domain's own `composition.py` docstring).
+
+    Batch-05: also wires `SqlAlchemyCachedQuizQuestionRepository`,
+    sharing the same `Session` as `SqlAlchemyQuizRepository` — a
+    cache-write and the Quiz save it accompanies commit as part of the
+    same request, same as every other repository pairing in this
+    composition root.
     """
     return GenerateQuiz(
         list_facts_by_topic=build_list_facts_by_topic(session),
         generate_quiz_question=build_generate_quiz_question(),
         repository=SqlAlchemyQuizRepository(session),
+        cached_quiz_question_repository=SqlAlchemyCachedQuizQuestionRepository(session),
     )
 
 
 def build_generate_flashcards(session: Session) -> GenerateFlashcards:
-    """Wire a fully real GenerateFlashcards use case for one unit of work."""
+    """Wire a fully real GenerateFlashcards use case for one unit of work.
+
+    Batch-05: also wires `SqlAlchemyCachedFlashcardFrontRepository` —
+    same reasoning as `build_generate_quiz`'s own Batch-05 note.
+    """
     return GenerateFlashcards(
         list_facts_by_topic=build_list_facts_by_topic(session),
         generate_flashcard_front=build_generate_flashcard_front(),
         repository=SqlAlchemyFlashcardRepository(session),
+        cached_flashcard_front_repository=SqlAlchemyCachedFlashcardFrontRepository(
+            session
+        ),
     )

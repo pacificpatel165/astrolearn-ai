@@ -139,11 +139,19 @@ class SkippedFactResponseSchema(BaseModel):
 
 
 class GenerateQuizResponseSchema(BaseModel):
-    """HTTP response body for `POST /assessments/quiz`."""
+    """HTTP response body for `POST /assessments/quiz`.
+
+    `cached_count`/`fallback_count` added Batch-05 (ADR-011 points 1-2)
+    — same caller-visibility reasoning `available_count` (Batch A)
+    already established: a GUI can tell a student "3 reused, 1
+    auto-generated without AI" instead of the two looking identical.
+    """
 
     quiz: QuizResponseSchema
     skipped: list[SkippedFactResponseSchema]
     available_count: int
+    cached_count: int
+    fallback_count: int
 
     @classmethod
     def from_result(cls, result: "GenerateQuizResult") -> "GenerateQuizResponseSchema":
@@ -157,15 +165,22 @@ class GenerateQuizResponseSchema(BaseModel):
                 for entry in result.skipped
             ],
             available_count=result.available_count,
+            cached_count=result.cached_count,
+            fallback_count=result.fallback_count,
         )
 
 
 class GenerateFlashcardsResponseSchema(BaseModel):
-    """HTTP response body for `POST /assessments/flashcards`."""
+    """HTTP response body for `POST /assessments/flashcards`. Same
+    Batch-05 addition as `GenerateQuizResponseSchema` — see that
+    schema's own docstring.
+    """
 
     flashcards: list[FlashcardResponseSchema]
     skipped: list[SkippedFactResponseSchema]
     available_count: int
+    cached_count: int
+    fallback_count: int
 
     @classmethod
     def from_result(
@@ -184,4 +199,6 @@ class GenerateFlashcardsResponseSchema(BaseModel):
                 for entry in result.skipped
             ],
             available_count=result.available_count,
+            cached_count=result.cached_count,
+            fallback_count=result.fallback_count,
         )

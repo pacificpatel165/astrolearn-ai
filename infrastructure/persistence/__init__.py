@@ -1,6 +1,8 @@
 from .lifecycle import initialize_persistence, shutdown_persistence
 from .models import (
     Base,
+    CachedFlashcardFrontModel,
+    CachedQuizQuestionModel,
     FactModel,
     FlashcardModel,
     IdentityModel,
@@ -9,6 +11,12 @@ from .models import (
     RoleModel,
 )
 from .session import get_session
+from .sqlalchemy_cached_flashcard_front_repository import (
+    SqlAlchemyCachedFlashcardFrontRepository,
+)
+from .sqlalchemy_cached_quiz_question_repository import (
+    SqlAlchemyCachedQuizQuestionRepository,
+)
 from .sqlalchemy_fact_repository import SqlAlchemyFactRepository
 from .sqlalchemy_flashcard_repository import SqlAlchemyFlashcardRepository
 from .sqlalchemy_identity_repository import SqlAlchemyIdentityRepository
@@ -21,12 +29,16 @@ __all__ = [
     "shutdown_persistence",
     "get_session",
     "Base",
+    "CachedFlashcardFrontModel",
+    "CachedQuizQuestionModel",
     "FactModel",
     "FlashcardModel",
     "IdentityModel",
     "QuizAttemptModel",
     "QuizModel",
     "RoleModel",
+    "SqlAlchemyCachedFlashcardFrontRepository",
+    "SqlAlchemyCachedQuizQuestionRepository",
     "SqlAlchemyFactRepository",
     "SqlAlchemyFlashcardRepository",
     "SqlAlchemyIdentityRepository",

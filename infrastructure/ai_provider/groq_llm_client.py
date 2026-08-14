@@ -3,9 +3,13 @@
 Mirrors LightYear-AI's `src/generation/groq_client.py` almost exactly
 (same SDK, same call shape), wrapped as this domain's `LLMClient` port
 implementation instead of a bare module-level function. Groq is the
-intended default provider (`.env.example`) — llama-3.1-8b-instant's
-14,400 requests/day free tier is far higher headroom than Gemini's real
-free-tier limits.
+intended default provider (`.env.example`) — currently `openai/gpt-oss-
+20b` (migrated 2026-08-14; the prior default, llama-3.1-8b-instant, was
+decommissioned by Groq on 2026-08-16). Free-tier limits dropped with
+the migration — 1,000 requests/day / 200K tokens/day, down from
+llama-3.1-8b-instant's 14,400 requests/day / 500K tokens/day
+(console.groq.com/docs/rate-limits) — still ahead of Gemini's real
+free-tier limits, but with less headroom than before.
 
 Crude on purpose, same as the LightYear-AI original: no retries, no
 rate-limit backoff, no streaming.

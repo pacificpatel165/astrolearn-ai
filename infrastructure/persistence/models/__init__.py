@@ -6,6 +6,8 @@ package-level public API; internal modules are not imported directly).
 """
 
 from .base import Base
+from .cached_flashcard_front_model import CachedFlashcardFrontModel
+from .cached_quiz_question_model import CachedQuizQuestionModel
 from .fact_model import FactModel
 from .flashcard_model import FlashcardModel
 from .identity_model import IdentityModel
@@ -15,6 +17,8 @@ from .role_model import RoleModel
 
 __all__ = [
     "Base",
+    "CachedFlashcardFrontModel",
+    "CachedQuizQuestionModel",
     "FactModel",
     "FlashcardModel",
     "IdentityModel",
