@@ -180,6 +180,56 @@ class TestGetMyProgressEndpoint:
         assert response.status_code == 200, response.text
         assert response.json()["topics"] == []
 
+
+class TestGetAllStudentsProgressEndpoint:
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/analytics/students-progress")
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="students.progress.nonadmin@example.com"
+        )
+
+        response = client.get(
+            "/analytics/students-progress",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 403
+
+    def test_groups_every_students_attempts_by_topic(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="students.progress.admin_view@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=1
+        )
+
+        response = client.get(
+            "/analytics/students-progress", headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200, response.text
+        rows = [
+            row
+            for row in response.json()["students"]
+            if row["student_email"] == "students.progress.admin_view@example.com"
+        ]
+        assert len(rows) == 1
+        assert rows[0]["topic"] == "Mars"
+        assert rows[0]["attempted"] == 2
+        assert rows[0]["passed"] == 1
+        assert rows[0]["failed"] == 1
+
     def test_groups_recorded_attempts_by_topic(
         self, client: TestClient, admin_token: str
     ) -> None:

@@ -16,9 +16,15 @@ catch a cross-field violation) is mapped in `errors.py`, registered in
 Batch C adds `GET /analytics/quiz-attempts/me/progress` — a learner's
 own attempted/passed/failed rollup, grouped by topic. Same access rule:
 open to any authenticated identity, always scoped to the caller's own
-`learner_id`, never a path/query parameter naming someone else. The
-Admin-facing `GET /analytics/quiz-attempts` is Batch D, still deferred
-to the end of the project.
+`learner_id`, never a path/query parameter naming someone else.
+
+Batch D adds `GET /analytics/students-progress` — every student's
+attempted/passed/failed rollup, grouped by (student, topic), with a
+display email attached. `require_admin`-gated, same dependency every
+other Admin-only endpoint in this codebase uses (`GET /identities`,
+`POST /identities/{id}/activate`, etc.) — a 403, not a 401, for an
+authenticated non-Admin caller, same reasoning `require_admin`'s own
+docstring gives.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from apps.analytics.composition import (
+    build_get_all_students_progress,
     build_get_my_progress_by_topic,
     build_record_quiz_attempt,
 )
@@ -36,8 +43,9 @@ from apps.analytics.use_cases import (
 )
 from domains.identity.src.aggregates import Identity
 
-from ..dependencies import get_current_identity, get_db_session
+from ..dependencies import get_current_identity, get_db_session, require_admin
 from ..schemas.analytics import (
+    AllStudentsProgressResponseSchema,
     MyProgressResponseSchema,
     QuizAttemptResponseSchema,
     RecordQuizAttemptRequestSchema,
@@ -105,3 +113,25 @@ def get_my_progress(
     )
 
     return MyProgressResponseSchema.from_result(result)
+
+
+@router.get(
+    "/students-progress",
+    response_model=AllStudentsProgressResponseSchema,
+    dependencies=[Depends(require_admin)],
+)
+def get_all_students_progress(
+    session: Session = Depends(get_db_session),
+) -> AllStudentsProgressResponseSchema:
+    """Return every student's attempted/passed/failed rollup, grouped by
+    (student, topic), accumulated across every attempt ever recorded.
+
+    Admin-only. Computed live, same no-caching reasoning `get_my_progress`
+    already gives — an Admin re-opening this page always sees whatever's
+    been recorded since the last load.
+    """
+    use_case = build_get_all_students_progress(session)
+
+    result = use_case.execute()
+
+    return AllStudentsProgressResponseSchema.from_result(result)

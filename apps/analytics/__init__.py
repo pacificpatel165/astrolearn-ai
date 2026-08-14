@@ -1,8 +1,14 @@
 """Analytics application layer.
 
-Orchestrates the Analytics domain's own aggregate (`QuizAttempt`) only —
-unlike `apps/assessment`, this package does not need to reach into any
-other domain's `apps/` layer, since recording an attempt takes already-
-computed values (learner_id, quiz_id, topic, total_questions,
-correct_count) rather than generating anything itself.
+Orchestrates the Analytics domain's own aggregate (`QuizAttempt`).
+Recording/listing/grouping a learner's own attempts (`RecordQuizAttempt`,
+`ListMyQuizAttempts`, `ListAllQuizAttempts`, `GetMyProgressByTopic`)
+takes already-computed values and needs nothing from another domain.
+
+Batch D's `GetAllStudentsProgress` is the one exception: an Admin-facing
+view needs a display email per student, which means reaching into
+Identity's own `apps/identity` use cases — the same "the one place
+allowed to talk to both domains" pattern `apps/assessment/__init__.py`
+already documents for Knowledge/AI Intelligence, now also true here for
+exactly this one use case.
 """

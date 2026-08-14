@@ -1,7 +1,12 @@
 """Analytics use cases: RecordQuizAttempt, ListMyQuizAttempts,
-ListAllQuizAttempts, GetMyProgressByTopic.
+ListAllQuizAttempts, GetMyProgressByTopic, GetAllStudentsProgress.
 """
 
+from .get_all_students_progress import (
+    GetAllStudentsProgress,
+    GetAllStudentsProgressResult,
+    StudentTopicProgress,
+)
 from .get_my_progress_by_topic import (
     GetMyProgressByTopic,
     GetMyProgressByTopicRequest,
@@ -21,6 +26,8 @@ from .record_quiz_attempt import (
 )
 
 __all__ = [
+    "GetAllStudentsProgress",
+    "GetAllStudentsProgressResult",
     "GetMyProgressByTopic",
     "GetMyProgressByTopicRequest",
     "GetMyProgressByTopicResult",
@@ -32,5 +39,6 @@ __all__ = [
     "RecordQuizAttempt",
     "RecordQuizAttemptRequest",
     "RecordQuizAttemptResult",
+    "StudentTopicProgress",
     "TopicProgress",
 ]

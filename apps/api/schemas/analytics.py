@@ -1,5 +1,5 @@
 """Request/response schemas for Analytics (QuizAttempt) endpoints —
-Batch B, plus Batch C's progress rollup.
+Batch B, Batch C's progress rollup, and Batch D's Admin overview.
 """
 
 from __future__ import annotations
@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from apps.analytics.use_cases import GetMyProgressByTopicResult, TopicProgress
+    from apps.analytics.use_cases import (
+        GetAllStudentsProgressResult,
+        GetMyProgressByTopicResult,
+        StudentTopicProgress,
+        TopicProgress,
+    )
     from domains.analytics.src.aggregates import QuizAttempt
 
 
@@ -101,5 +106,50 @@ class MyProgressResponseSchema(BaseModel):
             topics=[
                 TopicProgressResponseSchema.from_topic_progress(topic_progress)
                 for topic_progress in result.topics
+            ]
+        )
+
+
+class StudentTopicProgressResponseSchema(BaseModel):
+    """HTTP response body representing one (student, topic) progress row."""
+
+    learner_id: str
+    student_email: str
+    topic: str
+    attempted: int
+    passed: int
+    failed: int
+
+    @classmethod
+    def from_student_topic_progress(
+        cls, row: "StudentTopicProgress"
+    ) -> "StudentTopicProgressResponseSchema":
+        """Build the response projection from a use-case-level StudentTopicProgress."""
+        return cls(
+            learner_id=row.learner_id,
+            student_email=row.student_email,
+            topic=row.topic,
+            attempted=row.attempted,
+            passed=row.passed,
+            failed=row.failed,
+        )
+
+
+class AllStudentsProgressResponseSchema(BaseModel):
+    """HTTP response body for `GET /analytics/students-progress`."""
+
+    students: list[StudentTopicProgressResponseSchema]
+
+    @classmethod
+    def from_result(
+        cls, result: "GetAllStudentsProgressResult"
+    ) -> "AllStudentsProgressResponseSchema":
+        """Build the response projection from a use-case-level
+        GetAllStudentsProgressResult.
+        """
+        return cls(
+            students=[
+                StudentTopicProgressResponseSchema.from_student_topic_progress(row)
+                for row in result.students
             ]
         )

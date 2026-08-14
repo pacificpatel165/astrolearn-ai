@@ -63,20 +63,34 @@
 				>
 					Browse topics
 				</a>
-				<a
-					class="sidebar__link"
-					class:sidebar__link--active={isCurrent('/study')}
-					href={resolve('/study')}
-				>
-					Study
-				</a>
-				<a
-					class="sidebar__link"
-					class:sidebar__link--active={isCurrent('/progress')}
-					href={resolve('/progress')}
-				>
-					My Progress
-				</a>
+				<!-- Batch E (Prashant): Study and My Progress are both
+				     student-facing features (generating/taking quizzes,
+				     viewing your own quiz history) — an Admin who was never
+				     also given the Student role (registration defaults to
+				     Student, but an Admin-only account can exist, e.g. the
+				     seeded admin from scripts/seed_admin.py) shouldn't see
+				     either in their nav. "Browse topics" stays ungated above
+				     — it's general content browsing, not student-specific.
+				     GUI-only: the underlying endpoints stay open to any
+				     authenticated identity (Assessment Batch-03's own
+				     design), so this hides the links, it doesn't enforce
+				     anything a server-side check doesn't already allow. -->
+				{#if identity?.roles.includes('Student')}
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/study')}
+						href={resolve('/study')}
+					>
+						Study
+					</a>
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/progress')}
+						href={resolve('/progress')}
+					>
+						My Progress
+					</a>
+				{/if}
 			</div>
 
 			{#if identity?.roles.includes('Admin')}
@@ -102,6 +116,13 @@
 						href={resolve('/facts')}
 					>
 						Facts
+					</a>
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/analytics')}
+						href={resolve('/analytics')}
+					>
+						Analytics
 					</a>
 				</div>
 			{/if}

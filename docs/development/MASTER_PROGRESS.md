@@ -3575,6 +3575,99 @@ detail — see `QuizAttempt`'s own docstring).
 table — nothing asked for one yet. No caching/memoization of the
 progress query — see above, that's the point, not a gap.
 
-**Current task:** Batch C implemented, not yet verified by Prashant.
-**Next task:** Batch E (Study tab role gating) — last one before Batch D
-(Admin Analytics), which stays deferred to the end of the project.
+**Current task:** Batch C implemented, checked in by Prashant (the
+"Could not save/load" errors he hit afterward turned out to be Batch
+B's migration never having been run — `alembic upgrade head` fixed it;
+no code changes needed).
+**Next task:** superseded by Batch E below.
+
+---
+
+## Batch E — Study tab role gating (2026-08-14)
+
+**Built:**
+- [✅] `Nav.svelte` — "Study" and "My Progress" (Batch C's new link)
+      both now render only when `identity.roles.includes('Student')`.
+      "Browse topics" stays ungated — general content browsing, not a
+      student-specific feature. Same conditional-rendering pattern the
+      "Admin" group already used for `roles.includes('Admin')`.
+
+**Deliberate scope call:** GUI-only — no server-side change.
+`POST /assessments/quiz`/`/flashcards` and the `/analytics/*` endpoints
+stay open to any authenticated identity (Assessment Batch-03's own
+confirmed design: generating/tracking a quiz is a learner-facing
+action, not something the backend restricts by role). This batch only
+hides the nav links from an Admin-only account (e.g. the seeded admin
+from `scripts/seed_admin.py`) — it does not add a page-level guard or
+redirect on `/study`/`/progress` themselves, since `pending/+page.svelte`'s
+own docstring already establishes this codebase's convention: client-side
+gating is only added when it reacts to a *real* server-side rule (e.g.
+a 403 from `require_admin`), never as a stand-alone check with nothing
+behind it. If Prashant wants generation/progress-tracking actually
+restricted to Student-role callers at the API layer, that's a separate,
+new decision — not what was asked for here.
+
+**Current task:** Batch E implemented, checked in by Prashant.
+**Next task:** superseded by Batch D below.
+
+---
+
+## Batch D — Admin Analytics tab (2026-08-14)
+
+**Goal:** the last of the five batches from the original design
+discussion — "Admin have access to Analytics Domain and see the
+progress," "entry of each student who attended the quiz... how much he
+attended on each topic... accumulative based on student
+commit/attended his quizzes" (Prashant, 2026-08-13/14). Deliberately
+deferred until every other batch closed, per Prashant's own call.
+
+**Design:** one row per (student, topic) — a flat table, not nested by
+student, same reasoning `/progress`'s own table gives (both columns are
+independently useful to scan/sort). "Accumulative" means exactly what
+Batch C's own rollup already means, just across every student instead
+of one: every attempt ever recorded for a (student, topic) pair folds
+into one attempted/passed/failed count, not just the latest attempt.
+
+**Built:**
+- [✅] `apps/analytics/use_cases/get_all_students_progress.py` —
+      `GetAllStudentsProgress`: groups `find_all()` by (learner_id,
+      topic), then resolves each `learner_id` to a display email via
+      Identity's own `ListAllIdentities` use case. **The first
+      `apps/analytics` use case to reach into another domain's `apps/`
+      layer** — constructor-injected, same "depend on the other
+      domain's use case, never its repository directly" pattern
+      `GenerateQuiz`/`GenerateFlashcards` already established for
+      Knowledge/AI Intelligence. A `learner_id` with no matching
+      Identity (e.g. deleted after attempting a quiz) falls back to the
+      raw id rather than raising — `apps/analytics/__init__.py` and
+      `composition.py` docstrings both updated to reflect this one
+      exception to "Analytics never reaches into another domain."
+- [✅] `apps/analytics/composition.py` — `build_get_all_students_progress`,
+      wiring `SqlAlchemyQuizAttemptRepository` alongside Identity's own
+      `apps.identity.composition.build_list_all_identities(session)`.
+- [✅] `GET /analytics/students-progress` — `require_admin`-gated (403
+      for an authenticated non-Admin, same as every other Admin-only
+      endpoint), computed live, no caching.
+- [✅] `/analytics` GUI page (new, Admin-only) — same no-client-side-
+      role-check convention `/pending` established: the page just calls
+      the endpoint and shows an in-page message on a real 403, rather
+      than guessing at roles beforehand. Table: Student / Topic /
+      Attempted / Passed / Failed. `Nav.svelte`'s "Admin" group gets a
+      new "Analytics" link, after "Facts".
+- [✅] Tests: `GetAllStudentsProgress` use-case tests (grouping by
+      student+topic, multiple students producing multiple rows, the
+      deleted-identity fallback, empty state) wired against both
+      Analytics's and Identity's own in-memory fakes — the first
+      `apps/analytics` test wiring a second domain's real use case,
+      mirroring `apps/assessment`'s own cross-domain end-to-end tests.
+      HTTP tests for the new endpoint (401, 403 for a non-Admin, 200
+      with grouped counts for an Admin).
+
+**Deliberately not in this batch:** no chart/visualization (table only,
+same call `/progress` made). No pagination — not asked for, and this
+project's scale doesn't need it yet. No filtering/sorting controls on
+the table itself.
+
+**Current task:** Batch D implemented, not yet verified by Prashant.
+All five batches from the original design discussion (A, B, C, D, E)
+are now complete.

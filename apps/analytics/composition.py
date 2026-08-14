@@ -9,23 +9,33 @@ Analytics's application layer. The three use cases themselves only
 ever depend on `QuizAttemptRepository`, never on `infrastructure/`
 directly.
 
-Unlike `apps/assessment/composition.py`, this domain never reaches into
-another domain's own composition root — recording/listing attempts
-takes already-computed values, nothing to look up in Knowledge or AI
-Intelligence (see `apps/analytics/__init__.py`'s own docstring).
-`build_list_all_quiz_attempts` is built now even though its HTTP
-endpoint is Batch D's (deferred) job — same "the repository already has
-the method, wiring it costs nothing" reasoning Knowledge's own
-`find_all_topics` was wired ahead of the endpoint that first used it.
+Through Batch C, this domain never reached into another domain's own
+composition root — recording/listing/grouping attempts took
+already-computed values, nothing to look up in Knowledge or AI
+Intelligence. Batch D changes that for exactly one function,
+`build_get_all_students_progress`: resolving a `learner_id` to a
+display email needs Identity's own `ListAllIdentities` use case, the
+same "depend on the other domain's composition root, never construct
+its adapters directly" pattern `apps/assessment/composition.py`
+established for Knowledge/AI Intelligence. Every other `build_*`
+function here is still self-contained.
+
+`build_list_all_quiz_attempts` was built ahead of Batch D since it cost
+nothing once the repository existed — `build_get_all_students_progress`
+supersedes it as Batch D's actual read path (grouped by student+topic,
+with an email attached), but `build_list_all_quiz_attempts` is left in
+place; a future need for the raw, ungrouped list still has it ready.
 """
 
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from apps.identity.composition import build_list_all_identities
 from infrastructure.persistence import SqlAlchemyQuizAttemptRepository
 
 from .use_cases import (
+    GetAllStudentsProgress,
     GetMyProgressByTopic,
     ListAllQuizAttempts,
     ListMyQuizAttempts,
@@ -56,3 +66,15 @@ def build_list_all_quiz_attempts(session: Session) -> ListAllQuizAttempts:
 def build_get_my_progress_by_topic(session: Session) -> GetMyProgressByTopic:
     """Wire a fully real GetMyProgressByTopic use case for one unit of work."""
     return GetMyProgressByTopic(repository=SqlAlchemyQuizAttemptRepository(session))
+
+
+def build_get_all_students_progress(session: Session) -> GetAllStudentsProgress:
+    """Wire a fully real GetAllStudentsProgress use case for one unit of work.
+
+    The one function in this file that reaches into another domain's
+    composition root — see this module's own docstring.
+    """
+    return GetAllStudentsProgress(
+        repository=SqlAlchemyQuizAttemptRepository(session),
+        list_all_identities=build_list_all_identities(session),
+    )
