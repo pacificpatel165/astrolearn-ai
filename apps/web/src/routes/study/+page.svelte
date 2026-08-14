@@ -102,15 +102,45 @@
 	let quiz = $state<Quiz | null>(null);
 	let quizSkipped = $state<SkippedFact[]>([]);
 	let quizAvailableCount = $state<number | null>(null);
-	// Which question ids currently have their answer revealed — a
-	// learner opts into seeing the correct answer/distractors per
-	// question, rather than a quiz that gives everything away at once.
-	// SvelteSet, not the built-in Set — a plain Set's mutations
-	// (.add()/.delete()) aren't tracked by Svelte 5's reactivity system,
-	// so toggling membership wouldn't rerender without it (or without
-	// reassigning a whole new Set on every toggle, which SvelteSet
-	// avoids needing).
-	let revealedQuestions = new SvelteSet<string>();
+
+	// Batch B: replaces Batch-04's "reveal the answer as text" panel with
+	// an actual multiple-choice quiz — one question at a time, a Next
+	// button, and a progress bar (Prashant's confirmed design over the
+	// alternative all-questions-in-a-list layout).
+	let quizIndex = $state(0);
+	let quizScore = $state(0);
+	let selectedOption = $state<string | null>(null);
+	let isAnswerSubmitted = $state(false);
+	let quizFinished = $state(false);
+	// Each question's four options, correct_answer + distractors shuffled
+	// together once per question (not on every render — re-shuffling on
+	// each render would visibly reorder the buttons out from under the
+	// learner's cursor). Built right after a quiz is generated.
+	let questionOptions = $state<Record<string, string[]>>({});
+
+	// Submitting the finished attempt to Analytics (Batch B) — separate
+	// loading/error state from quiz generation's own, same "each async
+	// thing owns its own state" pattern this page already follows.
+	let attemptSubmitting = $state(false);
+	let attemptErrorMessage = $state<string | null>(null);
+	let attemptResult = $state<{ score_percentage: number; passed: boolean } | null>(null);
+
+	const currentQuestion = $derived(
+		quiz && quiz.questions.length > 0 ? quiz.questions[quizIndex] : null
+	);
+	const currentOptions = $derived(
+		currentQuestion ? (questionOptions[currentQuestion.id] ?? []) : []
+	);
+	const isLastQuestion = $derived(quiz !== null && quizIndex === quiz.questions.length - 1);
+
+	function shuffled<T>(items: T[]): T[] {
+		const copy = [...items];
+		for (let i = copy.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[copy[i], copy[j]] = [copy[j], copy[i]];
+		}
+		return copy;
+	}
 
 	async function generateQuiz() {
 		if (selectedTopic === null || !isMaxCountValid) return;
@@ -119,7 +149,14 @@
 		quiz = null;
 		quizSkipped = [];
 		quizAvailableCount = null;
-		revealedQuestions.clear();
+		quizIndex = 0;
+		quizScore = 0;
+		selectedOption = null;
+		isAnswerSubmitted = false;
+		quizFinished = false;
+		questionOptions = {};
+		attemptErrorMessage = null;
+		attemptResult = null;
 		quizGenerating = true;
 
 		try {
@@ -131,6 +168,12 @@
 			quiz = result.quiz;
 			quizSkipped = result.skipped;
 			quizAvailableCount = result.available_count;
+			questionOptions = Object.fromEntries(
+				result.quiz.questions.map((question) => [
+					question.id,
+					shuffled([question.correct_answer, ...question.distractors])
+				])
+			);
 		} catch (error) {
 			// 422 covers both "no Facts in this topic" and "every Fact
 			// failed generation" (routers/assessment.py's own docstring) —
@@ -142,11 +185,53 @@
 		}
 	}
 
-	function toggleReveal(questionId: string) {
-		if (revealedQuestions.has(questionId)) {
-			revealedQuestions.delete(questionId);
-		} else {
-			revealedQuestions.add(questionId);
+	function selectOption(option: string) {
+		if (isAnswerSubmitted) return;
+		selectedOption = option;
+	}
+
+	function submitAnswer() {
+		if (selectedOption === null || isAnswerSubmitted || currentQuestion === null) return;
+
+		isAnswerSubmitted = true;
+		if (selectedOption === currentQuestion.correct_answer) {
+			quizScore += 1;
+		}
+	}
+
+	async function nextQuestion() {
+		if (!isLastQuestion) {
+			quizIndex += 1;
+			selectedOption = null;
+			isAnswerSubmitted = false;
+			return;
+		}
+
+		quizFinished = true;
+
+		if (quiz === null) return;
+
+		attemptSubmitting = true;
+		attemptErrorMessage = null;
+
+		try {
+			attemptResult = await authedFetch<{ score_percentage: number; passed: boolean }>(
+				'/analytics/quiz-attempts',
+				{
+					method: 'POST',
+					body: JSON.stringify({
+						quiz_id: quiz.id,
+						topic: quiz.topic,
+						total_questions: quiz.questions.length,
+						correct_count: quizScore
+					})
+				}
+			);
+		} catch (error) {
+			attemptErrorMessage =
+				error instanceof ApiError ? error.message : 'Could not save your result.';
+		} finally {
+			attemptSubmitting = false;
 		}
 	}
 
@@ -160,7 +245,9 @@
 	let flashcardsSkipped = $state<SkippedFact[]>([]);
 	let flashcardsAvailableCount = $state<number | null>(null);
 	// Which flashcard ids are currently flipped to show their back.
-	// SvelteSet — same reactivity reasoning as revealedQuestions above.
+	// SvelteSet, not the built-in Set — a plain Set's mutations
+	// (.add()/.delete()) aren't tracked by Svelte 5's reactivity system,
+	// so toggling membership wouldn't rerender without it.
 	let flippedFlashcards = new SvelteSet<string>();
 
 	async function generateFlashcards() {
@@ -266,29 +353,76 @@
 				</p>
 			{/if}
 
-			<div class="stack">
-				{#each quiz.questions as question, index (question.id)}
-					<div class="question-card">
-						<p class="question-card__prompt"><strong>{index + 1}.</strong> {question.question}</p>
-
-						{#if revealedQuestions.has(question.id)}
-							<p class="question-card__answer">
-								<span class="badge badge-active">Correct</span>
-								{question.correct_answer}
-							</p>
-							<ul class="question-card__distractors">
-								{#each question.distractors as distractor, distractorIndex (distractorIndex)}
-									<li>{distractor}</li>
-								{/each}
-							</ul>
-						{/if}
-
-						<button class="btn btn-secondary btn-sm" onclick={() => toggleReveal(question.id)}>
-							{revealedQuestions.has(question.id) ? 'Hide answer' : 'Reveal answer'}
-						</button>
+			{#if !quizFinished && currentQuestion}
+				<div class="quiz-progress">
+					<p class="quiz-progress__label muted">
+						Question {quizIndex + 1} of {quiz.questions.length}
+					</p>
+					<div class="quiz-progress__bar">
+						<div
+							class="quiz-progress__fill"
+							style="width: {Math.round((quizIndex / quiz.questions.length) * 100)}%"
+						></div>
 					</div>
-				{/each}
-			</div>
+				</div>
+
+				<div class="question-card">
+					<p class="question-card__prompt">{currentQuestion.question}</p>
+
+					<div class="quiz-options" role="radiogroup" aria-label="Answer options">
+						{#each currentOptions as option, optionIndex (optionIndex)}
+							<button
+								class="quiz-option"
+								class:quiz-option--selected={selectedOption === option}
+								class:quiz-option--correct={isAnswerSubmitted &&
+									option === currentQuestion.correct_answer}
+								class:quiz-option--incorrect={isAnswerSubmitted &&
+									selectedOption === option &&
+									option !== currentQuestion.correct_answer}
+								disabled={isAnswerSubmitted}
+								onclick={() => selectOption(option)}
+							>
+								{option}
+							</button>
+						{/each}
+					</div>
+
+					{#if !isAnswerSubmitted}
+						<button class="btn" disabled={selectedOption === null} onclick={submitAnswer}>
+							Submit answer
+						</button>
+					{:else}
+						{#if selectedOption === currentQuestion.correct_answer}
+							<p class="alert alert-success" role="status">Correct!</p>
+						{:else}
+							<p class="alert alert-error" role="status">
+								Incorrect — the correct answer is highlighted above.
+							</p>
+						{/if}
+						<button class="btn" onclick={nextQuestion}>
+							{isLastQuestion ? 'Finish quiz' : 'Next question'}
+						</button>
+					{/if}
+				</div>
+			{:else if quizFinished}
+				<div class="quiz-summary">
+					<h3>Quiz complete</h3>
+					<p>
+						Score: {quizScore} / {quiz.questions.length}
+						({Math.round((quizScore / quiz.questions.length) * 100)}%)
+					</p>
+
+					{#if attemptSubmitting}
+						<p class="muted">Saving your result…</p>
+					{:else if attemptErrorMessage}
+						<p class="alert alert-error" role="alert">{attemptErrorMessage}</p>
+					{:else if attemptResult}
+						<span class="badge {attemptResult.passed ? 'badge-active' : 'badge-locked'}">
+							{attemptResult.passed ? 'Passed' : 'Not passed'}
+						</span>
+					{/if}
+				</div>
+			{/if}
 		{/if}
 	</div>
 {/if}
@@ -386,19 +520,102 @@
 
 	.question-card__prompt {
 		margin: 0;
+		font-weight: 600;
 	}
 
-	.question-card__answer {
-		margin: 0;
+	/* Batch B: the "how many correct" progress bar above the current
+	   question — a plain filled div, not a <progress> element, so the
+	   fill color can match `--color-primary` the rest of the page
+	   already uses instead of the browser's native (unthemeable) bar. */
+	.quiz-progress {
 		display: flex;
-		align-items: center;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.quiz-progress__label {
+		margin: 0;
+		font-size: 0.8125rem;
+	}
+
+	.quiz-progress__bar {
+		height: 6px;
+		border-radius: 999px;
+		background: var(--color-border);
+		overflow: hidden;
+	}
+
+	.quiz-progress__fill {
+		height: 100%;
+		background: var(--color-primary);
+		transition: width 0.2s ease;
+	}
+
+	.quiz-options {
+		display: flex;
+		flex-direction: column;
 		gap: var(--space-2);
 	}
 
-	.question-card__distractors {
-		margin: 0;
-		padding-left: var(--space-5);
-		color: var(--color-text-muted);
+	.quiz-option {
+		font: inherit;
+		text-align: left;
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		cursor: pointer;
+		transition:
+			background-color 0.12s ease,
+			border-color 0.12s ease;
+	}
+
+	.quiz-option:hover:not(:disabled) {
+		border-color: var(--color-primary);
+	}
+
+	.quiz-option:disabled {
+		cursor: default;
+	}
+
+	.quiz-option--selected {
+		border-color: var(--color-primary);
+		background: rgba(91, 79, 219, 0.08);
+	}
+
+	/* Applied on top of --selected once submitted — a submitted correct
+	   pick and the always-revealed correct answer share this class, so a
+	   learner who guessed wrong still sees which option was right. */
+	.quiz-option--correct {
+		border-color: var(--color-success-text);
+		background: var(--color-success-bg);
+		color: var(--color-success-text);
+	}
+
+	.quiz-option--incorrect {
+		border-color: var(--color-error-text);
+		background: var(--color-error-bg);
+		color: var(--color-error-text);
+	}
+
+	/* `.alert-success` doesn't exist globally (app.css only has
+	   `.alert-error`/`.alert-info`, and `.alert-info` is actually styled
+	   green for "skipped X" notices, not "correct!") — scoped here rather
+	   than added to app.css for one page's own per-question feedback. */
+	.alert-success {
+		background: var(--color-success-bg);
+		color: var(--color-success-text);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius);
+		font-size: 0.9375rem;
+	}
+
+	.quiz-summary {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
 	}
 
 	.flashcard-grid {

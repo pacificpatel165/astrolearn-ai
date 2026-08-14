@@ -42,6 +42,11 @@ services:
       # here too, the moment apps/api imports it.
       - ./apps/ai_intelligence:/app/apps/ai_intelligence
       - ./apps/assessment:/app/apps/assessment
+      # Analytics (Batch B) hits the same gap — apps/api/routers/analytics.py
+      # imports apps.analytics.composition. domains/analytics/ needs no
+      # separate line: the whole ./domains folder is already mounted
+      # below, unlike apps/, which is mounted per-domain.
+      - ./apps/analytics:/app/apps/analytics
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
     # --reload-dir scopes uvicorn's file watcher to just the mounted

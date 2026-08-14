@@ -37,6 +37,7 @@ from infrastructure.persistence import (
     FactModel,
     FlashcardModel,
     IdentityModel,
+    QuizAttemptModel,
     QuizModel,
     RoleModel,
     SqlAlchemyIdentityRepository,
@@ -96,6 +97,9 @@ def session(engine: Engine) -> Iterator[Session]:
     # (Batch-02's `quizzes`/`flashcards` tables) — same leak risk.
     db_session.query(QuizModel).delete()
     db_session.query(FlashcardModel).delete()
+    # Analytics Batch B: quiz_attempts now reachable over HTTP too — same
+    # leak-into-the-next-test risk as every other table above.
+    db_session.query(QuizAttemptModel).delete()
     db_session.commit()
     db_session.close()
 

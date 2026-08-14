@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from domains.analytics.src.exceptions import AnalyticsDomainError
 from domains.assessment.src.exceptions import AssessmentDomainError
 from domains.identity.src.exceptions import IdentityDomainError
 from domains.knowledge.src.exceptions import KnowledgeDomainError
@@ -24,10 +25,12 @@ from infrastructure.bootstrap import initialize_application, shutdown_applicatio
 from infrastructure.config import get_settings
 
 from .errors import (
+    analytics_domain_error_handler,
     assessment_domain_error_handler,
     identity_domain_error_handler,
     knowledge_domain_error_handler,
 )
+from .routers.analytics import router as analytics_router
 from .routers.assessment import router as assessment_router
 from .routers.identity import router as identity_router
 from .routers.knowledge import router as knowledge_router
@@ -55,6 +58,7 @@ app = FastAPI(
 app.add_exception_handler(IdentityDomainError, identity_domain_error_handler)
 app.add_exception_handler(KnowledgeDomainError, knowledge_domain_error_handler)
 app.add_exception_handler(AssessmentDomainError, assessment_domain_error_handler)
+app.add_exception_handler(AnalyticsDomainError, analytics_domain_error_handler)
 
 # Batch-27: without this, apps/web's browser-based requests never even
 # reach a route handler — the browser's same-origin policy blocks them
@@ -74,6 +78,7 @@ app.include_router(identity_router)
 app.include_router(role_router)
 app.include_router(knowledge_router)
 app.include_router(assessment_router)
+app.include_router(analytics_router)
 
 
 @app.get("/health", tags=["health"])

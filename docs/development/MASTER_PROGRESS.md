@@ -3378,11 +3378,162 @@ UI — same "one batch, one real slice" discipline every prior domain's
 first batch has followed. All in-memory only, per Prashant's confirmed
 "Split into batches" sequencing.
 
-**Current task:** Analytics Batch-01 implemented, not yet verified by
-Prashant.
-**Next task:** Batch-02 (real SQLAlchemy persistence for `QuizAttempt`),
-then Batch-03 (HTTP endpoints — `POST /analytics/quiz-attempts` to
-record, `GET /analytics/quiz-attempts/me` for the learner, `GET
-/analytics/quiz-attempts` Admin-only), then Batch-04 (GUI — the
-redesigned interactive `/study` quiz UI wired to submit an attempt on
-completion, plus a learner progress view and an Admin progress report).
+**Current task:** Analytics Batch-01 implemented, checked in by
+Prashant. Batch A (Assessment's `max_count`, see above) also done.
+**Next task:** superseded by the concrete Batch B/C/E plan below —
+picking up here tomorrow (2026-08-14). Batch D (Admin Analytics tab)
+stays deferred to the end of the project, per Prashant's call.
+
+---
+
+## Resume plan for 2026-08-14 — Batch B, then C, then E
+
+**Why we stopped:** Prashant flagged the `/study` quiz is still just
+"reveal the answer," not an actual multiple-choice quiz — no clickable
+options, no submit button, no scoring. That's Batch B's whole job.
+Session paused here on Prashant's own call (approaching the credit
+limit), before any Batch B code was written. Nothing below is built
+yet — this is the plan to execute tomorrow, in order.
+
+### Batch B — interactive scored quiz + attempt submission
+
+This batch got bigger than originally scoped: it also needs to fold in
+what was going to be Analytics "Batch-02" (real persistence) and
+"Batch-03" (HTTP endpoints), because the GUI can't durably record an
+attempt against an in-memory-only repository that resets on every
+server restart.
+
+1. **Analytics persistence** (mirrors Assessment Batch-02 exactly):
+   `infrastructure/persistence/models/quiz_attempt_model.py`
+   (`QuizAttemptModel`: id, learner_id indexed, quiz_id, topic indexed,
+   total_questions, correct_count, completed_at), a
+   `quiz_attempt_mapper.py` (`to_model`/`to_domain`), a
+   `SqlAlchemyQuizAttemptRepository` (needs `save`, `find_by_learner`,
+   `find_all` — all three, since the port already declares all three),
+   a hand-written Alembic migration, and `apps/analytics/composition.py`
+   (`build_record_quiz_attempt`, `build_list_my_quiz_attempts`,
+   `build_list_all_quiz_attempts` — the last one built now even though
+   its HTTP endpoint is Batch D's job, same as `find_all` already exists
+   on the repository from Batch-01).
+2. **Domain addition:** `QuizAttempt` gains a `passed` property —
+   `score_percentage >= 80` (Prashant's confirmed threshold). Small,
+   additive, doesn't touch `create()`/`__init__`.
+3. **HTTP:** `apps/api/schemas/analytics.py`
+   (`RecordQuizAttemptRequestSchema`: `quiz_id`, `topic`,
+   `total_questions`, `correct_count` — **`learner_id` is never in the
+   request body**, it comes from `get_current_identity`, same trust
+   boundary every other authenticated endpoint uses; a client must never
+   be able to record an attempt as someone else). `POST
+   /analytics/quiz-attempts` → 201, open to any authenticated identity
+   (same "learner-facing action" rule Assessment's endpoints use).
+   Register `AnalyticsDomainError` → `InvalidQuizAttemptError` (422) in
+   `errors.py`/`main.py`, same pattern as Assessment's own handler.
+4. **Docker gap, remember this:** the moment `apps/api` imports
+   `apps.analytics`, add `apps/analytics/` (and `domains/analytics/` if
+   not already covered by a wildcard) to both `Dockerfile.api`'s COPY
+   list and `docker-compose.override.yml`'s `volumes:` list — this
+   exact gap has now bitten Knowledge, AI Intelligence, and Assessment;
+   don't let Analytics be the fourth.
+5. **GUI redesign of the quiz panel** (`/study/+page.svelte`) — the
+   actual bug Prashant is looking at right now:
+   - Each question's four options (`correct_answer` + 3 `distractors`,
+     **shuffled together** so the correct one isn't always last) render
+     as clickable buttons/radio options, not a static reveal.
+   - **Open call for tomorrow morning, not yet decided:** one question
+     at a time with a "Next" button and a "Question X of N" progress
+     bar (the originally-proposed design), vs. keeping today's
+     all-questions-in-a-list layout but adding a per-question Submit +
+     immediate feedback to each card (smaller diff from what exists).
+     Recommend the second option to keep this batch's GUI change
+     smaller, but it's Prashant's call — ask first thing tomorrow rather
+     than assuming.
+   - Immediate per-question feedback on submit (green/correct,
+     red/incorrect + reveal the right answer), per the already-confirmed
+     design decision from the original discussion.
+   - Running score tracked client-side (`correctCount` state).
+   - On quiz completion, `POST /analytics/quiz-attempts` with
+     `{ quiz_id, topic, total_questions, correct_count }`, then show an
+     end-of-quiz summary (score, `passed`/`failed`).
+
+### Batch C — Student Progress tab
+
+New `apps/analytics` use case (e.g. `GetMyProgressByTopic`) that groups
+`find_by_learner`'s results by `topic`: attempted count, passed count,
+failed count per topic — computed live off the repository each call, no
+caching layer exists so reselecting a topic always reflects the latest
+attempts. `GET /analytics/quiz-attempts/me/progress` endpoint + a new
+Progress tab/page in the GUI.
+
+### Batch E — Study tab role gating
+
+Small, can be done any time after Batch B (no dependency): gate the
+Study link in `Nav.svelte` (currently shown to *any* logged-in user)
+and the `/study` page's own guard on `identity.roles.includes
+('Student')`, mirroring the existing `roles.includes('Admin')` check
+already in `Nav.svelte`. Confirmed: self-registration already defaults
+new identities to `Student`, so this only changes behavior for an Admin
+who was never also given the Student role.
+
+**Suggested order tomorrow:** Batch B first (it's the one Prashant is
+actively blocked on and the one C depends on for real data), settle the
+one-at-a-time-vs-list open call at the start, then C, then E.
+
+---
+
+## Batch B — interactive scored quiz + attempt submission (done, 2026-08-14)
+
+**Design confirmed via AskUserQuestion:** one question at a time, with
+a Next button and a "Question X of N" progress bar — the bigger of the
+two options from the plan above, not the smaller list-with-per-card-
+submit alternative.
+
+**Built:**
+- [✅] `QuizAttempt.passed` — `score_percentage >= 80` (module constant
+      `_PASS_THRESHOLD`), computed like `score_percentage` itself.
+- [✅] Analytics persistence: `QuizAttemptModel` (`learner_id`/`topic`
+      indexed, `quiz_id` not — same "index what's actually queried"
+      discipline as every other model), `quiz_attempt_mapper.py`,
+      `SqlAlchemyQuizAttemptRepository` (all three port methods — this
+      domain never had a `save`-only phase, see Batch-01's own
+      docstring), migration `0007_create_quiz_attempts_table.py`.
+- [✅] `apps/analytics/composition.py` — `build_record_quiz_attempt`,
+      `build_list_my_quiz_attempts`, and `build_list_all_quiz_attempts`
+      (the last one wired now even though Batch D — its only caller —
+      is deferred; costs nothing once the repository exists). No
+      cross-domain reach into Knowledge/AI Intelligence/Identity — this
+      composition root only ever touches its own repository.
+- [✅] `POST /analytics/quiz-attempts` — 201, open to any authenticated
+      identity. `learner_id` is never read from the request body, only
+      from `get_current_identity` — a client cannot record an attempt
+      as someone else. `InvalidQuizAttemptError`/`InvalidQuizAttemptIdError`
+      mapped to 422 in `errors.py`, registered in `main.py`.
+- [✅] Docker: `apps/analytics/` added to `Dockerfile.api`'s COPY list
+      and `docker-compose.override.yml`'s `volumes:` — `domains/analytics/`
+      needed no separate line, the whole `domains/` folder is already
+      mounted/copied as one unit.
+- [✅] `/study` GUI — the actual bug Prashant reported: quiz questions
+      now render one at a time, each with its four options (correct
+      answer + distractors) shuffled together into clickable buttons, a
+      Submit button, immediate correct/incorrect feedback with the
+      right answer highlighted, a running score, a "Question X of N"
+      progress bar, and a Next/Finish-quiz button. Finishing the last
+      question POSTs the attempt to `/analytics/quiz-attempts` and shows
+      an end-of-quiz summary (score, Passed/Not passed badge).
+- [✅] Tests: `QuizAttempt.passed` domain tests (at/above/below the 80%
+      threshold), `SqlAlchemyQuizAttemptRepository` integration tests
+      (round-trip, no-duplicate-on-resave, `find_by_learner`/`find_all`
+      scoping), `POST /analytics/quiz-attempts` HTTP tests (401, 201
+      with correct `score_percentage`/`passed`, 422 on
+      `correct_count > total_questions`, 422 on empty topic).
+      `apps/api/tests/conftest.py`'s teardown now also clears
+      `QuizAttemptModel`.
+
+**Deliberately not in this batch:** no `GET /analytics/quiz-attempts/me`
+(Batch C's job — needs a per-topic rollup, not a raw list), no Admin
+endpoint (Batch D, deferred to project end), no per-question answer
+review after the quiz ends (the aggregate never stored per-question
+detail — see `QuizAttempt`'s own docstring).
+
+**Current task:** Batch B implemented, not yet verified by Prashant.
+**Next task:** Batch C (Student Progress tab), then Batch E (Study tab
+role gating).

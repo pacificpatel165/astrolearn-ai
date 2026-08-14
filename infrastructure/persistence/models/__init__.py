@@ -9,6 +9,7 @@ from .base import Base
 from .fact_model import FactModel
 from .flashcard_model import FlashcardModel
 from .identity_model import IdentityModel
+from .quiz_attempt_model import QuizAttemptModel
 from .quiz_model import QuizModel
 from .role_model import RoleModel
 
@@ -17,6 +18,7 @@ __all__ = [
     "FactModel",
     "FlashcardModel",
     "IdentityModel",
+    "QuizAttemptModel",
     "QuizModel",
     "RoleModel",
 ]

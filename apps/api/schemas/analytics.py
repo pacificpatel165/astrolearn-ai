@@ -1,0 +1,63 @@
+"""Request/response schemas for Analytics (QuizAttempt) endpoints —
+Batch B.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from domains.analytics.src.aggregates import QuizAttempt
+
+
+class RecordQuizAttemptRequestSchema(BaseModel):
+    """HTTP request body for `POST /analytics/quiz-attempts`.
+
+    Deliberately has no `learner_id` field — the recording learner is
+    always `get_current_identity`'s own resolved Identity, never a
+    client-supplied value. A request body that let the caller name an
+    arbitrary learner would let any authenticated student record an
+    attempt as someone else; same trust boundary every other
+    authenticated endpoint in this codebase keeps (the caller is always
+    who their token says they are, never who they claim in the body).
+
+    `total_questions`/`correct_count` are trusted as given — this
+    endpoint doesn't re-grade anything, the same "the GUI already knows
+    the score from running the interactive quiz client-side" reasoning
+    `RecordQuizAttempt`'s own docstring gives.
+    """
+
+    quiz_id: str = Field(min_length=1)
+    topic: str = Field(min_length=1)
+    total_questions: int = Field(ge=1)
+    correct_count: int = Field(ge=0)
+
+
+class QuizAttemptResponseSchema(BaseModel):
+    """HTTP response body representing one QuizAttempt."""
+
+    id: str
+    quiz_id: str
+    topic: str
+    total_questions: int
+    correct_count: int
+    score_percentage: float
+    passed: bool
+    completed_at: datetime
+
+    @classmethod
+    def from_attempt(cls, attempt: "QuizAttempt") -> "QuizAttemptResponseSchema":
+        """Build the response projection from a real QuizAttempt aggregate."""
+        return cls(
+            id=str(attempt.id),
+            quiz_id=attempt.quiz_id,
+            topic=attempt.topic,
+            total_questions=attempt.total_questions,
+            correct_count=attempt.correct_count,
+            score_percentage=attempt.score_percentage,
+            passed=attempt.passed,
+            completed_at=attempt.completed_at,
+        )

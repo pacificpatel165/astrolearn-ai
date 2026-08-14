@@ -159,6 +159,21 @@ class QuizAttempt:
         """Return when this attempt was recorded."""
         return self._completed_at
 
+    # Batch B (Prashant, 2026-08-14): 80% is the confirmed pass
+    # threshold, a plain module constant rather than something
+    # configurable per-Quiz/per-topic — nothing in this project asks for
+    # a variable threshold yet, and a hardcoded, documented rule is
+    # easier to reason about than a knob nothing turns.
+    _PASS_THRESHOLD: Final = 80
+
+    @property
+    def passed(self) -> bool:
+        """Return whether this attempt counts as a pass — `score_percentage`
+        at or above the 80% threshold Prashant confirmed. Computed, same
+        as `score_percentage` itself, for the same drift-proofing reason.
+        """
+        return self.score_percentage >= self._PASS_THRESHOLD
+
     # ------------------------------------------------------------------
     # Domain events
     # ------------------------------------------------------------------

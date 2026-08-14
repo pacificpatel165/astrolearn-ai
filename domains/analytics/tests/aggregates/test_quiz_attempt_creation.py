@@ -108,3 +108,27 @@ class TestQuizAttemptCreate:
         second = _make_attempt()
 
         assert first != second
+
+
+class TestQuizAttemptPassed:
+    def test_passed_is_true_at_exactly_the_80_percent_threshold(self) -> None:
+        attempt = _make_attempt(total_questions=5, correct_count=4)
+
+        assert attempt.score_percentage == 80
+        assert attempt.passed is True
+
+    def test_passed_is_false_just_below_the_threshold(self) -> None:
+        attempt = _make_attempt(total_questions=3, correct_count=2)
+
+        assert attempt.score_percentage == 67
+        assert attempt.passed is False
+
+    def test_passed_is_true_for_a_perfect_score(self) -> None:
+        attempt = _make_attempt(total_questions=3, correct_count=3)
+
+        assert attempt.passed is True
+
+    def test_passed_is_false_for_a_zero_score(self) -> None:
+        attempt = _make_attempt(total_questions=3, correct_count=0)
+
+        assert attempt.passed is False

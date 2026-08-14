@@ -53,6 +53,10 @@ from domains.identity.src.exceptions import (
     RoleNotEligibleForSelfRegistrationError,
     RoleNotFoundError,
 )
+from domains.analytics.src.exceptions import (
+    InvalidQuizAttemptError,
+    InvalidQuizAttemptIdError,
+)
 from domains.assessment.src.exceptions import (
     InvalidFlashcardIdError,
     InvalidQuizIdError,
@@ -188,6 +192,47 @@ async def assessment_domain_error_handler(
     handlers in this module.
     """
     status_code = _ASSESSMENT_STATUS_BY_EXCEPTION.get(
+        type(exc), status.HTTP_400_BAD_REQUEST
+    )
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(exc) or exc.__class__.__name__},
+    )
+
+
+# Analytics Batch B: separate hierarchy, separate handler + status map,
+# same "one seam per domain error hierarchy" reasoning as the other
+# three handlers.
+#
+# Status choices, and why:
+# - InvalidQuizAttemptError -> 422 Unprocessable Entity: the request body
+#   is well-formed JSON (passes `Field(ge=1)`/`Field(ge=0)` individually)
+#   but the combination fails the aggregate's own invariant — e.g.
+#   `correct_count` above `total_questions`, a cross-field rule the
+#   schema alone can't express. Same family as
+#   QuizMustHaveAtLeastOneQuestionError above.
+# - InvalidQuizAttemptIdError -> 422: not reachable through today's one
+#   endpoint (it takes no attempt id), included so a future by-id
+#   endpoint doesn't fall through to the generic 400 fallback without a
+#   real mapping decision having been made.
+# - Anything else under AnalyticsDomainError -> 400 Bad Request: same
+#   safe-fallback reasoning as the other three handlers.
+_ANALYTICS_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    InvalidQuizAttemptError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidQuizAttemptIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+async def analytics_domain_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Translate any AnalyticsDomainError into an HTTP response.
+
+    Same `Exception`-typed signature and same reasoning as the other
+    three handlers in this module.
+    """
+    status_code = _ANALYTICS_STATUS_BY_EXCEPTION.get(
         type(exc), status.HTTP_400_BAD_REQUEST
     )
 

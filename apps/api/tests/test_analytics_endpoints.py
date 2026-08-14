@@ -1,0 +1,138 @@
+"""Integration tests for POST /analytics/quiz-attempts against a real
+FastAPI app (Analytics Batch B). Same non-hermetic,
+skip-if-Postgres-unreachable pattern as the other apps/api integration
+tests; fixtures live in conftest.py.
+
+Access: open to any authenticated identity, same rule Assessment's
+generation endpoints use — recording your own completed quiz is a
+learner-facing action, not curation.
+"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+_PASSWORD = "a-strong-password"
+
+
+def _admin_headers(admin_token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {admin_token}"}
+
+
+def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) -> str:
+    """Same helper as test_assessment_endpoints.py's own — register +
+    Admin-activate + log in a brand-new Student.
+    """
+    register_response = client.post(
+        "/identities",
+        json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+    )
+    assert register_response.status_code == 201, register_response.text
+    identity_id = register_response.json()["id"]
+
+    activate_response = client.post(
+        f"/identities/{identity_id}/activate", headers=_admin_headers(admin_token)
+    )
+    assert activate_response.status_code == 200, activate_response.text
+
+    login_response = client.post(
+        "/identities/authenticate",
+        json={"email": email, "password": _PASSWORD},
+    )
+    assert login_response.status_code == 200, login_response.text
+
+    return login_response.json()["access_token"]
+
+
+class TestRecordQuizAttemptEndpoint:
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.post(
+            "/analytics/quiz-attempts",
+            json={
+                "quiz_id": "quiz-1",
+                "topic": "Mars",
+                "total_questions": 4,
+                "correct_count": 3,
+            },
+        )
+
+        assert response.status_code == 401
+
+    def test_records_an_attempt_for_the_calling_identity(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="quiz.attempter@example.com"
+        )
+
+        response = client.post(
+            "/analytics/quiz-attempts",
+            json={
+                "quiz_id": "quiz-1",
+                "topic": "Mars",
+                "total_questions": 5,
+                "correct_count": 4,
+            },
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["topic"] == "Mars"
+        assert body["total_questions"] == 5
+        assert body["correct_count"] == 4
+        assert body["score_percentage"] == 80
+        assert body["passed"] is True
+
+    def test_returns_passed_false_below_the_threshold(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="quiz.attempter.low@example.com"
+        )
+
+        response = client.post(
+            "/analytics/quiz-attempts",
+            json={
+                "quiz_id": "quiz-1",
+                "topic": "Mars",
+                "total_questions": 4,
+                "correct_count": 1,
+            },
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 201, response.text
+        assert response.json()["passed"] is False
+
+    def test_returns_422_when_correct_count_exceeds_total_questions(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/analytics/quiz-attempts",
+            json={
+                "quiz_id": "quiz-1",
+                "topic": "Mars",
+                "total_questions": 3,
+                "correct_count": 5,
+            },
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_rejects_an_empty_topic_with_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.post(
+            "/analytics/quiz-attempts",
+            json={
+                "quiz_id": "quiz-1",
+                "topic": "",
+                "total_questions": 3,
+                "correct_count": 1,
+            },
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
