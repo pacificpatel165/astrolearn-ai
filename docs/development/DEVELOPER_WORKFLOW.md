@@ -2,7 +2,7 @@
 
 **Project:** AstroLearn AI  
 **Version:** 1.0  
-**Last Updated:** July 2026
+**Last Updated:** August 2026
 
 ---
 
@@ -42,7 +42,8 @@ Before contributing, ensure the following software is installed.
 | Python 3.13+ | Application Runtime |
 | uv | Package and Environment Management |
 | Git | Version Control |
-| Docker Desktop | Containerized Development |
+| Docker Desktop (with Compose) | Postgres, and optionally the API/web containers |
+| Node.js 20+ / npm | `apps/web` (SvelteKit frontend) |
 | Visual Studio Code (Recommended) | IDE |
 
 Refer to the project setup guide if any prerequisite is missing.
@@ -338,21 +339,67 @@ Resolve failures before committing.
 
 ---
 
-# 13. Future Workflow Enhancements
+# 13. Docker Compose, Migrations, and Running the App
 
-As AstroLearn AI evolves, this workflow will expand to include:
+These landed well after this document's original sections — Postgres,
+the FastAPI backend, and the SvelteKit frontend are all containerized
+now. See the root `README.md`'s own "Getting Started" section for the
+full first-time setup (env files, seeding an Admin, etc.); this section
+is the quick-reference version for day-to-day use.
 
-- Database migrations
-- Docker Compose workflow
-- Running FastAPI
-- Running Celery workers
-- Background task processing
-- Release workflow
-- Deployment workflow
-- Continuous Integration (CI)
-- Continuous Delivery (CD)
+## Start the stack
 
-These topics will be documented in future milestones.
+```bash
+docker compose up -d --build
+```
+
+`docker-compose.override.yml` is auto-merged in, so this runs in
+live-reload dev mode by default (host edits take effect without a
+rebuild). Postgres, `api` (http://localhost:8000), and `web`
+(http://localhost:5173) all start.
+
+To run only Postgres in Docker and the API/web natively on your host:
+
+```bash
+docker compose up -d postgres
+uv run uvicorn apps.api.main:app --reload
+# in a second terminal:
+cd apps/web && npm run dev
+```
+
+## Apply migrations
+
+**Never automatic** — not on container start, not on `docker compose
+up`. Run this yourself whenever a new revision lands under
+`alembic/versions/`:
+
+```bash
+uv run alembic upgrade head
+```
+
+Skipping this after pulling new migrations is the most common cause of
+a page that looks broken ("Could not save/load...") despite the code
+itself being correct — the table just doesn't exist yet.
+
+## Rebuild after a Dockerfile/Compose change
+
+```bash
+docker compose down
+docker compose up -d --build
+```
+
+`--build` is required — without it, Compose reuses the already-built
+image and silently ignores your Dockerfile/Compose edits.
+
+## Still genuinely future
+
+- Redis / Celery background task processing (Redis is configured in
+  `.env`/Compose-adjacent settings but nothing consumes it yet).
+- A formal release/deployment workflow.
+- Continuous Integration (CI) / Continuous Delivery (CD).
+
+These will get their own sections once they're real, same as this one
+just did.
 
 ---
 

@@ -17,10 +17,117 @@
 | 5. Knowledge Domain | 🚧 |
 | 6. Learning Domain | ⬜ |
 | 7. Assessment Domain | 🚧 |
-| 8. AI Intelligence | ⬜ |
+| 8. AI Intelligence | 🚧 |
 | 9. Integration Domain | ⬜ |
 | 10. Deployment | ⬜ |
 | 11. Analytics Domain | 🚧 |
+
+## Pending / Next Steps
+
+Read this before picking up new work. Confirmed with Prashant
+(2026-08-14) as a three-session plan, in order — later sessions are
+deliberately not scoped into batches yet, since the design discussion
+for the Document/Chunk vertical is meant to happen fresh at the start
+of Session 2, not be pre-decided here.
+
+### Session 1 (next) — Groq model migration + Assessment Batch-05
+
+**1. Groq model migration — triggered by a real deprecation notice,
+not a refactor for its own sake.** Groq's email (received by Prashant,
+2026-08-14): **`llama-3.1-8b-instant` is decommissioned August 16,
+2026** — requests to it stop being served after that date. Groq's
+recommended replacement: **`openai/gpt-oss-20b`** (confirmed exact
+Groq API model id via web search — GPT-OSS 20B, OpenAI's open-weight
+MoE model, served through Groq's existing `chat.completions` API, same
+call shape `groq_llm_client.py` already uses). Scoped as mechanical,
+pending verification once actually run:
+   - `AI_PROVIDER__GROQ_MODEL` in both `.env` and `.env.example` →
+     `openai/gpt-oss-20b`. `groq_llm_client.py` takes the model name
+     injected via constructor (never hardcoded), so no code change is
+     expected there — `apps/ai_intelligence/composition.py` is the one
+     place that reads the setting and passes it in.
+   - `.env.example`'s own AI Provider comment block (currently still
+     says "llama-3.1-8b-instant: 14,400 requests/day free, the default
+     provider below") needs updating to match — free-tier request
+     limits for `gpt-oss-20b` should be confirmed against Groq's
+     console/docs rather than assumed, same "verify against the actual
+     API behavior, don't trust a researched number" discipline
+     LightYear-AI's own decisions log warns about.
+   - `groq_llm_client.py`'s module docstring references the old model
+     by name too ("Groq is the intended default provider... llama-3.1-
+     8b-instant's 14,400 requests/day free tier") — update alongside.
+   - Spot-check with a real key (`AI_PROVIDER__SKIP_LLM_CALLS=false`)
+     that a real quiz/flashcard question generates successfully against
+     the new model, same manual-verification pattern AI Intelligence
+     Batch-02 already established (pytest only ever exercises
+     `StubLLMClient`, never a live provider).
+   - Must land **before August 16, 2026** — after that date the old
+     model stops being served entirely, not just deprecated-with-warning.
+
+**2. Assessment Batch-05 — ADR-011 points 1-2.** "Cache generated
+Quiz/Flashcard questions" and "No-LLM templated fallback for
+Quiz/Flashcard generation" — the two ADR-011 points that belong to the
+Fact/Topic vertical (points 3-5 are Document/Chunk's, see Session 2
+below). Design questions to settle first, per this project's own
+"architecture before code" rule: where the cache lives (ADR-011 itself
+defers this to "when Assessment/Question get designed" — that's this
+batch), and the fallback template's exact shape (ADR-011's own example
+is "True or False: `<fact.content>`", not a final answer). Any other
+small pending item that surfaces while touching this code path gets
+folded in here rather than opening a separate thread.
+
+### Session 2 — Document/Chunk vertical, through to the real chatbox
+
+Starts with its own architecture/design discussion (not pre-scoped
+here on purpose), then in order:
+- Document/Chunk vertical design + build-out (ADR-010).
+- Document/Chunk Batch-07 — promote-to-Fact workflow (ADR-011 point 5).
+- The real chat-based document upload + query experience (ADR-011
+  points 3-4 — confidence guard, Fact+Chunk co-indexed retrieval — are
+  the mechanics underneath this).
+
+### Session 3 — Final Analytics + Integration + Deployment
+
+Whatever's still worth adding to Analytics once the above is live
+(candidates already on this list below), then Integration Domain
+(Milestone 9) and Deployment (Milestone 10), both still fully ⬜, no
+work started on either.
+
+### Standing items (not session-assigned, pick up opportunistically)
+
+- **Analytics: raw attempt list has no HTTP endpoint.** `ListAllQuizAttempts`
+  (ungrouped, every attempt) has existed at the use-case/composition
+  level since Batch B, but only the *grouped* rollup
+  (`GET /analytics/students-progress`, Batch D) is reachable over HTTP.
+  Add an endpoint for the raw list if a future "attempt history"
+  drill-down needs it.
+- **Identity has no `name` field.** Batch D's Admin Analytics table
+  identifies students by email only — there is no first/last name
+  anywhere on the `Identity` aggregate to show instead. Adding one is a
+  real, separate piece of work (migration, registration form, `/me`
+  page) — not scoped or started.
+- **Learning Domain (Milestone 6)** — not started. `Domain
+  Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
+  Analytics") assumed this domain would exist before Analytics did;
+  Analytics ended up built first and reports directly instead (see
+  Analytics Batch-01's own docstring for that call). Revisit whether
+  Learning is still needed, and if so, what's left for it once it
+  exists.
+- **Batch D (Admin Analytics), deferred sub-scope** — no
+  pagination/sorting/filtering on the students-progress table, no
+  chart/visualization (table only). Not asked for yet, just noting
+  they were consciously left out, not missed.
+- **Docs sync (2026-08-14)** — root `README.md` and
+  `docs/development/DEVELOPER_WORKFLOW.md` were both out of date
+  (README had no run instructions at all; DEVELOPER_WORKFLOW.md's own
+  "Future Enhancements" section still listed Docker Compose/migrations/
+  running FastAPI as *not yet* documented, despite all three being in
+  daily use since Batch-29 through -32). Both refreshed with the real,
+  current commands — Docker Compose, `alembic upgrade head`,
+  `scripts.seed_admin`, backend `pytest`/`scripts.verify`, and the
+  `apps/web` `format`/`check`/`lint`/`test` sequence. Worth a periodic
+  re-check going forward so these don't drift stale again the way they
+  did this time.
 
 ## Architecture Decision Records
 
