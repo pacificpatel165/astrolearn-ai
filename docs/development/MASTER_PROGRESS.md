@@ -3668,6 +3668,16 @@ same call `/progress` made). No pagination — not asked for, and this
 project's scale doesn't need it yet. No filtering/sorting controls on
 the table itself.
 
-**Current task:** Batch D implemented, not yet verified by Prashant.
-All five batches from the original design discussion (A, B, C, D, E)
-are now complete.
+**Follow-up (2026-08-14):** Prashant reviewed the Analytics table and
+asked for the flat (student, topic) rows to be grouped by student, with
+a +/- toggle to expand/collapse each student's topics. Pure client-side
+change in `/analytics/+page.svelte` — no backend/schema change, the API
+still returns the same flat list; the page now regroups it into
+`StudentGroup`s (via `$derived.by`) and renders one summary row per
+student (email, topic count, totals) with its topic rows hidden behind
+`expandedStudents` (a `SvelteSet`, same reactivity reasoning `/study`'s
+own `flippedFlashcards` already established), collapsed by default.
+
+**Current task:** Batch D implemented and refined per Prashant's
+feedback, not yet re-verified by him. All five batches from the
+original design discussion (A, B, C, D, E) are now complete.

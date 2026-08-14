@@ -7,6 +7,7 @@
 	// this page just makes the call and reacts to a 403 with an in-page
 	// message, rather than guessing at the caller's roles beforehand.
 	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
 
@@ -21,9 +22,60 @@
 
 	type AllStudentsProgressResponse = { students: StudentTopicProgress[] };
 
+	type StudentGroup = {
+		learnerId: string;
+		email: string;
+		topics: StudentTopicProgress[];
+		totalAttempted: number;
+		totalPassed: number;
+		totalFailed: number;
+	};
+
 	let rows = $state<StudentTopicProgress[] | null>(null);
 	let errorMessage = $state<string | null>(null);
 	let forbidden = $state(false);
+
+	// Prashant's follow-up: group the flat (student, topic) rows by
+	// student, collapsed by default, with a +/- toggle per student —
+	// the API's own response shape didn't need to change for this, it's
+	// a pure client-side regrouping of the same rows the table already
+	// rendered flat.
+	let expandedStudents = new SvelteSet<string>();
+
+	const groups = $derived.by((): StudentGroup[] => {
+		if (rows === null) return [];
+
+		const byLearnerId = new Map<string, StudentGroup>();
+
+		for (const row of rows) {
+			let group = byLearnerId.get(row.learner_id);
+			if (!group) {
+				group = {
+					learnerId: row.learner_id,
+					email: row.student_email,
+					topics: [],
+					totalAttempted: 0,
+					totalPassed: 0,
+					totalFailed: 0
+				};
+				byLearnerId.set(row.learner_id, group);
+			}
+			group.topics.push(row);
+			group.totalAttempted += row.attempted;
+			group.totalPassed += row.passed;
+			group.totalFailed += row.failed;
+		}
+
+		return [...byLearnerId.values()];
+	});
+
+	function toggleStudent(learnerId: string) {
+		if (expandedStudents.has(learnerId)) {
+			expandedStudents.delete(learnerId);
+		} else {
+			expandedStudents.add(learnerId);
+		}
+	}
 
 	async function loadProgress() {
 		errorMessage = null;
@@ -64,6 +116,7 @@
 			<table class="table">
 				<thead>
 					<tr>
+						<th aria-hidden="true"></th>
 						<th>Student</th>
 						<th>Topic</th>
 						<th>Attempted</th>
@@ -72,17 +125,81 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each rows as row (`${row.learner_id}:${row.topic}`)}
-						<tr>
-							<td>{row.student_email}</td>
-							<td>{row.topic}</td>
-							<td>{row.attempted}</td>
-							<td>{row.passed}</td>
-							<td>{row.failed}</td>
+					{#each groups as group (group.learnerId)}
+						{@const isExpanded = expandedStudents.has(group.learnerId)}
+						<tr class="analytics-group-row">
+							<td>
+								<button
+									class="analytics-toggle"
+									onclick={() => toggleStudent(group.learnerId)}
+									aria-expanded={isExpanded}
+									aria-label="{isExpanded ? 'Collapse' : 'Expand'} {group.email}"
+								>
+									{isExpanded ? '−' : '+'}
+								</button>
+							</td>
+							<td>{group.email}</td>
+							<td class="muted">
+								{group.topics.length} {group.topics.length === 1 ? 'topic' : 'topics'}
+							</td>
+							<td>{group.totalAttempted}</td>
+							<td>{group.totalPassed}</td>
+							<td>{group.totalFailed}</td>
 						</tr>
+						{#if isExpanded}
+							{#each group.topics as row (row.topic)}
+								<tr class="analytics-topic-row">
+									<td aria-hidden="true"></td>
+									<td aria-hidden="true"></td>
+									<td class="muted">{row.topic}</td>
+									<td>{row.attempted}</td>
+									<td>{row.passed}</td>
+									<td>{row.failed}</td>
+								</tr>
+							{/each}
+						{/if}
 					{/each}
 				</tbody>
 			</table>
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* One toggle button per student row — square, monospace +/- glyph so
+	   it doesn't jump width when the label flips between the two. */
+	.analytics-toggle {
+		width: 1.5rem;
+		height: 1.5rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font: inherit;
+		font-weight: 700;
+		line-height: 1;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		cursor: pointer;
+	}
+
+	.analytics-toggle:hover {
+		border-color: var(--color-primary);
+		color: var(--color-primary);
+	}
+
+	.analytics-group-row td {
+		font-weight: 600;
+	}
+
+	.analytics-group-row td.muted {
+		font-weight: 400;
+	}
+
+	/* Indented, lighter-weight sub-rows — visually subordinate to the
+	   student row they belong to, without needing a nested <table>. */
+	.analytics-topic-row td:nth-child(3) {
+		padding-left: var(--space-5);
+	}
+</style>
