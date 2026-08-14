@@ -30,16 +30,16 @@ deliberately not scoped into batches yet, since the design discussion
 for the Document/Chunk vertical is meant to happen fresh at the start
 of Session 2, not be pre-decided here.
 
-### Session 1 — Groq model migration + Assessment Batch-05 — ✅ both done 2026-08-14, one manual step outstanding
+### Session 1 — Groq model migration + Assessment Batch-05 — ✅ fully closed 2026-08-14
 
-**1. Groq model migration — ✅ config/docs done 2026-08-14, live
-spot-check still outstanding.** Groq's email (received by Prashant,
-2026-08-14): **`llama-3.1-8b-instant` is decommissioned August 16,
-2026** — requests to it stop being served after that date. Groq's
-recommended replacement: **`openai/gpt-oss-20b`** (confirmed exact
-Groq API model id via web search — GPT-OSS 20B, OpenAI's open-weight
-MoE model, served through Groq's existing `chat.completions` API, same
-call shape `groq_llm_client.py` already uses). Done:
+**1. Groq model migration — ✅ fully done and verified 2026-08-14.**
+Groq's email (received by Prashant, 2026-08-14): **`llama-3.1-8b-instant`
+is decommissioned August 16, 2026** — requests to it stop being served
+after that date. Groq's recommended replacement: **`openai/gpt-oss-20b`**
+(confirmed exact Groq API model id via web search — GPT-OSS 20B,
+OpenAI's open-weight MoE model, served through Groq's existing
+`chat.completions` API, same call shape `groq_llm_client.py` already
+uses). Done:
    - `AI_PROVIDER__GROQ_MODEL` → `openai/gpt-oss-20b` in both `.env`
      and `.env.example`. `groq_llm_client.py` needed no code change —
      model name is constructor-injected, `apps/ai_intelligence/
@@ -54,23 +54,28 @@ call shape `groq_llm_client.py` already uses). Done:
      TPD** — a real drop from llama-3.1-8b-instant's 30 RPM / 14,400
      RPD / 6K TPM / 500K TPD. Worth watching quota more closely once
      usage grows; noted in both docstrings above.
-   - Still outstanding: an actual **live spot-check** (real key,
-     `AI_PROVIDER__SKIP_LLM_CALLS=false`) that a quiz/flashcard question
-     generates successfully against the new model — this session's
-     sandbox shell couldn't execute anything (`UNC paths are not
-     supported`, every `bash` call), so this needs a manual run on
-     Prashant's own machine: start the API, generate a quiz/flashcard
-     for a topic with `AI_PROVIDER__SKIP_LLM_CALLS=false` in `.env`
-     (already set), and confirm no `LLMProviderError`/429 comes back.
-   - Deadline: **before August 16, 2026** — after that date the old
-     model stops being served entirely, not just deprecated-with-warning.
+   - **Live-verified by Prashant**, two ways: (a) deliberately broke
+     `AI_PROVIDER__GROQ_API_KEY` to confirm the Batch-05 no-LLM fallback
+     actually triggers on a real `401 Unauthorized` from Groq (it did —
+     `docker compose logs api` showed `Calling Groq model
+     'openai/gpt-oss-20b'...` followed by the 401, then the fallback
+     question was returned instead of an error); (b) restored the real
+     key afterward and confirmed normal, non-fallback generation
+     against `openai/gpt-oss-20b` succeeds. Both `ruff`/`mypy`/`pytest`
+     also confirmed clean after the migration + Batch-05 changes.
+   - Deadline was **before August 16, 2026** — met, with two days to
+     spare.
 
-**2. Assessment Batch-05 — ✅ done 2026-08-14.** "Cache generated
-Quiz/Flashcard questions" and "No-LLM templated fallback for
+**2. Assessment Batch-05 — ✅ done and verified 2026-08-14.** "Cache
+generated Quiz/Flashcard questions" and "No-LLM templated fallback for
 Quiz/Flashcard generation" (ADR-011 points 1-2) — full write-up under
 Milestone 9's own "Batch-05" section (design, what was built, what was
 deliberately left out). Design was discussed and confirmed via
 AskUserQuestion before any code, per this project's standing rule.
+`ruff`/`mypy` caught one leftover bug post-implementation (two dead
+`assert result...` lines after a `pytest.raises` block in
+`test_generate_quiz.py`, referencing a `result` that's never assigned
+since the call raises) — fixed same session; full suite green after.
 
 ### Session 2 — Document/Chunk vertical, through to the real chatbox
 

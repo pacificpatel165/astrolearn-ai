@@ -140,7 +140,8 @@
 							</td>
 							<td>{group.email}</td>
 							<td class="muted">
-								{group.topics.length} {group.topics.length === 1 ? 'topic' : 'topics'}
+								{group.topics.length}
+								{group.topics.length === 1 ? 'topic' : 'topics'}
 							</td>
 							<td>{group.totalAttempted}</td>
 							<td>{group.totalPassed}</td>
