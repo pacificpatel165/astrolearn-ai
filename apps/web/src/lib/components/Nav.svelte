@@ -70,6 +70,13 @@
 				>
 					Study
 				</a>
+				<a
+					class="sidebar__link"
+					class:sidebar__link--active={isCurrent('/progress')}
+					href={resolve('/progress')}
+				>
+					My Progress
+				</a>
 			</div>
 
 			{#if identity?.roles.includes('Admin')}

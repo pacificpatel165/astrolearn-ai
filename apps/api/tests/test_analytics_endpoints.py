@@ -136,3 +136,116 @@ class TestRecordQuizAttemptEndpoint:
         )
 
         assert response.status_code == 422
+
+
+def _record_attempt(
+    client: TestClient,
+    token: str,
+    *,
+    topic: str,
+    total_questions: int,
+    correct_count: int,
+) -> None:
+    response = client.post(
+        "/analytics/quiz-attempts",
+        json={
+            "quiz_id": "quiz-1",
+            "topic": topic,
+            "total_questions": total_questions,
+            "correct_count": correct_count,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 201, response.text
+
+
+class TestGetMyProgressEndpoint:
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/analytics/quiz-attempts/me/progress")
+
+        assert response.status_code == 401
+
+    def test_returns_empty_topics_when_nothing_recorded(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="progress.empty@example.com"
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts/me/progress",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["topics"] == []
+
+    def test_groups_recorded_attempts_by_topic(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="progress.grouped@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=1
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts/me/progress",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 200, response.text
+        topics = response.json()["topics"]
+        assert len(topics) == 1
+        assert topics[0]["topic"] == "Mars"
+        assert topics[0]["attempted"] == 2
+        assert topics[0]["passed"] == 1
+        assert topics[0]["failed"] == 1
+
+    def test_topic_query_param_scopes_the_result(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="progress.scoped@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Jupiter", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts/me/progress",
+            params={"topic": "Mars"},
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 200, response.text
+        topics = response.json()["topics"]
+        assert [t["topic"] for t in topics] == ["Mars"]
+
+    def test_never_returns_another_students_attempts(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        first_student = _login_a_fresh_student(
+            client, admin_token, email="progress.first@example.com"
+        )
+        second_student = _login_a_fresh_student(
+            client, admin_token, email="progress.second@example.com"
+        )
+        _record_attempt(
+            client, first_student, topic="Mars", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts/me/progress",
+            headers={"Authorization": f"Bearer {second_student}"},
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["topics"] == []

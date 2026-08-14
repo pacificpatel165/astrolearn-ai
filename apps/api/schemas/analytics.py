@@ -1,5 +1,5 @@
 """Request/response schemas for Analytics (QuizAttempt) endpoints —
-Batch B.
+Batch B, plus Batch C's progress rollup.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
+    from apps.analytics.use_cases import GetMyProgressByTopicResult, TopicProgress
     from domains.analytics.src.aggregates import QuizAttempt
 
 
@@ -60,4 +61,45 @@ class QuizAttemptResponseSchema(BaseModel):
             score_percentage=attempt.score_percentage,
             passed=attempt.passed,
             completed_at=attempt.completed_at,
+        )
+
+
+class TopicProgressResponseSchema(BaseModel):
+    """HTTP response body representing one topic's progress rollup."""
+
+    topic: str
+    attempted: int
+    passed: int
+    failed: int
+
+    @classmethod
+    def from_topic_progress(
+        cls, topic_progress: "TopicProgress"
+    ) -> "TopicProgressResponseSchema":
+        """Build the response projection from a use-case-level TopicProgress."""
+        return cls(
+            topic=topic_progress.topic,
+            attempted=topic_progress.attempted,
+            passed=topic_progress.passed,
+            failed=topic_progress.failed,
+        )
+
+
+class MyProgressResponseSchema(BaseModel):
+    """HTTP response body for `GET /analytics/quiz-attempts/me/progress`."""
+
+    topics: list[TopicProgressResponseSchema]
+
+    @classmethod
+    def from_result(
+        cls, result: "GetMyProgressByTopicResult"
+    ) -> "MyProgressResponseSchema":
+        """Build the response projection from a use-case-level
+        GetMyProgressByTopicResult.
+        """
+        return cls(
+            topics=[
+                TopicProgressResponseSchema.from_topic_progress(topic_progress)
+                for topic_progress in result.topics
+            ]
         )

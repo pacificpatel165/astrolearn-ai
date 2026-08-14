@@ -25,7 +25,12 @@ from sqlalchemy.orm import Session
 
 from infrastructure.persistence import SqlAlchemyQuizAttemptRepository
 
-from .use_cases import ListAllQuizAttempts, ListMyQuizAttempts, RecordQuizAttempt
+from .use_cases import (
+    GetMyProgressByTopic,
+    ListAllQuizAttempts,
+    ListMyQuizAttempts,
+    RecordQuizAttempt,
+)
 
 
 def build_record_quiz_attempt(session: Session) -> RecordQuizAttempt:
@@ -46,3 +51,8 @@ def build_list_all_quiz_attempts(session: Session) -> ListAllQuizAttempts:
     ahead of time since it costs nothing once the repository exists.
     """
     return ListAllQuizAttempts(repository=SqlAlchemyQuizAttemptRepository(session))
+
+
+def build_get_my_progress_by_topic(session: Session) -> GetMyProgressByTopic:
+    """Wire a fully real GetMyProgressByTopic use case for one unit of work."""
+    return GetMyProgressByTopic(repository=SqlAlchemyQuizAttemptRepository(session))

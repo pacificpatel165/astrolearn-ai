@@ -13,25 +13,32 @@ fail the aggregate's own invariants — reachable here if a client sends
 catch a cross-field violation) is mapped in `errors.py`, registered in
 `main.py`.
 
-Only `POST /analytics/quiz-attempts` exists this batch. `GET
-/analytics/quiz-attempts/me` (a student's own history) is Batch C's job
-(the Progress tab needs a per-topic rollup, not a raw list — see
-`docs/development/MASTER_PROGRESS.md`'s Batch C plan). The Admin-facing
-`GET /analytics/quiz-attempts` is Batch D, deferred to the end of the
-project.
+Batch C adds `GET /analytics/quiz-attempts/me/progress` — a learner's
+own attempted/passed/failed rollup, grouped by topic. Same access rule:
+open to any authenticated identity, always scoped to the caller's own
+`learner_id`, never a path/query parameter naming someone else. The
+Admin-facing `GET /analytics/quiz-attempts` is Batch D, still deferred
+to the end of the project.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from apps.analytics.composition import build_record_quiz_attempt
-from apps.analytics.use_cases import RecordQuizAttemptRequest
+from apps.analytics.composition import (
+    build_get_my_progress_by_topic,
+    build_record_quiz_attempt,
+)
+from apps.analytics.use_cases import (
+    GetMyProgressByTopicRequest,
+    RecordQuizAttemptRequest,
+)
 from domains.identity.src.aggregates import Identity
 
 from ..dependencies import get_current_identity, get_db_session
 from ..schemas.analytics import (
+    MyProgressResponseSchema,
     QuizAttemptResponseSchema,
     RecordQuizAttemptRequestSchema,
 )
@@ -67,3 +74,34 @@ def record_quiz_attempt(
     )
 
     return QuizAttemptResponseSchema.from_attempt(result.attempt)
+
+
+@router.get(
+    "/quiz-attempts/me/progress",
+    response_model=MyProgressResponseSchema,
+)
+def get_my_progress(
+    topic: str | None = Query(default=None),
+    identity: Identity = Depends(get_current_identity),
+    session: Session = Depends(get_db_session),
+) -> MyProgressResponseSchema:
+    """Return the calling identity's own attempted/passed/failed rollup,
+    grouped by topic.
+
+    Computed live off the repository on every call (see
+    `GetMyProgressByTopic`'s own docstring) — the GUI's Progress tab can
+    safely re-request the same topic and always get the current state,
+    no caching to invalidate.
+
+    `topic`, if given, scopes the result to just that topic (still a
+    `topics` list, with zero or one entries) — optional query param, not
+    a path segment, since "no topic" (every topic the learner has
+    attempted) is a fully valid, and the default, request shape.
+    """
+    use_case = build_get_my_progress_by_topic(session)
+
+    result = use_case.execute(
+        GetMyProgressByTopicRequest(learner_id=str(identity.id), topic=topic)
+    )
+
+    return MyProgressResponseSchema.from_result(result)

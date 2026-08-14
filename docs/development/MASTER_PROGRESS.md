@@ -3534,6 +3534,47 @@ endpoint (Batch D, deferred to project end), no per-question answer
 review after the quiz ends (the aggregate never stored per-question
 detail — see `QuizAttempt`'s own docstring).
 
-**Current task:** Batch B implemented, not yet verified by Prashant.
-**Next task:** Batch C (Student Progress tab), then Batch E (Study tab
-role gating).
+**Current task:** Batch B implemented, checked in by Prashant.
+**Next task:** superseded by Batch C below, then Batch E.
+
+---
+
+## Batch C — Student Progress tab (2026-08-14)
+
+**Built:**
+- [✅] `apps/analytics/use_cases/get_my_progress_by_topic.py` —
+      `GetMyProgressByTopic`: groups a learner's own `find_by_learner`
+      results by `topic` into attempted/passed/failed counts
+      (`passed`/`failed` read off `QuizAttempt.passed`, Batch B's 80%
+      rule — not recomputed here). Optional `topic` filter scopes to
+      one topic, still returned as a `topics` list (0 or 1 entries) —
+      same response shape whether filtered or not, simpler for the HTTP
+      schema and GUI than two different shapes. No caching layer
+      anywhere in this codebase, so every call is already live — this
+      is what satisfies "refreshed if choose same topic" without any
+      special-case code.
+- [✅] `apps/analytics/composition.py` — `build_get_my_progress_by_topic`.
+- [✅] `GET /analytics/quiz-attempts/me/progress?topic=<optional>` —
+      always scoped to the caller's own `learner_id` (`get_current_identity`),
+      same trust boundary `POST /analytics/quiz-attempts` already keeps.
+- [✅] `/progress` GUI page (new) — same `GET /topics` + pill-picker
+      pattern `/study`/`/topics` use, but with an "All topics" pill
+      added back (unlike `/study`, seeing every topic's progress at
+      once is the natural default here). Table: Topic / Attempted /
+      Passed / Failed. **Deliberately does not early-return when the
+      clicked topic pill is already selected** — re-clicking the same
+      topic still re-fetches, the literal behavior Prashant asked for.
+      `Nav.svelte` gets a new "My Progress" link in the "Learn" group,
+      right after "Study".
+- [✅] Tests: `GetMyProgressByTopic` use-case tests (grouping, per-learner
+      isolation, empty state, topic filter with/without matches), HTTP
+      tests for the new endpoint (401, empty topics, grouped counts,
+      `?topic=` scoping, cross-student isolation).
+
+**Deliberately not in this batch:** no chart/visualization, just a
+table — nothing asked for one yet. No caching/memoization of the
+progress query — see above, that's the point, not a gap.
+
+**Current task:** Batch C implemented, not yet verified by Prashant.
+**Next task:** Batch E (Study tab role gating) — last one before Batch D
+(Admin Analytics), which stays deferred to the end of the project.
