@@ -78,7 +78,7 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 + 01 + 02 implemented 2026-08-24
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00–03 implemented 2026-08-24
 
 Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
 "Vertical B" batch table for the full 9-batch plan, 00 through 08).
@@ -186,9 +186,51 @@ caller). Integration tests added under
 `tests/infrastructure/persistence/`, same skip-if-Postgres-unreachable
 pattern as `test_sqlalchemy_fact_repository.py`.
 
-Next real step: Batch 03 — upload endpoint (Admin-only) storing the
-raw file in MinIO, creating a `Document`, enqueuing a Celery task, and
-returning `202 Accepted`.
+**Batch 03 — ✅ done 2026-08-24 (upload endpoint).** `POST /documents`,
+Admin-only, `202 Accepted`. One structural snag resolved via
+AskUserQuestion before building: ADR-013 says the MinIO key should be
+"keyed by Document.id," but `Document.create()` (Batch 01) generates
+its own id internally — can't know it before the aggregate exists, yet
+need it to name the MinIO key first. Fixed by giving `Document.create()`
+an optional pre-generated `id` parameter (defaults to `DocumentId.new()`
+exactly as before — every Batch 01/02 call site and test is untouched),
+so `UploadDocument` generates the id up front, builds
+`documents/{id}{ext}`, stores the raw bytes, then creates the Document
+with that same id.
+
+Two new Knowledge ports, in a new `domains/knowledge/src/ports/` folder
+(not `repositories/` — mirrors `domains/ai_intelligence/src/ports/llm_client.py`'s
+own reasoning that a persist-nothing outbound dependency isn't a
+"repository"): `ObjectStorage` (`put_object` only — `get_object` waits
+for Batch 04) and `DocumentProcessingQueue` (`enqueue`, task-specific
+rather than a generic queue abstraction this project has no other need
+for). Real adapters: `MinioObjectStorageClient` (already existed,
+Batch 00, structurally satisfies the port with no changes) and the new
+`CeleryDocumentProcessingQueue` (`infrastructure/background/`), which
+calls `celery_app.send_task("astrolearn.process_document", ...)` —
+that name is reserved as `PROCESS_DOCUMENT_TASK_NAME` in `celery_app.py`
+now, with no task registered under it yet. That's safe: `send_task`
+only needs the name as a string, and no worker exists until Batch 04
+anyway (docker-compose.yml still has none) — the message just waits in
+Redis. Batch 04's real `ProcessDocument` task must register under this
+exact string.
+
+Format detection is extension-based (`.txt`/`.pdf`/`.html`/`.htm` →
+`DocumentFormat`), not Content-Type sniffing — the Admin's own filename
+is the more reliable signal. Upload capped at 20MB, a domain-level
+safety net (same category as `ChunkContent.MAX_LENGTH`), not an
+ADR-013 rule. `apps/knowledge/tests/test_upload_document.py` covers the
+use case with `FakeObjectStorage`/`FakeDocumentProcessingQueue`
+(`domains/knowledge/tests/fakes/`, mirroring
+`FakeLLMClient`'s pattern); `apps/api/tests/test_documents_endpoint.py`
+covers the real HTTP path, with its own MinIO/Redis-reachability skip
+alongside the shared Postgres one (`conftest.py`'s `client` fixture
+only guarantees Postgres).
+
+Next real step: Batch 04 — the Celery `ProcessDocument` task itself
+(extraction, chunking, `Document.status` transitions), registered under
+`PROCESS_DOCUMENT_TASK_NAME`, plus standing up the `worker` service in
+`docker-compose.yml` for the first time.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2383,7 +2425,7 @@ underway, but the scope itself is decided, not provisional:
 | 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ✅ Done 2026-08-24 (⚠️ `uv.lock` not yet regenerated — see session note below) |
 | 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ✅ Done 2026-08-24 |
 | 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ✅ Done 2026-08-24 |
-| 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ⬜ Planned |
+| 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ✅ Done 2026-08-24 |
 | 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ⬜ Planned |
 | 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ⬜ Planned |
 | 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence; open-query use case orchestrating AI Intelligence's search/answer, including the general-knowledge fallback (ADR-013) | ⬜ Planned |

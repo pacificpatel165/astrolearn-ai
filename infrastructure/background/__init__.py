@@ -11,9 +11,12 @@ follow the class-plus-composition.py pattern the rest of this project
 uses.
 """
 
-from .celery_app import celery_app, ping
+from .celery_app import PROCESS_DOCUMENT_TASK_NAME, celery_app, ping
+from .celery_document_processing_queue import CeleryDocumentProcessingQueue
 
 __all__ = [
     "celery_app",
     "ping",
+    "PROCESS_DOCUMENT_TASK_NAME",
+    "CeleryDocumentProcessingQueue",
 ]

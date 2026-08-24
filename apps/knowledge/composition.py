@@ -15,9 +15,22 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from infrastructure.persistence import SqlAlchemyFactRepository
+from infrastructure.background import CeleryDocumentProcessingQueue
+from infrastructure.config import get_settings
+from infrastructure.object_storage import MinioObjectStorageClient
+from infrastructure.persistence import (
+    SqlAlchemyDocumentRepository,
+    SqlAlchemyFactRepository,
+)
 
-from .use_cases import AddFact, ImportFacts, ListFacts, ListFactsByTopic, ListTopics
+from .use_cases import (
+    AddFact,
+    ImportFacts,
+    ListFacts,
+    ListFactsByTopic,
+    ListTopics,
+    UploadDocument,
+)
 
 
 def build_add_fact(session: Session) -> AddFact:
@@ -67,3 +80,32 @@ def build_list_topics(session: Session) -> ListTopics:
     repository = SqlAlchemyFactRepository(session)
 
     return ListTopics(repository=repository)
+
+
+def build_upload_document(session: Session) -> UploadDocument:
+    """Wire a fully real UploadDocument use case for one unit of work.
+
+    Batch-03 (ADR-013). `MinioObjectStorageClient` and
+    `CeleryDocumentProcessingQueue` are built fresh per call, same as
+    `SqlAlchemyDocumentRepository` — cheap to construct, no state worth
+    reusing across requests (mirrors `apps/api/dependencies.py`'s own
+    `get_token_service` reasoning for why that's fine here too).
+    """
+    document_repository = SqlAlchemyDocumentRepository(session)
+
+    settings = get_settings().object_storage
+    object_storage = MinioObjectStorageClient(
+        endpoint=settings.endpoint,
+        access_key=settings.access_key,
+        secret_key=settings.secret_key,
+        bucket=settings.bucket,
+    )
+    object_storage.ensure_bucket_exists()
+
+    processing_queue = CeleryDocumentProcessingQueue()
+
+    return UploadDocument(
+        object_storage=object_storage,
+        document_repository=document_repository,
+        processing_queue=processing_queue,
+    )

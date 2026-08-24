@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from domains.knowledge.src.aggregates import Fact
+    from domains.knowledge.src.aggregates import Document, Fact
     from apps.knowledge.use_cases import ImportFactsResult, SkippedFactEntry
 
 
@@ -107,4 +107,33 @@ class ImportFactsResponseSchema(BaseModel):
                 SkippedFactEntrySchema.from_skipped_entry(entry)
                 for entry in result.skipped
             ],
+        )
+
+
+class DocumentResponseSchema(BaseModel):
+    """HTTP response body for `POST /documents` (Batch-03, ADR-013).
+
+    A thin projection, same reasoning `FactResponseSchema` gives —
+    `status` is included (always "PENDING" at this point in the
+    lifecycle, since this response is returned the instant upload
+    finishes, before any processing has run) so a caller doesn't have to
+    guess it. `title`/`published_at`/`error_message` are all still None
+    at this point and deliberately omitted — nothing to show yet, and
+    including them here would suggest they're meaningful before
+    Batch 04's processing has even started.
+    """
+
+    id: str
+    source_format: str
+    status: str
+    created_at: datetime
+
+    @classmethod
+    def from_document(cls, document: "Document") -> "DocumentResponseSchema":
+        """Build the response projection from a real Document aggregate."""
+        return cls(
+            id=str(document.id),
+            source_format=document.source_format.value,
+            status=document.status.value,
+            created_at=document.created_at,
         )

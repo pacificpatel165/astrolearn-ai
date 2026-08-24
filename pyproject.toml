@@ -29,6 +29,13 @@ dependencies = [
     "pyjwt>=2.9.0",
     "sqlalchemy>=2.0.51",
     "uvicorn[standard]>=0.32.0",
+    # Knowledge Batch-03: FastAPI's own UploadFile/File(...) form parsing
+    # (POST /documents) depends on python-multipart at runtime but does
+    # not declare it as a required dependency — FastAPI raises this at
+    # first request/route-registration time, not at import time, which
+    # is why this was missed until the test suite actually collected
+    # apps/api/routers/knowledge.py's new route.
+    "python-multipart>=0.0.9",
     # Batch 00 (ADR-013): the AI chatbot phase's infrastructure —
     # Redis (Celery broker/result backend), MinIO (raw uploaded file
     # storage), Qdrant (Chunk/Fact vector index), Celery itself

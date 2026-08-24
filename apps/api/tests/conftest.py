@@ -34,6 +34,8 @@ from domains.identity.src.value_objects import ActorType, Description, Email, Ro
 from infrastructure.config import get_settings
 from infrastructure.persistence import (
     Base,
+    ChunkModel,
+    DocumentModel,
     FactModel,
     FlashcardModel,
     IdentityModel,
@@ -100,6 +102,12 @@ def session(engine: Engine) -> Iterator[Session]:
     # Analytics Batch B: quiz_attempts now reachable over HTTP too — same
     # leak-into-the-next-test risk as every other table above.
     db_session.query(QuizAttemptModel).delete()
+    # Knowledge Batch-03: documents/chunks now reachable over HTTP too —
+    # same leak risk. Chunks first, same FK-ordering reasoning
+    # test_sqlalchemy_chunk_repository.py's own teardown already
+    # follows (chunks.document_id -> documents.id).
+    db_session.query(ChunkModel).delete()
+    db_session.query(DocumentModel).delete()
     db_session.commit()
     db_session.close()
 

@@ -67,6 +67,7 @@ from domains.knowledge.src.exceptions import (
     InvalidFactContentError,
     InvalidFactIdError,
     InvalidTopicError,
+    UnsupportedDocumentFormatError,
 )
 
 _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
@@ -127,12 +128,17 @@ async def identity_domain_error_handler(
 #   endpoints (neither takes a Fact id), included so a newly added
 #   by-id endpoint doesn't fall through to the generic 400 fallback
 #   without a real mapping decision having been made for it.
+# - UnsupportedDocumentFormatError (Batch-03) -> 422: well-formed
+#   multipart upload, but the filename's extension isn't one of
+#   ADR-013's three supported formats — same family as
+#   InvalidFactContentError above (a value fails a domain rule).
 # - Anything else under KnowledgeDomainError -> 400 Bad Request: same
 #   safe-fallback reasoning as the Identity handler.
 _KNOWLEDGE_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     InvalidFactContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidTopicError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidFactIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    UnsupportedDocumentFormatError: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 

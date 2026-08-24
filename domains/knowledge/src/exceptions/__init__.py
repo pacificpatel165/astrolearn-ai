@@ -10,6 +10,7 @@ from .invalid_fact_content import InvalidFactContentError
 from .invalid_fact_id import InvalidFactIdError
 from .invalid_topic import InvalidTopicError
 from .knowledge_exceptions import KnowledgeDomainError
+from .unsupported_document_format import UnsupportedDocumentFormatError
 
 __all__ = [
     "InvalidChunkContentError",
@@ -20,4 +21,5 @@ __all__ = [
     "InvalidFactIdError",
     "InvalidTopicError",
     "KnowledgeDomainError",
+    "UnsupportedDocumentFormatError",
 ]

@@ -17,6 +17,7 @@ from .list_facts_by_topic import (
     ListFactsByTopicResult,
 )
 from .list_topics import ListTopics, ListTopicsResult
+from .upload_document import UploadDocument, UploadDocumentRequest, UploadDocumentResult
 
 __all__ = [
     "AddFact",
@@ -34,4 +35,7 @@ __all__ = [
     "ListFactsByTopicResult",
     "ListTopics",
     "ListTopicsResult",
+    "UploadDocument",
+    "UploadDocumentRequest",
+    "UploadDocumentResult",
 ]

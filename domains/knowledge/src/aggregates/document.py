@@ -77,16 +77,32 @@ class Document:
         self._domain_events: list[DomainEvent] = []
 
     @classmethod
-    def create(cls, *, source_format: DocumentFormat, object_key: str) -> "Document":
+    def create(
+        cls,
+        *,
+        source_format: DocumentFormat,
+        object_key: str,
+        id: DocumentId | None = None,
+    ) -> "Document":
         """Create a newly uploaded Document.
 
         Always starts PENDING — the raw file is already in MinIO by the
         time this is called (Batch 03's upload endpoint stores it first,
         then creates the Document), so there is no "uploading" state to
         represent here, only "uploaded, not yet processed."
+
+        `id` is optional and defaults to a fresh `DocumentId.new()`, same
+        as every other aggregate's `create()` in this codebase — but
+        Batch 03's upload use case needs the id *before* the Document
+        exists, to name the MinIO object key it stores the raw file
+        under (ADR-013: "keyed by Document.id"). Passing one in here is
+        the confirmed way to do that (AskUserQuestion, 2026-08-24) rather
+        than decoupling the MinIO key from the id entirely. Every
+        existing caller that omits `id` gets the exact same behavior as
+        before this parameter existed.
         """
         document = cls(
-            id=DocumentId.new(),
+            id=id if id is not None else DocumentId.new(),
             source_format=source_format,
             object_key=object_key,
             status=DocumentStatus.PENDING,

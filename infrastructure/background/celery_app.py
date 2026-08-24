@@ -43,6 +43,19 @@ celery_app = Celery(
     backend=_result_backend_url,
 )
 
+# Batch 03: reserved here, not defined as a task yet — Batch 03's
+# CeleryDocumentProcessingQueue (celery_document_processing_queue.py)
+# enqueues under this exact name via `celery_app.send_task`, before any
+# `@celery_app.task(name=PROCESS_DOCUMENT_TASK_NAME)` function exists to
+# receive it. That's safe: `send_task` only needs the name as a string,
+# not a registered handler, and no worker is running yet anyway
+# (docker-compose.yml has no `worker` service until Batch 04) — the
+# message just waits in Redis. Batch 04's real ProcessDocument task
+# wrapper must register itself under this exact string, or messages
+# already enqueued (and any queued during the gap between batches) would
+# never be picked up.
+PROCESS_DOCUMENT_TASK_NAME = "astrolearn.process_document"
+
 
 @celery_app.task(name="astrolearn.ping")
 def ping() -> str:

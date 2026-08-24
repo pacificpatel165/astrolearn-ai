@@ -15,7 +15,7 @@ topic picker/filter UI needs, same access rule as `GET /facts`).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from apps.knowledge.composition import (
@@ -24,23 +24,33 @@ from apps.knowledge.composition import (
     build_list_facts,
     build_list_facts_by_topic,
     build_list_topics,
+    build_upload_document,
 )
 from apps.knowledge.use_cases import (
     AddFactRequest,
     FactImportEntry,
     ImportFactsRequest,
     ListFactsByTopicRequest,
+    UploadDocumentRequest,
 )
 
 from ..dependencies import get_current_identity, get_db_session, require_admin
 from ..schemas.knowledge import (
     AddFactRequestSchema,
+    DocumentResponseSchema,
     FactResponseSchema,
     ImportFactEntrySchema,
     ImportFactsResponseSchema,
 )
 
 router = APIRouter(tags=["facts"])
+
+# Batch-03: a generous but bounded cap, same "domain-level safety net,
+# not a precise business rule" reasoning ChunkContent.MAX_LENGTH gives —
+# this exists to reject an obviously-wrong request (someone uploading a
+# multi-gigabyte file) before it reaches MinIO, not to model a real
+# constraint from ADR-013 itself.
+_MAX_UPLOAD_SIZE_BYTES = 20 * 1024 * 1024
 
 
 @router.post(
@@ -92,6 +102,47 @@ def import_facts(
     result = use_case.execute(ImportFactsRequest(entries=entries))
 
     return ImportFactsResponseSchema.from_result(result)
+
+
+@router.post(
+    "/documents",
+    response_model=DocumentResponseSchema,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_admin)],
+)
+async def upload_document(
+    file: UploadFile = File(...),
+    session: Session = Depends(get_db_session),
+) -> DocumentResponseSchema:
+    """Upload a Document (text/PDF/HTML). Admin-only, same access rule
+    as `POST /facts`.
+
+    202, not 201 (ADR-013 Decision point 4) — the resource this response
+    names isn't ready yet; `status` in the response body is always
+    "PENDING" at this point. Processing (extraction, chunking) happens
+    asynchronously via Celery, starting Batch 04.
+    """
+    if file.filename is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Uploaded file must have a filename.",
+        )
+
+    content = await file.read()
+
+    if len(content) > _MAX_UPLOAD_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File exceeds the {_MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)}MB upload limit.",
+        )
+
+    use_case = build_upload_document(session)
+
+    result = use_case.execute(
+        UploadDocumentRequest(filename=file.filename, content=content)
+    )
+
+    return DocumentResponseSchema.from_document(result.document)
 
 
 @router.get(

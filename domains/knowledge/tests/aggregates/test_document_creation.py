@@ -14,7 +14,11 @@ from domains.knowledge.src.events import (
     DocumentUploaded,
 )
 from domains.knowledge.src.exceptions import InvalidDocumentStatusTransitionError
-from domains.knowledge.src.value_objects import DocumentFormat, DocumentStatus
+from domains.knowledge.src.value_objects import (
+    DocumentFormat,
+    DocumentId,
+    DocumentStatus,
+)
 
 
 def _make_document(source_format: DocumentFormat = DocumentFormat.HTML) -> Document:
@@ -75,6 +79,25 @@ class TestDocumentCreate:
         second = _make_document()
 
         assert first != second
+
+    def test_accepts_a_pre_generated_id(self) -> None:
+        """Batch 03: the upload use case needs the id before the Document
+        exists, to name the MinIO object key it's stored under."""
+        pre_generated_id = DocumentId.new()
+
+        document = Document.create(
+            id=pre_generated_id,
+            source_format=DocumentFormat.HTML,
+            object_key="documents/test.html",
+        )
+
+        assert document.id == pre_generated_id
+
+    def test_omitting_id_still_generates_a_fresh_one(self) -> None:
+        first = _make_document()
+        second = _make_document()
+
+        assert first.id != second.id
 
 
 class TestMarkProcessing:
