@@ -14,37 +14,50 @@ Interactions describe cooperation—not ownership.
 
 # 📚 Example 1
 
-## User asks a question (open-ended, RAG) — ADR-010, refined by ADR-011
+## User asks a question (open-ended, multi-turn RAG chat) — ADR-010, refined by ADR-011, ADR-012, ADR-013
+
+> **Revised 2026-08-14:** the "Question" domain this example originally
+> named was never built (see `Domain Model.md`'s revision note). The
+> real owner of a chat exchange is **Conversation** (ADR-012); this
+> example also now reflects the confirmed general-knowledge fallback
+> (ADR-013), which is a real departure from ADR-011's original
+> "refuse and say not enough information" design.
 
 ```text
-User (chat/query box)
- │  free-text astronomy question
+Learner (chat GUI)
+ │  free-text astronomy question, in the context of an existing
+ │  Conversation (multi-turn — prior Messages inform this turn)
  ▼
-Question              — owns "AI Question Answering"
- │  forwards the question
+Conversation            — owns Conversation/Message history
+ │  persists the learner's Message, forwards the question
  ▼
-AI Intelligence        — embeds the question into a vector
+AI Intelligence          — embeds the question into a vector
  │
  ▼
-Vector DB               — similarity search across BOTH indexed
- │                         Facts and Chunks (ADR-011, point 4) —
- │                         a Fact hit and a Chunk hit are tagged by
- │                         source type so the caller knows which
+Vector DB (Qdrant)        — similarity search across BOTH indexed
+ │                          Facts and Chunks (ADR-011, point 4) —
+ │                          a Fact hit and a Chunk hit are tagged by
+ │                          source type so the caller knows which
  ▼
 AI Intelligence
- │  confidence guard (ADR-011, point 3): if the best match's
- │  similarity score is below threshold, skip the LLM call and
- │  return "not enough information" instead of composing a guess
+ │  confidence guard (ADR-011, point 3 / ADR-013): if the best
+ │  match's similarity score is below threshold, skip the
+ │  retrieval-grounded prompt and answer from the LLM's own general
+ │  knowledge instead (confirmed 2026-08-14, ADR-013) — a departure
+ │  from ADR-011's original "refuse" design, traded for a more
+ │  helpful default
  │
  │  otherwise: builds a RAG prompt from whatever was retrieved,
  │  calls the LLM (Groq/Gemini)
  ▼
-Question
- │  returns the answer, tagged by confidence:
- │    - "Fact" source → guaranteed-correct, curated
- │    - "Chunk" source → LLM-composed from retrieved content
+Conversation
+ │  persists the assistant's Message, `answer_source` set to one of:
+ │    - "fact"              → guaranteed-correct, curated
+ │    - "chunk"              → LLM-composed from retrieved content
+ │    - "general_knowledge"  → LLM's own knowledge, clearly labeled
+ │                             as not sourced from ingested content
  ▼
-User
+Learner (chat GUI)
 ```
 
 Prerequisite (runs ahead of time, not per-query): Knowledge ingests
@@ -76,23 +89,39 @@ Analytics
 
 # 📚 Example 3
 
-## Knowledge ingestion (Document → Chunk → embedding) — ADR-010
+## Knowledge ingestion (Document → Chunk → embedding) — ADR-010, made concrete by ADR-013
+
+> **Revised 2026-08-14:** chunking strategy and ingestion format,
+> marked "TBD" in the original version of this example, are now
+> decided (ADR-013) — grounded in a real NASA HTML page, not a
+> hypothetical one. Processing is asynchronous (Celery/Redis) from the
+> first batch, not deferred as a later optimization.
 
 ```text
-Admin (GUI, upload) / Integration (external source, future)
+Admin (GUI, upload — text / PDF / HTML)
  │  a Document (article, textbook excerpt, NASA content, ...)
  ▼
 Knowledge                — owns Document/Chunk
- │  splits the Document into Chunks (chunking strategy TBD
- │  at Vertical B's own Batch-01 design)
+ │  stores the raw file in MinIO, creates Document (status=pending),
+ │  enqueues a Celery task, returns 202 Accepted immediately
+ ▼
+Celery worker (background — ADR-002, ADR-003: thin wrapper, no
+ │  business logic of its own)
+ │  calls Knowledge's own ProcessDocument use case:
+ │    extract (trafilatura for HTML, pypdf for PDF, as-is for text)
+ │    → chunk (~500 tokens, 50-100 overlap)
+ │    → Document.status = "ready" (or "failed" + error_message)
  ▼
 AI Intelligence
- │  embeds each Chunk into a vector (and each Fact — see
- │  Example 1's prerequisite note, ADR-011 point 4)
+ │  embeds each Chunk into a vector, locally (sentence-transformers,
+ │  CPU, ADR-013) — and each Fact — see Example 1's prerequisite
+ │  note, ADR-011 point 4
  ▼
-Vector DB
- │  stores the vectors, indexed and tagged by source type
- │  (Fact vs. Chunk), ready for Example 1's similarity search
+Vector DB (Qdrant)
+ │  stores the vectors, payload tagged by source type (Fact vs.
+ │  Chunk) + source_id + topic — never the content itself (Postgres
+ │  stays the source of truth) — ready for Example 1's similarity
+ │  search
 ```
 
 ---

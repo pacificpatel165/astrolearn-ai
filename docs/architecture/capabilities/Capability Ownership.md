@@ -16,12 +16,20 @@ Ownership ensures that responsibilities remain clear and that each capability ev
 |------------|------|--------------|
 | 👤 Identity | Users, Authentication, Roles | Learning, Questions |
 | 📖 Knowledge | Facts, Topics, Documents, Chunks, Metadata | User Profiles, Embeddings/Vector Search (AI Intelligence) |
-| ❓ Question | Questions, Answers | Learning Progress |
 | 🎓 Learning | Study Plans, Sessions | Authentication |
 | 📝 Assessment | Quizzes, Flashcards | Knowledge Storage |
-| 🤖 AI Intelligence | AI Workflows | Business Data |
+| 🤖 AI Intelligence | AI Workflows, Embedding Generation, Vector Search, Confidence Guard | Business Data, Conversation History |
 | 📊 Analytics | Metrics, Reports | User Authentication |
+| 💬 Conversation | Conversation/Message History, Answer Provenance | Embeddings, Vector Search, LLM Calls (AI Intelligence) |
 | 🌐 Integration | External APIs | Internal Business Rules |
+
+> **Revised 2026-08-14 (ADR-012):** removed the "❓ Question" row — that
+> capability was never built as its own domain; its intended scope
+> split between AI Intelligence (question generation) and the new
+> Conversation row (open-ended question answering). Added Conversation
+> and expanded AI Intelligence's row to name embeddings/vector search
+> explicitly (ADR-010, ADR-013), which this table previously left
+> implicit.
 
 ---
 

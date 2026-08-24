@@ -21,6 +21,7 @@
 | 9. Integration Domain | ⬜ |
 | 10. Deployment | ⬜ |
 | 11. Analytics Domain | 🚧 |
+| 12. Conversation Domain (ADR-012) | ⬜ |
 
 ## Pending / Next Steps
 
@@ -77,15 +78,18 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — Document/Chunk vertical, through to the real chatbox
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, implementation not started
 
-Starts with its own architecture/design discussion (not pre-scoped
-here on purpose), then in order:
-- Document/Chunk vertical design + build-out (ADR-010).
-- Document/Chunk Batch-07 — promote-to-Fact workflow (ADR-011 point 5).
-- The real chat-based document upload + query experience (ADR-011
-  points 3-4 — confidence guard, Fact+Chunk co-indexed retrieval — are
-  the mechanics underneath this).
+Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
+"Vertical B" batch table for the full 9-batch plan, 00 through 08).
+Confirmed scope: real file upload (text/PDF/HTML), multi-turn chat
+with stored history, general-knowledge fallback on low confidence,
+Celery/Redis background processing from the first batch — grounded in
+a real NASA HTML page from `LightYear-AI/data/raw/`, not a
+hypothetical one. New Conversation domain (ADR-012) owns chat history;
+Knowledge/AI Intelligence's ADR-010 ownership split stays as designed.
+Next real step: Batch 00 (infra scaffolding — Redis/MinIO/Qdrant/Celery
+actually stood up, none of it exists in the running system yet).
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -145,6 +149,8 @@ work started on either.
 | ADR-009 | Knowledge Domain models discrete Facts (Quiz/Flashcard) | ✅ Accepted (refined same day) |
 | ADR-010 | Knowledge Domain adds Document/Chunk vertical (open query) | ✅ Accepted |
 | ADR-011 | Cross-talk between Fact/Topic and Document/Chunk verticals | ✅ Accepted |
+| ADR-012 | New Conversation domain owns chat history | ✅ Accepted |
+| ADR-013 | Document processing pipeline: extraction, chunking, async indexing | ✅ Accepted |
 
 ---
 
@@ -2259,22 +2265,31 @@ Intelligence (owns the LLM call) actually existing.
 | 04 | GUI — "Generate Quiz" / "Generate Flashcard" buttons + topic picker, learner-facing | ⬜ Planned |
 | 05 | Cross-talk (ADR-011, points 1–2) — cache generated questions linked to their source Fact; no-LLM templated fallback when AI Intelligence is unavailable/quota-limited | ⬜ Planned |
 
-**Vertical B — Document/Chunk (ADR-010): open-ended query/search — on hold until Vertical A is fully done**
+**Vertical B — Document/Chunk (ADR-010) + Conversation (ADR-012): the AI chatbot phase**
 
-Not yet batch-planned in detail — needs its own design discussion first
-(chunking strategy, ingestion format, storage) before batches are
-numbered, same discipline every other vertical here has followed.
-Provisional shape, to be refined at that discussion:
+Real design discussion happened 2026-08-14, grounded in a real NASA
+`science.nasa.gov` HTML page (`LightYear-AI/data/raw/`) rather than a
+hypothetical one — see ADR-012 (Conversation domain) and ADR-013
+(extraction/chunking/async processing). Confirmed scope, more ambitious
+than this table's original provisional shape: real file upload
+(text/PDF/HTML, not pasted text), multi-turn conversation with stored
+history, a labeled general-knowledge fallback on low-confidence
+answers, and Celery/Redis background processing from the first batch
+— not deferred as a later optimization. Batch numbers below are still
+subject to refinement once Phase 0 (infra scaffolding) is actually
+underway, but the scope itself is decided, not provisional:
 
-| Batch | Scope (provisional) | Status |
+| Batch | Scope | Status |
 |-------|-------|--------|
-| 01 | `Document`/`Chunk` aggregates, value objects, repository ports + in-memory fakes, upload + chunking use cases | ⬜ Not yet designed |
-| 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters | ⬜ Planned |
-| 03 | HTTP endpoints — document upload, chunk retrieval | ⬜ Planned |
-| 04 | AI Intelligence integration — embedding generation + vector search over Chunks **and Facts** (ADR-011 point 4 — `source_type` tagging designed in at this batch, not retrofitted) | ⬜ Planned |
-| 05 | Open-query endpoint — learner asks a question, gets an LLM answer grounded in retrieved Chunks/Facts, with a confidence guard (ADR-011 point 3) skipping the LLM call below a similarity threshold | ⬜ Planned |
-| 06 | GUI — document upload screen (Admin) + open-query chat/search screen (learner), surfacing whether an answer came from a guaranteed Fact or an LLM-composed Chunk answer | ⬜ Planned |
-| 07 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good open-query answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
+| 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ⬜ Planned |
+| 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ⬜ Planned |
+| 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ⬜ Planned |
+| 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ⬜ Planned |
+| 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ⬜ Planned |
+| 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ⬜ Planned |
+| 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence; open-query use case orchestrating AI Intelligence's search/answer, including the general-knowledge fallback (ADR-013) | ⬜ Planned |
+| 07 | GUI — Admin document-upload screen + learner multi-turn chat interface, surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ⬜ Planned |
+| 08 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
 
 ## ADR-009 + ADR-010 — Facts for Quiz/Flashcard, Documents/Chunks for open query
 

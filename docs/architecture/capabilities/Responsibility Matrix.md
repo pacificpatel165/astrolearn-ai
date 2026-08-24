@@ -19,17 +19,30 @@ The matrix provides a quick reference for architectural decision-making and help
 | Authorization | 👤 Identity |
 | Fact Curation | 📖 Knowledge |
 | Knowledge Upload | 📖 Knowledge |
-| Document Processing | 📖 Knowledge |
+| Document Processing (extraction, chunking) | 📖 Knowledge |
+| Raw File Storage (MinIO) | 📖 Knowledge |
+| Background Job Execution (Celery) | 📖 Knowledge (owns the `ProcessDocument` use case a worker calls — ADR-003) |
 | Embedding Generation | 🤖 AI Intelligence |
+| Vector Search + Confidence Guard | 🤖 AI Intelligence |
 | Knowledge Search | 📖 Knowledge |
-| Question Generation | ❓ Question |
-| AI Question Answering | ❓ Question |
+| Question Generation (Quiz/Flashcard) | 🤖 AI Intelligence |
+| AI Question Answering (open-ended chat) | 💬 Conversation |
+| Conversation History | 💬 Conversation |
 | Learning Plans | 🎓 Learning |
 | Progress Tracking | 🎓 Learning |
 | Quiz Generation | 📝 Assessment |
 | Flashcards | 📝 Assessment |
 | Learning Reports | 📊 Analytics |
 | NASA Integration | 🌐 Integration |
+
+> **Revised 2026-08-14 (ADR-012, ADR-013):** "Question Generation" and
+> "AI Question Answering" previously named a "❓ Question" owner that
+> was never actually built (see `Domain Model.md`'s own revision note).
+> Corrected to the real owners — AI Intelligence for generation
+> (Milestone 8), the new Conversation domain for open-ended answering.
+> Added rows for Document processing mechanics (extraction/chunking,
+> raw file storage, background job execution) and vector search/
+> confidence guard, all newly concrete as of ADR-013.
 
 ---
 

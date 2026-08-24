@@ -23,19 +23,29 @@ A domain represents a cohesive business capability with clear ownership, respons
 
                👤 Identity
                     │
-      ┌─────────────┼─────────────┐
-      ▼             ▼             ▼
-  📖 Knowledge   🎓 Learning   📊 Analytics
-      │             │
-      ▼             ▼
-  ❓ Question   📝 Assessment
-      │
-      ▼
-🤖 AI Intelligence
+      ┌─────────────┼─────────────┬───────────────┐
+      ▼             ▼             ▼               ▼
+  📖 Knowledge   🎓 Learning   📊 Analytics   💬 Conversation
+      │             │                             │
+      ▼             ▼                             │
+  📝 Assessment ◄───┘                              │
+      │                                            │
+      ▼                                            ▼
+🤖 AI Intelligence ◄───────────────────────────────┘
       │
       ▼
 🌐 Integration
 ```
+
+> **Revised 2026-08-14 (ADR-012):** the standalone "Question" domain
+> shown in earlier revisions of this diagram was never actually built —
+> question generation ended up owned by **AI Intelligence** (Milestone
+> 8: `GenerateQuizQuestion`/`GenerateFlashcardFront`), called into by
+> **Assessment**, exactly the collaborator pattern this doc already
+> described for it, just without a separate domain of its own. This
+> revision removes "Question" from the diagram to match what's actually
+> built, and adds **Conversation** (ADR-012) — chat history for the new
+> open-query chatbot — as a fifth top-level domain.
 
 ---
 
@@ -91,14 +101,30 @@ Owns:
 
 ---
 
-## ❓ Question Domain
+## 💬 Conversation Domain
+
+> **Added 2026-08-14 (ADR-012).**
 
 Owns:
 
-- Question generation
-- Question answering
-- Similarity search
-- Difficulty classification
+- Conversation history (multi-turn)
+- Messages (learner questions, assistant answers)
+- Answer provenance (Fact / Chunk / general-knowledge, per ADR-011's
+  confidence guard)
+
+Does not own: embedding, vector search, or LLM calls (AI Intelligence),
+Document/Chunk content itself (Knowledge). Orchestrates across both —
+same "coordinates without owning the other domain's data" role
+Assessment already plays for Knowledge + AI Intelligence.
+
+> Note: an earlier revision of this document described a standalone
+> **Question** domain ("question generation," "question answering,"
+> "similarity search," "difficulty classification"). That domain was
+> never built — question generation ended up inside **AI Intelligence**
+> (Milestone 8), called into by **Assessment**; "question answering"
+> for open-ended queries is this new Conversation domain's job instead.
+> Similarity search and difficulty classification remain undesigned —
+> not scoped to any domain yet.
 
 ---
 
@@ -132,6 +158,10 @@ Owns:
 - AI workflows
 - Explanation generation
 - LLM interactions
+- Embedding generation (ADR-010; local `sentence-transformers` per
+  ADR-013)
+- Vector search execution over Qdrant, including the confidence guard
+  (ADR-011 point 3, ADR-013)
 
 ---
 
