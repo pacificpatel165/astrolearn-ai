@@ -78,7 +78,7 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 implemented 2026-08-24
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 + 01 implemented 2026-08-24
 
 Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
 "Vertical B" batch table for the full 9-batch plan, 00 through 08).
@@ -129,7 +129,36 @@ run `uv lock` (or `uv sync`) locally, once, to bring `uv.lock` back in
 sync. Not needed to run `scripts/verify_*` locally via `uv run`
 (that doesn't use `--frozen`), only for the Docker build path.
 
-Next real step: Batch 01 — `Document`/`Chunk` aggregates.
+**Batch 01 — ✅ done 2026-08-24 (`Document`/`Chunk` aggregates).** Pure
+domain layer, no persistence yet (Batch 02) and no API/Celery wiring yet
+(Batch 03/04) — mirrors how Fact's own aggregate/value-objects/port/
+in-memory-fake existed before `SqlAlchemyFactRepository` did. Four
+design calls confirmed via AskUserQuestion before any code: Chunk is a
+**separate aggregate**, not embedded in Document (same reasoning
+ADR-012 gave for Message vs. Conversation — chunk count per Document is
+open-ended); Document tracks **no uploader attribution** (same "add it
+when something asks for it" call ADR-009 made for Fact); Document's
+status transitions are **strictly enforced**
+(`mark_processing()`/`mark_ready()`/`mark_failed()` each raise
+`InvalidDocumentStatusTransitionError` on an invalid jump, mirroring
+Identity's `InvalidIdentityStateError` discipline); `ChunkContent` gets
+a **3000-character domain-level safety net** (a rough char-per-token
+proxy, not real tokenization — that's Batch 04's job with a real
+tokenizer).
+
+Built: `DocumentId`/`ChunkId` (UUID wrappers), `DocumentFormat`
+(TEXT/PDF/HTML), `DocumentStatus` (PENDING/PROCESSING/READY/FAILED),
+`ChunkContent`, four new domain events
+(`DocumentUploaded`/`DocumentProcessingStarted`/`DocumentReady`/
+`DocumentProcessingFailed` — `Chunk.create()` itself fires nothing,
+same reasoning as above), `Document`/`Chunk` aggregates, matching
+`DocumentRepository`/`ChunkRepository` ports plus
+`InMemoryDocumentRepository`/`InMemoryChunkRepository` fakes, five new
+`KnowledgeDomainError` subclasses, and unit/contract tests for all of
+it (including every valid and invalid `Document.status` transition).
+
+Next real step: Batch 02 — real persistence (`documents`/`chunks`
+tables, SQLAlchemy adapters, MinIO-backed raw file storage).
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2322,7 +2351,7 @@ underway, but the scope itself is decided, not provisional:
 | Batch | Scope | Status |
 |-------|-------|--------|
 | 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ✅ Done 2026-08-24 (⚠️ `uv.lock` not yet regenerated — see session note below) |
-| 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ⬜ Planned |
+| 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ✅ Done 2026-08-24 |
 | 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ⬜ Planned |
 | 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ⬜ Planned |
 | 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ⬜ Planned |

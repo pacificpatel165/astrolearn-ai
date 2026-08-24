@@ -2,12 +2,20 @@
 Knowledge Domain Exceptions.
 """
 
+from .invalid_chunk_content import InvalidChunkContentError
+from .invalid_chunk_id import InvalidChunkIdError
+from .invalid_document_id import InvalidDocumentIdError
+from .invalid_document_status_transition import InvalidDocumentStatusTransitionError
 from .invalid_fact_content import InvalidFactContentError
 from .invalid_fact_id import InvalidFactIdError
 from .invalid_topic import InvalidTopicError
 from .knowledge_exceptions import KnowledgeDomainError
 
 __all__ = [
+    "InvalidChunkContentError",
+    "InvalidChunkIdError",
+    "InvalidDocumentIdError",
+    "InvalidDocumentStatusTransitionError",
     "InvalidFactContentError",
     "InvalidFactIdError",
     "InvalidTopicError",
