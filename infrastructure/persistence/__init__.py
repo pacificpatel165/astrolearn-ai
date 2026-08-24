@@ -3,6 +3,8 @@ from .models import (
     Base,
     CachedFlashcardFrontModel,
     CachedQuizQuestionModel,
+    ChunkModel,
+    DocumentModel,
     FactModel,
     FlashcardModel,
     IdentityModel,
@@ -17,6 +19,8 @@ from .sqlalchemy_cached_flashcard_front_repository import (
 from .sqlalchemy_cached_quiz_question_repository import (
     SqlAlchemyCachedQuizQuestionRepository,
 )
+from .sqlalchemy_chunk_repository import SqlAlchemyChunkRepository
+from .sqlalchemy_document_repository import SqlAlchemyDocumentRepository
 from .sqlalchemy_fact_repository import SqlAlchemyFactRepository
 from .sqlalchemy_flashcard_repository import SqlAlchemyFlashcardRepository
 from .sqlalchemy_identity_repository import SqlAlchemyIdentityRepository
@@ -31,6 +35,8 @@ __all__ = [
     "Base",
     "CachedFlashcardFrontModel",
     "CachedQuizQuestionModel",
+    "ChunkModel",
+    "DocumentModel",
     "FactModel",
     "FlashcardModel",
     "IdentityModel",
@@ -39,6 +45,8 @@ __all__ = [
     "RoleModel",
     "SqlAlchemyCachedFlashcardFrontRepository",
     "SqlAlchemyCachedQuizQuestionRepository",
+    "SqlAlchemyChunkRepository",
+    "SqlAlchemyDocumentRepository",
     "SqlAlchemyFactRepository",
     "SqlAlchemyFlashcardRepository",
     "SqlAlchemyIdentityRepository",

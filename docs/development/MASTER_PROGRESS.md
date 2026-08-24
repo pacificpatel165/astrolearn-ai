@@ -78,7 +78,7 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 + 01 implemented 2026-08-24
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 + 01 + 02 implemented 2026-08-24
 
 Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
 "Vertical B" batch table for the full 9-batch plan, 00 through 08).
@@ -157,8 +157,38 @@ same reasoning as above), `Document`/`Chunk` aggregates, matching
 `KnowledgeDomainError` subclasses, and unit/contract tests for all of
 it (including every valid and invalid `Document.status` transition).
 
-Next real step: Batch 02 — real persistence (`documents`/`chunks`
-tables, SQLAlchemy adapters, MinIO-backed raw file storage).
+**Batch 02 — ✅ done 2026-08-24 (real persistence).** `DocumentModel`/
+`ChunkModel` + `documents`/`chunks` Alembic migrations (0009/0010),
+`document_mapper.py`/`chunk_mapper.py`, `SqlAlchemyDocumentRepository`/
+`SqlAlchemyChunkRepository` — same shape as `SqlAlchemyFactRepository`
+(session passed in, `SQLAlchemyError` translated via
+`translate_sqlalchemy_exception`, satisfies the Batch-01 port
+structurally). One real design call, confirmed via AskUserQuestion:
+`chunks.document_id` is a **real foreign key** into `documents.id`
+(`ON DELETE CASCADE`), the first same-domain FK in this schema — every
+prior reference column (`Flashcard.source_fact_id`,
+`QuizAttempt.learner_id`/`quiz_id`) is deliberately unconstrained
+because those cross domain boundaries; Document/Chunk don't, so
+Postgres enforcing "no orphan chunk" costs nothing. `Document.save` is
+genuinely insert-or-update (unlike Fact's create-and-done) since
+`Document.status` transitions across its lifecycle —
+`document_mapper.update_model` handles the update path. No index on
+`documents.status` yet (nothing queries by it — same "add it when
+something asks for it" discipline `facts.topic` followed until
+Batch-04). "MinIO-backed raw file storage" needed no new code here —
+`MinioObjectStorageClient` (Batch 00) already covers it; `Document.object_key`
+is just the string this batch stores/round-trips, the actual
+put/get calls belong to Batch 03's upload endpoint.
+
+Not yet wired into `apps/knowledge/composition.py` — nothing calls
+these adapters yet (Batch 03's upload endpoint is the first real
+caller). Integration tests added under
+`tests/infrastructure/persistence/`, same skip-if-Postgres-unreachable
+pattern as `test_sqlalchemy_fact_repository.py`.
+
+Next real step: Batch 03 — upload endpoint (Admin-only) storing the
+raw file in MinIO, creating a `Document`, enqueuing a Celery task, and
+returning `202 Accepted`.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2352,7 +2382,7 @@ underway, but the scope itself is decided, not provisional:
 |-------|-------|--------|
 | 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ✅ Done 2026-08-24 (⚠️ `uv.lock` not yet regenerated — see session note below) |
 | 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ✅ Done 2026-08-24 |
-| 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ⬜ Planned |
+| 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ✅ Done 2026-08-24 |
 | 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ⬜ Planned |
 | 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ⬜ Planned |
 | 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ⬜ Planned |

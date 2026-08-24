@@ -8,6 +8,8 @@ package-level public API; internal modules are not imported directly).
 from .base import Base
 from .cached_flashcard_front_model import CachedFlashcardFrontModel
 from .cached_quiz_question_model import CachedQuizQuestionModel
+from .chunk_model import ChunkModel
+from .document_model import DocumentModel
 from .fact_model import FactModel
 from .flashcard_model import FlashcardModel
 from .identity_model import IdentityModel
@@ -19,6 +21,8 @@ __all__ = [
     "Base",
     "CachedFlashcardFrontModel",
     "CachedQuizQuestionModel",
+    "ChunkModel",
+    "DocumentModel",
     "FactModel",
     "FlashcardModel",
     "IdentityModel",
