@@ -29,6 +29,24 @@ dependencies = [
     "pyjwt>=2.9.0",
     "sqlalchemy>=2.0.51",
     "uvicorn[standard]>=0.32.0",
+    # Batch 00 (ADR-013): the AI chatbot phase's infrastructure —
+    # Redis (Celery broker/result backend), MinIO (raw uploaded file
+    # storage), Qdrant (Chunk/Fact vector index), Celery itself
+    # (background processing, ADR-002/003), sentence-transformers
+    # (local CPU embeddings, no hosted-API cost — see ADR-013's own
+    # rationale), trafilatura (HTML article extraction — chosen after
+    # a real NASA page showed hand-rolled tag-stripping would pull in
+    # inline <style>/<script> content), and pypdf (PDF text
+    # extraction). None of these were real dependencies before this
+    # batch — CacheSettings/ObjectStorageSettings/VectorStoreSettings
+    # existed as unused config scaffolding since Milestone 1.
+    "celery>=5.4.0",
+    "minio>=7.2.0",
+    "pypdf>=4.3.0",
+    "qdrant-client>=1.10.0",
+    "redis>=5.0.0",
+    "sentence-transformers>=3.0.0",
+    "trafilatura>=1.12.0",
 ]
 
 [dependency-groups]
@@ -66,6 +84,17 @@ filterwarnings = [
 
 [tool.mypy]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# Batch 00 (ADR-013): celery/kombu ship no py.typed marker and no
+# published stubs (unlike minio/qdrant-client, which mypy resolves
+# cleanly without this) — this is a statement about those two
+# libraries' packaging, not something our own code can fix. Scoped to
+# just these two modules, not a blanket ignore_missing_imports, so a
+# real missing-stub problem in any other dependency still surfaces
+# normally.
+module = ["celery.*", "kombu.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 # Disallow unexpected constructor arguments during static analysis.

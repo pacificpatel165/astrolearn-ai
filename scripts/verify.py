@@ -34,10 +34,13 @@ from scripts.constants import (
 from scripts.constants import SUCCESS_COLOR, PASS_ICON, ERROR_COLOR, FAIL_ICON, RESET
 
 from scripts.verify_application import verify as verify_application
+from scripts.verify_celery import verify as verify_celery
 from scripts.verify_config import verify as verify_config
 from scripts.verify_exceptions import verify as verify_exceptions
 from scripts.verify_logging import verify as verify_logging
+from scripts.verify_object_storage import verify as verify_object_storage
 from scripts.verify_persistence import verify as verify_persistence
+from scripts.verify_vector_store import verify as verify_vector_store
 
 # ============================================================================
 # Verification Definition
@@ -92,6 +95,35 @@ VERIFICATIONS: list[Verification] = [
         name="Persistence Verification",
         run=partial(
             run_verifier, title="Verifying Persistence...", verifier=verify_persistence
+        ),
+    ),
+    # Batch 00 (ADR-013): unlike scripts/verify_ai_provider.py, these
+    # three cost no external quota — just a local Docker service being
+    # up — so they follow verify_persistence's precedent of running as
+    # part of the normal `scripts.verify` suite, not opted out by hand.
+    Verification(
+        command="object-storage",
+        name="Object Storage Verification",
+        run=partial(
+            run_verifier,
+            title="Verifying Object Storage...",
+            verifier=verify_object_storage,
+        ),
+    ),
+    Verification(
+        command="vector-store",
+        name="Vector Store Verification",
+        run=partial(
+            run_verifier,
+            title="Verifying Vector Store...",
+            verifier=verify_vector_store,
+        ),
+    ),
+    Verification(
+        command="celery",
+        name="Celery Broker Verification",
+        run=partial(
+            run_verifier, title="Verifying Celery Broker...", verifier=verify_celery
         ),
     ),
     Verification(

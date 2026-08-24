@@ -1,0 +1,57 @@
+from celery import Celery
+
+from infrastructure.config import get_settings
+
+# Batch 00 (ADR-013): unlike every other infra adapter in this project
+# (MinioObjectStorageClient, QdrantVectorStoreClient, the persistence
+# engine/session factory), this one is a module-level singleton built
+# eagerly at import time, not a class instantiated by composition.py
+# with settings passed in explicitly. That's a deliberate exception, not
+# a drift from the project's own convention: Celery's own CLI
+# (`celery -A infrastructure.background.celery_app worker`, used from
+# Batch 04 onward once there's a real task to run) needs a plain,
+# importable `app` object to discover — there's no composition root in
+# the loop when the `celery` command itself does the importing.
+#
+# `get_settings()` is safe to call here at import time the same way
+# apps/api/main.py already calls it before building the FastAPI app —
+# it just reads `.env` (via ApplicationSettings) and validates, no
+# network I/O, so nothing here forces a real Redis connection just by
+# importing this module.
+#
+# Broker and result backend both point at the same Redis instance
+# `CacheSettings` already configures, just different logical Redis
+# databases (`CelerySettings.broker_db`/`result_backend_db`) — see that
+# class's own docstring for why. Building the two URLs is this module's
+# job specifically because it's the one place both `CacheSettings` and
+# `CelerySettings` are needed together; neither settings class owns the
+# other.
+_settings = get_settings()
+
+_broker_url = (
+    f"redis://{_settings.cache.host}:{_settings.cache.port}/"
+    f"{_settings.celery.broker_db}"
+)
+_result_backend_url = (
+    f"redis://{_settings.cache.host}:{_settings.cache.port}/"
+    f"{_settings.celery.result_backend_db}"
+)
+
+celery_app = Celery(
+    "astrolearn",
+    broker=_broker_url,
+    backend=_result_backend_url,
+)
+
+
+@celery_app.task(name="astrolearn.ping")
+def ping() -> str:
+    """
+    Batch 00's own proof task — deliberately trivial (no domain logic,
+    per ADR-003: workers execute jobs, not business logic). Confirms a
+    worker can actually pick up and run a task end to end, distinct from
+    `scripts.verify_celery`'s broker-connection-only check (which needs
+    no running worker at all). Real tasks start at Batch 04's
+    ProcessDocument wrapper.
+    """
+    return "pong"

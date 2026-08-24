@@ -42,6 +42,28 @@ class VectorStoreSettings(BaseModel):
     port: int
 
 
+class CelerySettings(BaseModel):
+    """Batch 00 (ADR-013): Celery's broker and result backend both run
+    on the same Redis instance `CacheSettings` already points at —
+    `broker_db`/`result_backend_db` select different logical Redis
+    databases (0-15, Redis's own built-in namespacing) so Celery's
+    queue/result keys never collide with a future general-purpose
+    cache use of `db=0`, without standing up a second Redis instance.
+
+    Defaulted, not required — the specific db index isn't a secret the
+    way `AuthSettings.secret_key` is, just an arbitrary namespace
+    choice, same category of default `CorsSettings.allowed_origins`
+    already established. `infrastructure/background/celery_app.py` is
+    the one place that combines these with `CacheSettings.host`/`port`
+    to build the actual broker/result URLs — deliberately not a
+    property on this model, since it needs a sibling settings section
+    to do it.
+    """
+
+    broker_db: int = 1
+    result_backend_db: int = 2
+
+
 class AIProviderSettings(BaseModel):
     """AI Intelligence Batch-01: provider-agnostic LLM config, mirroring
     LightYear-AI's `.env` shape (`GENERATION_PROVIDER`, `GROQ_*`,
@@ -151,6 +173,7 @@ class ApplicationSettings(BaseSettings):
     cache: CacheSettings
     object_storage: ObjectStorageSettings
     vector_store: VectorStoreSettings
+    celery: CelerySettings = CelerySettings()
     ai_provider: AIProviderSettings
     logging: LoggingSettings
     auth: AuthSettings

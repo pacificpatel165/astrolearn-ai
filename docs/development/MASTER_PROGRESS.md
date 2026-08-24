@@ -78,7 +78,7 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, implementation not started
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00 implemented 2026-08-24
 
 Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
 "Vertical B" batch table for the full 9-batch plan, 00 through 08).
@@ -88,8 +88,48 @@ Celery/Redis background processing from the first batch — grounded in
 a real NASA HTML page from `LightYear-AI/data/raw/`, not a
 hypothetical one. New Conversation domain (ADR-012) owns chat history;
 Knowledge/AI Intelligence's ADR-010 ownership split stays as designed.
-Next real step: Batch 00 (infra scaffolding — Redis/MinIO/Qdrant/Celery
-actually stood up, none of it exists in the running system yet).
+**Batch 00 — ✅ done 2026-08-24 (infra scaffolding).** `CelerySettings` added to
+`infrastructure/config/settings.py` (`broker_db`/`result_backend_db`,
+defaulted — not secrets, same category as `CorsSettings`); `.env`/
+`.env.example` updated. `docker-compose.yml` gained `redis`/`minio`/
+`qdrant` services (no `worker` yet, no healthchecks yet — nothing
+depends on either until Batch 04); `api`'s `environment`/`depends_on`
+extended to reach them by service name. `pyproject.toml` gained the
+seven real dependencies. Three new infra capabilities built, each
+following ADR-007's public-`__init__.py` pattern:
+`infrastructure/object_storage/` (`MinioObjectStorageClient` —
+`ensure_bucket_exists`/`put_object`/`get_object`),
+`infrastructure/vector_store/` (`QdrantVectorStoreClient` —
+`list_collections` only; upsert/search wait for Batch 05),
+`infrastructure/background/` (`celery_app` — a module-level singleton,
+the one deliberate exception to this project's usual class-plus-
+composition.py pattern, because Celery's own CLI needs a plain
+importable `app` object; see that module's own docstring). Matching
+`ObjectStorageException`/`VectorStoreException`/`BackgroundException`
+added to `infrastructure/exceptions/`. `scripts/verify_object_storage.py`,
+`scripts/verify_vector_store.py`, `scripts/verify_celery.py` added and
+wired into `scripts/verify.py`'s `VERIFICATIONS` list (not excluded the
+way `verify_ai_provider.py` is — these three cost no quota, only a
+local Docker service being up). Integration tests added under
+`tests/infrastructure/{object_storage,vector_store,background}/`,
+following the skip-if-unreachable pattern
+`test_sqlalchemy_quiz_attempt_repository.py` already established.
+`docker-compose.override.yml` and `Dockerfile.api` needed **no edits**
+— both already copy/mount `infrastructure/` as a whole folder, so the
+three new subfolders are covered automatically (confirmed by reading
+both files, not assumed).
+
+**⚠️ Outstanding gap, action needed from Prashant before Docker build or
+CI will work:** `pyproject.toml` changed (7 new dependencies) but
+`uv.lock` was not regenerated — the sandbox this session ran `bash`
+commands through was broken all session (a standing `UNC paths are not
+supported` error on every call), so `uv lock` couldn't be run here.
+`Dockerfile.api`'s `RUN uv sync --frozen --no-dev` will fail until you
+run `uv lock` (or `uv sync`) locally, once, to bring `uv.lock` back in
+sync. Not needed to run `scripts/verify_*` locally via `uv run`
+(that doesn't use `--frozen`), only for the Docker build path.
+
+Next real step: Batch 01 — `Document`/`Chunk` aggregates.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2281,7 +2321,7 @@ underway, but the scope itself is decided, not provisional:
 
 | Batch | Scope | Status |
 |-------|-------|--------|
-| 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ⬜ Planned |
+| 00 | Infra scaffolding — Redis, MinIO, Qdrant in `docker-compose.yml`; `redis`/`minio`/`qdrant-client`/`celery`/`sentence-transformers`/`trafilatura`/`pypdf` added to `pyproject.toml`; a trivial adapter per service proving each connection works, same "prove the port before building on it" discipline AI Intelligence Batch-01 followed | ✅ Done 2026-08-24 (⚠️ `uv.lock` not yet regenerated — see session note below) |
 | 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ⬜ Planned |
 | 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ⬜ Planned |
 | 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ⬜ Planned |

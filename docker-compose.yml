@@ -43,6 +43,20 @@
 # Migrations are still a manual step, on purpose — nothing runs them
 # automatically on container start (see Dockerfile.api's own comment):
 #   uv run alembic upgrade head
+#
+# Batch 00 (ADR-013): redis/minio/qdrant added below — the AI chatbot
+# phase's infrastructure, real for the first time (CacheSettings/
+# ObjectStorageSettings/VectorStoreSettings existed as unused config
+# scaffolding since Milestone 1; this is what finally makes them true).
+# No `worker` service yet — Celery has no real task to run until
+# Batch 04's ProcessDocument use case exists; standing up a worker
+# with nothing to consume would prove nothing. This batch's own
+# `scripts.verify_celery` checks the broker connection directly
+# (`connection().ensure_connection()`), which needs no running worker.
+# No healthchecks on these three yet either, same "add it when
+# something asks for it" reasoning `postgres`'s own healthcheck
+# comment gives — nothing has a `depends_on: condition: service_healthy`
+# on them yet the way `api` does on `postgres`.
 
 services:
   postgres:
@@ -68,6 +82,43 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: astrolearn-redis
+    restart: unless-stopped
+    ports:
+      - '${CACHE__PORT}:6379'
+    volumes:
+      - redis_data:/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: astrolearn-minio
+    restart: unless-stopped
+    # MinIO's own root credentials, read from the same OBJECT_STORAGE__*
+    # values the app itself uses to authenticate against it — one
+    # source of truth, same pattern postgres's service already
+    # establishes for PERSISTENCE__USERNAME/PASSWORD.
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_STORAGE__ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${OBJECT_STORAGE__SECRET_KEY}
+    command: server /data --console-address ":9001"
+    ports:
+      - '9000:9000' # S3-compatible API — what OBJECT_STORAGE__ENDPOINT points at
+      - '9001:9001' # Web console (http://localhost:9001), not used by the app itself
+    volumes:
+      - minio_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: astrolearn-qdrant
+    restart: unless-stopped
+    ports:
+      - '${VECTOR_STORE__PORT}:6333' # REST API
+      - '6334:6334' # gRPC — not used by this project's client yet, exposed for parity
+    volumes:
+      - qdrant_data:/qdrant/storage
+
   api:
     build:
       context: .
@@ -76,8 +127,8 @@ services:
     restart: unless-stopped
     # Loads every setting the app needs (APP__*, AUTH__*, CORS__*, all
     # of it) straight from the same .env the rest of the project already
-    # uses — one override on top, below, for the one value that
-    # genuinely differs by run context.
+    # uses — one override on top, below, for the values that
+    # genuinely differ by run context.
     env_file:
       - .env
     environment:
@@ -90,6 +141,12 @@ services:
       # "everything comes from .env unchanged," not a sign the rule is
       # being abandoned.
       PERSISTENCE__HOST: postgres
+      # Batch 00: same reasoning, extended to the three new services —
+      # `.env`'s `localhost` values are correct for a host-run process,
+      # not for a container that needs the Compose service names.
+      CACHE__HOST: redis
+      OBJECT_STORAGE__ENDPOINT: minio:9000
+      VECTOR_STORE__HOST: qdrant
     ports:
       - '8000:8000'
     depends_on:
@@ -100,6 +157,12 @@ services:
         # connection. Without this, the api container could start and
         # try to connect before Postgres has finished initializing.
         condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+      qdrant:
+        condition: service_started
 
   web:
     build:
@@ -126,3 +189,6 @@ volumes:
   # removes it. This is the one line that actually fixes the data-loss
   # problem; everything else in this file is convenience on top of it.
   postgres_data:
+  redis_data:
+  minio_data:
+  qdrant_data:
