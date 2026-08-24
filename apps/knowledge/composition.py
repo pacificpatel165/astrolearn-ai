@@ -17,8 +17,10 @@ from sqlalchemy.orm import Session
 
 from infrastructure.background import CeleryDocumentProcessingQueue
 from infrastructure.config import get_settings
+from infrastructure.extraction import MultiFormatDocumentExtractor
 from infrastructure.object_storage import MinioObjectStorageClient
 from infrastructure.persistence import (
+    SqlAlchemyChunkRepository,
     SqlAlchemyDocumentRepository,
     SqlAlchemyFactRepository,
 )
@@ -29,6 +31,7 @@ from .use_cases import (
     ListFacts,
     ListFactsByTopic,
     ListTopics,
+    ProcessDocument,
     UploadDocument,
 )
 
@@ -108,4 +111,35 @@ def build_upload_document(session: Session) -> UploadDocument:
         object_storage=object_storage,
         document_repository=document_repository,
         processing_queue=processing_queue,
+    )
+
+
+def build_process_document(session: Session) -> ProcessDocument:
+    """Wire a fully real ProcessDocument use case for one unit of work.
+
+    Batch-04 (ADR-013). Called from
+    `infrastructure/background/process_document_task.py`'s Celery task,
+    not from an HTTP request — but the contract is identical either way
+    (a `Session` in, a fully-wired use case out), so this needs no
+    special-casing for its caller being a worker instead of a route
+    handler.
+    """
+    document_repository = SqlAlchemyDocumentRepository(session)
+    chunk_repository = SqlAlchemyChunkRepository(session)
+
+    settings = get_settings().object_storage
+    object_storage = MinioObjectStorageClient(
+        endpoint=settings.endpoint,
+        access_key=settings.access_key,
+        secret_key=settings.secret_key,
+        bucket=settings.bucket,
+    )
+
+    document_extractor = MultiFormatDocumentExtractor()
+
+    return ProcessDocument(
+        document_repository=document_repository,
+        chunk_repository=chunk_repository,
+        object_storage=object_storage,
+        document_extractor=document_extractor,
     )

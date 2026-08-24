@@ -17,6 +17,12 @@ from .list_facts_by_topic import (
     ListFactsByTopicResult,
 )
 from .list_topics import ListTopics, ListTopicsResult
+from .process_document import (
+    ProcessDocument,
+    ProcessDocumentRequest,
+    ProcessDocumentResult,
+    chunk_text,
+)
 from .upload_document import UploadDocument, UploadDocumentRequest, UploadDocumentResult
 
 __all__ = [
@@ -35,6 +41,10 @@ __all__ = [
     "ListFactsByTopicResult",
     "ListTopics",
     "ListTopicsResult",
+    "ProcessDocument",
+    "ProcessDocumentRequest",
+    "ProcessDocumentResult",
+    "chunk_text",
     "UploadDocument",
     "UploadDocumentRequest",
     "UploadDocumentResult",

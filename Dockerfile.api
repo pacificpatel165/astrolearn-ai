@@ -27,6 +27,29 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
+# Unbuffered stdout — without this, Python block-buffers stdout when
+# it isn't a TTY (true for every container process here), so log
+# lines (and, worse, unhandled-exception tracebacks) can sit invisible
+# in a buffer instead of reaching `docker compose logs` immediately.
+# Found while debugging a Celery worker task that looked hung: the
+# task's own DB write had already happened, the log line proving it
+# just hadn't been flushed yet.
+ENV PYTHONUNBUFFERED=1
+
+# `uvicorn apps.api.main:app` resolves `apps.*` fine because uvicorn's
+# own app-string loader adds the current directory to sys.path itself.
+# The `celery` console script does not do this for arbitrary lazy
+# imports inside a task body — `infrastructure.background.celery_app`
+# still resolves (Celery's own `-A` app loader handles that one
+# specifically), but `process_document_task.py`'s
+# `from apps.knowledge.composition import build_process_document`
+# (a deliberately lazy, function-body-local import — see that file's
+# own docstring) had no `apps` on sys.path at all, raising
+# `ModuleNotFoundError: No module named 'apps'` inside the task.
+# Setting PYTHONPATH explicitly makes module resolution independent of
+# whichever console script/launcher does the importing.
+ENV PYTHONPATH=/app
+
 # Dependencies before source code — Docker layer caching means an
 # unchanged pyproject.toml/uv.lock skips reinstalling every dependency
 # on a rebuild that only touched application code. Same reasoning

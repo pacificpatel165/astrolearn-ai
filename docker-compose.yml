@@ -48,15 +48,19 @@
 # phase's infrastructure, real for the first time (CacheSettings/
 # ObjectStorageSettings/VectorStoreSettings existed as unused config
 # scaffolding since Milestone 1; this is what finally makes them true).
-# No `worker` service yet — Celery has no real task to run until
-# Batch 04's ProcessDocument use case exists; standing up a worker
-# with nothing to consume would prove nothing. This batch's own
-# `scripts.verify_celery` checks the broker connection directly
-# (`connection().ensure_connection()`), which needs no running worker.
-# No healthchecks on these three yet either, same "add it when
-# something asks for it" reasoning `postgres`'s own healthcheck
-# comment gives — nothing has a `depends_on: condition: service_healthy`
-# on them yet the way `api` does on `postgres`.
+# No healthchecks on these three, same "add it when something asks for
+# it" reasoning `postgres`'s own healthcheck comment gives — nothing has
+# a `depends_on: condition: service_healthy` on them the way `api` does
+# on `postgres`.
+#
+# Batch 04: `worker` added — Batch 00 deliberately deferred it ("a
+# worker with nothing to consume would prove nothing"); Batch 04's
+# ProcessDocument task is that first real thing to consume. Shares
+# `api`'s own image (`Dockerfile.api`) rather than a separate
+# Dockerfile — same source tree, same dependencies, just a different
+# process command (`celery worker` instead of `uvicorn`), so building a
+# second image would only duplicate the first one's layers for no
+# benefit.
 
 services:
   postgres:
@@ -162,6 +166,50 @@ services:
       minio:
         condition: service_started
       qdrant:
+        condition: service_started
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: astrolearn-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Same container-vs-host reasoning as `api`'s own environment
+      # block above — this worker runs inside the same Compose network,
+      # so it needs the same service-name overrides `api` does.
+      PERSISTENCE__HOST: postgres
+      CACHE__HOST: redis
+      OBJECT_STORAGE__ENDPOINT: minio:9000
+      VECTOR_STORE__HOST: qdrant
+    command:
+      [
+        'uv',
+        'run',
+        'celery',
+        '-A',
+        'infrastructure.background.celery_app',
+        'worker',
+        '--loglevel=info',
+        # Default prefork pool forks a child process per worker slot.
+        # Confirmed via a live hang (2026-08-24): a real
+        # `process_document` task ran instantly when invoked directly
+        # (no fork), but hung indefinitely under the real Celery worker
+        # — a known psycopg/SQLAlchemy + os.fork() fork-safety gotcha,
+        # not application code. `--pool=solo` runs the worker as a
+        # single process with no fork at all, which is plenty for this
+        # project's actual throughput (a teaching project, not a
+        # production queue) and sidesteps the whole class of bug.
+        '--pool=solo',
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
         condition: service_started
 
   web:

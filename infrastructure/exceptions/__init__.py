@@ -1,6 +1,7 @@
 from .background import BackgroundException
 from .base import InfrastructureException
 from .configuration import ConfigurationException
+from .extraction import ExtractionException
 from .logging import LoggingException
 from .object_storage import ObjectStorageException
 from .persistence import PersistenceException
@@ -11,6 +12,7 @@ __all__ = [
     "InfrastructureException",
     "BackgroundException",
     "ConfigurationException",
+    "ExtractionException",
     "LoggingException",
     "ObjectStorageException",
     "PersistenceException",

@@ -16,14 +16,14 @@ class ObjectStorage(Protocol):
     `DocumentRepository`; this port only stores the accompanying blob),
     so "repository" would be the wrong word for it.
 
-    One method, deliberately minimal for Batch 03 — `put_object` is all
-    the upload use case needs. `get_object` (reading the raw file back
-    for extraction) belongs to whichever batch's use case actually needs
-    it (Batch 04's `ProcessDocument`), same "add it when something asks
-    for it" discipline `FactRepository`'s own docstring follows.
+    `put_object` (Batch 03, the upload use case) and `get_object`
+    (Batch 04, `ProcessDocument` reading the raw file back for
+    extraction) — the two operations that were actually needed, in the
+    batch that needed them, same "add it when something asks for it"
+    discipline `FactRepository`'s own docstring follows.
     `MinioObjectStorageClient` (infrastructure/object_storage/, Batch 00)
-    already implements `get_object` too — it just isn't part of *this*
-    port's contract yet.
+    already implemented both from the start; this port just didn't
+    expose `get_object` until a real caller existed.
     """
 
     def put_object(self, key: str, data: bytes, content_type: str) -> None:
@@ -32,5 +32,15 @@ class ObjectStorage(Protocol):
         Raises:
             ObjectStorageException: If the underlying store is
                 unreachable or the write fails for any reason.
+        """
+        ...
+
+    def get_object(self, key: str) -> bytes:
+        """Return the bytes stored under `key`.
+
+        Raises:
+            ObjectStorageException: If the underlying store is
+                unreachable, the key doesn't exist, or the read fails
+                for any reason.
         """
         ...

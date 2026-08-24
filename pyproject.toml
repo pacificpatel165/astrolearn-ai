@@ -53,8 +53,54 @@ dependencies = [
     "qdrant-client>=1.10.0",
     "redis>=5.0.0",
     "sentence-transformers>=3.0.0",
+    # Declared directly (not left purely transitive via
+    # sentence-transformers) because `[tool.uv.sources]` below only
+    # overrides the resolved source for direct project dependencies —
+    # without this line, uv silently ignores the pytorch-cpu index
+    # override and resolves torch from PyPI's default (CUDA-bundling)
+    # wheel anyway. Version bound is loose; sentence-transformers'
+    # own constraint still governs compatibility.
+    "torch>=2.0.0",
     "trafilatura>=1.12.0",
+    # Knowledge Batch-04 (ADR-013 Decision point 2): real token-count
+    # chunking, not the word-count proxy originally considered — decided
+    # via AskUserQuestion, 2026-08-24. `cl100k_base` (via `tiktoken`)
+    # is a general-purpose, local-only encoding (no API key, no network
+    # call) — good enough for chunk-boundary purposes even though this
+    # project's actual embedding model (sentence-transformers,
+    # Batch 05) uses its own separate tokenizer internally; the two
+    # don't need to match for chunking to be useful.
+    "tiktoken>=0.7.0",
 ]
+
+# ---------------------------------------------------------------------------
+# CPU-only torch (CLAUDE.md hard constraint: "Hardware: CPU-only" — dev
+# laptop has no usable GPU). `sentence-transformers` depends on `torch`,
+# and PyPI's default Linux `torch` wheel bundles CUDA support via several
+# GB of separate `nvidia-*` packages, even on a machine that will never
+# use them. This repoints `torch` (and `torchvision`, pulled in
+# transitively by some sentence-transformers model backends) at
+# PyTorch's own CPU-only wheel index, so `uv sync`/image builds no
+# longer download any `nvidia-*` package at all.
+# ---------------------------------------------------------------------------
+# This app only ever runs inside the Docker images (Dockerfile.api /
+# worker, both Linux) — never installed directly on a dev machine via
+# `uv sync` for local execution — so the lock only needs to resolve for
+# Linux. Without this, `uv lock` resolves a universal lock covering
+# mac/Windows too; the CPU-only PyTorch index below has no mac/Windows
+# wheels, so a universal resolution silently falls back to PyPI's
+# default (CUDA-bundling) torch wheel instead of erroring.
+[tool.uv]
+environments = ["sys_platform == 'linux'"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 # Development-only dependencies used for static analysis,

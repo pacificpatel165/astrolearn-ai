@@ -6,10 +6,13 @@ Outbound dependencies the domain declares but does not implement
 docstring for why these live here, not in `repositories/`.
 """
 
+from .document_extractor import DocumentExtractor, ExtractedDocument
 from .document_processing_queue import DocumentProcessingQueue
 from .object_storage import ObjectStorage
 
 __all__ = [
+    "DocumentExtractor",
     "DocumentProcessingQueue",
+    "ExtractedDocument",
     "ObjectStorage",
 ]

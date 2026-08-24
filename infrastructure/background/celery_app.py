@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.signals import worker_process_init
 
 from infrastructure.config import get_settings
 
@@ -68,3 +69,32 @@ def ping() -> str:
     ProcessDocument wrapper.
     """
     return "pong"
+
+
+@worker_process_init.connect
+def _initialize_worker_process(**kwargs: object) -> None:
+    """Batch 04: a Celery worker process never goes through
+    `apps/api/main.py`'s FastAPI startup — nothing else calls
+    `initialize_logging()`/`initialize_persistence()` for it. This fires
+    once per worker process (not per task), the Celery-native
+    equivalent of FastAPI's own startup event, so
+    `infrastructure.persistence.get_session()` and real logging are
+    both ready before the first task runs.
+    """
+    from infrastructure.logging import initialize_logging
+    from infrastructure.persistence import initialize_persistence
+
+    initialize_logging()
+    initialize_persistence()
+
+
+# Batch 04: imported for its registration side effect — the real
+# `ProcessDocument` task, registered under `PROCESS_DOCUMENT_TASK_NAME`
+# (defined above), which Batch 03's `CeleryDocumentProcessingQueue` has
+# been enqueuing against since before this task existed. Imported at
+# the bottom, not the top, since `process_document_task.py` itself does
+# `from .celery_app import celery_app, PROCESS_DOCUMENT_TASK_NAME` —
+# both names must already be defined in this module before that import
+# runs, the standard "tasks imported after the app object" Celery
+# pattern.
+from . import process_document_task  # noqa: E402,F401

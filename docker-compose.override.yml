@@ -73,6 +73,20 @@ services:
         'infrastructure'
       ]
 
+  worker:
+    # Batch 04: same bind-mount set as `api` (both share Dockerfile.api),
+    # so an edit to a use case/aggregate/adapter takes effect on the
+    # next `docker compose restart worker` without a rebuild — no
+    # `--reload` equivalent for `celery worker` the way uvicorn has one,
+    # so this only avoids the rebuild, not a manual restart.
+    volumes:
+      - ./apps/knowledge:/app/apps/knowledge
+      - ./apps/ai_intelligence:/app/apps/ai_intelligence
+      - ./apps/assessment:/app/apps/assessment
+      - ./apps/analytics:/app/apps/analytics
+      - ./domains:/app/domains
+      - ./infrastructure:/app/infrastructure
+
   web:
     build:
       # Dockerfile.web's final stage is deliberately minimal — just

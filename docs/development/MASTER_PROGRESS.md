@@ -78,7 +78,7 @@ AskUserQuestion before any code, per this project's standing rule.
 `test_generate_quiz.py`, referencing a `result` that's never assigned
 since the call raises) — fixed same session; full suite green after.
 
-### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00–03 implemented 2026-08-24
+### Session 2 — the AI chatbot: Document/Chunk + Conversation — ✅ design done 2026-08-14, Batch 00–04 implemented 2026-08-24
 
 Design discussion happened (see ADR-012, ADR-013, and Milestone 5's
 "Vertical B" batch table for the full 9-batch plan, 00 through 08).
@@ -227,10 +227,131 @@ covers the real HTTP path, with its own MinIO/Redis-reachability skip
 alongside the shared Postgres one (`conftest.py`'s `client` fixture
 only guarantees Postgres).
 
-Next real step: Batch 04 — the Celery `ProcessDocument` task itself
-(extraction, chunking, `Document.status` transitions), registered under
-`PROCESS_DOCUMENT_TASK_NAME`, plus standing up the `worker` service in
-`docker-compose.yml` for the first time.
+**Batch 04 — ✅ done 2026-08-24 (Celery ProcessDocument task).** One
+real design call, confirmed via AskUserQuestion: chunking uses a real
+tokenizer (`tiktoken`, `cl100k_base` encoding) rather than the
+word-count proxy originally considered — new dependency, but decided
+deliberately, not defaulted into.
+
+Two new Knowledge ports/extensions: `ObjectStorage` gained `get_object`
+(only `put_object` existed as of Batch 03 — "add it when something
+asks for it"); new `DocumentExtractor` port (`ExtractedDocument`
+dataclass — `title`/`published_at`/`body_text`, ADR-013's converged
+shape — plus one `extract()` method). Real adapter:
+`MultiFormatDocumentExtractor` (`infrastructure/extraction/`),
+dispatching internally by `source_format` — TEXT decoded as-is, PDF via
+`pypdf` (page text joined, metadata title/creation date best-effort),
+HTML via `trafilatura` (JSON output, metadata + text together — exactly
+what the real NASA page's JSON-LD schema was chosen for back in
+ADR-013's own design session). A `None`/empty result from either
+library is a valid near-empty `ExtractedDocument`, not an error; only a
+genuine parse failure (e.g. corrupt PDF bytes) raises
+`ExtractionException`.
+
+`ProcessDocument` (`apps/knowledge/use_cases/process_document.py`)
+orchestrates: `mark_processing()` saved *before* extraction starts (so
+a mid-crash leaves a visible PROCESSING state, not silent PENDING),
+then extract → chunk (`chunk_text()`, sliding token windows, 500
+tokens/75 overlap) → `Chunk.create()` per window → `save_many` →
+`mark_ready(title, published_at)`. Empty extracted text (ADR-013:
+"should fail loudly" — e.g. a scanned PDF with no text layer) and any
+of `ObjectStorageException`/`ExtractionException`/`InvalidChunkContentError`
+transition the Document to FAILED with that error captured
+(truncated to `error_message`'s 1000-char column). A genuinely
+unexpected bug is deliberately **not** caught — it propagates to the
+Celery task and fails at the broker level, a real, visible failure
+mode (Celery's own task log) rather than a silently-swallowed one; the
+Document is left PROCESSING in that case.
+
+`infrastructure/background/process_document_task.py` — the thin ADR-003
+wrapper, finally registered under `PROCESS_DOCUMENT_TASK_NAME` (reserved
+since Batch 03, unconsumed until now). Opens/closes its own `Session`
+(a Celery task has no per-request lifecycle to ride on). A new
+`worker_process_init` Celery signal in `celery_app.py` calls
+`initialize_logging()`/`initialize_persistence()` once per worker
+process — the Celery-native equivalent of FastAPI's own startup event,
+needed because a worker process never goes through `apps/api/main.py`.
+
+`docker-compose.yml` gained the `worker` service for the first time
+(Batch 00 deliberately deferred it — "nothing to consume yet"; this
+batch is that first real thing). Shares `Dockerfile.api`'s image, just
+a different command (`celery worker` instead of `uvicorn`).
+`docker-compose.override.yml` mirrors `api`'s bind mounts for `worker`
+(no `--reload` equivalent for Celery, so this only avoids an image
+rebuild, not a manual `docker compose restart worker`).
+
+Tests: `chunk_text()` unit tests (empty/short/long text, full-coverage
+check across chunks); `MultiFormatDocumentExtractor` unit tests per
+format (no Docker service needed — pure local library calls); `ProcessDocument`
+use-case tests via `FakeDocumentExtractor`
+(`domains/knowledge/tests/fakes/`) covering success, empty-extraction
+failure, extractor-exception failure, and object-storage-unreachable
+failure; a real end-to-end integration test
+(`tests/infrastructure/background/test_process_document_task.py`)
+running the actual Celery task via `.apply()` (no broker/worker needed)
+against real Postgres + MinIO, skip-if-either-unreachable.
+
+**Batch 04 — ✅ live-verified end to end, 2026-08-24.** Code review/tests
+passing is not the same as a real upload actually reaching READY —
+Prashant ran the real `POST /documents` curl flow against live Docker
+services and hit four separate, real infra bugs along the way. None of
+these were application-logic bugs; all four were environment/packaging
+issues, fixed in order:
+
+1. **No Admin identity seeded.** A fresh Postgres has no identities at
+   all — `RegisterIdentity.SELF_SERVE_ROLES` deliberately excludes
+   "Admin" (Batch-23b), so `scripts/seed_admin.py` is the only way to
+   create one. Not a bug, just a real first-run step that was missing
+   from the batch's own "how to test" instructions until now.
+2. **`torch` pulling GB of `nvidia-*`/`cuda-*` packages** despite
+   `CLAUDE.md`'s CPU-only hard constraint. PyPI's default Linux `torch`
+   wheel bundles CUDA support unconditionally; `sentence-transformers`
+   pulls it in transitively. Fixed in `pyproject.toml`: `torch` declared
+   as a **direct** dependency (required — `[tool.uv.sources]` only
+   overrides direct dependencies, not transitive ones, a real gap found
+   live, not assumed), pointed at PyTorch's CPU-only wheel index via
+   `[tool.uv.sources]`/`[[tool.uv.index]]`, plus `[tool.uv] environments
+   = ["sys_platform == 'linux'"]` so the lock doesn't need mac/Windows
+   wheels the CPU index doesn't publish. Verified via `uv.lock`: package
+   count dropped 153 → 132, `torch`'s `source` now reads
+   `download.pytorch.org/whl/cpu`. LightYear-AI hit and fixed this exact
+   same problem independently (Concept 43, a Render OOM) — good
+   cross-project confirmation the fix pattern is right.
+3. **Stale Docker image missing `celery`/`tiktoken`/`pypdf`/
+   `trafilatura`/`python-multipart`.** `docker-compose.override.yml`
+   bind-mounts source code but not dependencies — a `pyproject.toml`
+   change needs `docker compose build`, not just `uv sync` on the host.
+   Showed up as `ModuleNotFoundError: No module named 'celery'` crashing
+   the `api` container on every request.
+4. **`ProcessDocument` task looked hung, actually a missing
+   `PYTHONPATH`.** `uvicorn apps.api.main:app` resolves `apps.*` fine
+   because uvicorn's own app-string loader adds the current directory to
+   `sys.path`; the `celery` console script does not do this for a lazy,
+   function-body-local import (`process_document_task.py`'s
+   `from apps.knowledge.composition import build_process_document` —
+   deliberately lazy since Batch 04, to avoid a real import cycle).
+   Under Celery's default prefork pool, the resulting
+   `ModuleNotFoundError` never surfaced in the logs at all — looked
+   exactly like an indefinite hang (confirmed via elimination: the
+   trivial `astrolearn.ping` task worked instantly; calling
+   `ProcessDocument.execute()` directly, no Celery involved, also worked
+   instantly). Real fix: `ENV PYTHONPATH=/app` in `Dockerfile.api`, which
+   makes module resolution independent of whichever console script does
+   the importing. Along the way the worker's pool was also switched to
+   `--pool=solo` (`docker-compose.yml`) to rule out fork-safety as a
+   cause; worth revisiting later whether prefork is safe to restore now
+   that the real cause (the missing `PYTHONPATH`) is fixed, since
+   `--pool=solo` is single-process and won't scale task throughput.
+
+End-to-end confirmed working: real `black-holes.html` uploaded via
+`POST /documents` → `PENDING` → picked up by the `worker` service →
+extracted via `trafilatura` → chunked via `tiktoken` → `Chunk` rows
+persisted → `Document.status` → `READY`. Verified directly in Postgres,
+not just inferred from a 202 response.
+
+Next real step: Batch 05 — AI Intelligence integration (local
+`sentence-transformers` embedding + Qdrant indexing over Chunks **and**
+Facts, confidence guard).
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2426,7 +2547,7 @@ underway, but the scope itself is decided, not provisional:
 | 01 | `Document`/`Chunk` aggregates + value objects/ports/in-memory fakes (Knowledge); `Document.status` lifecycle (pending/processing/ready/failed) | ✅ Done 2026-08-24 |
 | 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ✅ Done 2026-08-24 |
 | 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ✅ Done 2026-08-24 |
-| 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ⬜ Planned |
+| 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ✅ Done 2026-08-24 |
 | 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ⬜ Planned |
 | 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence; open-query use case orchestrating AI Intelligence's search/answer, including the general-knowledge fallback (ADR-013) | ⬜ Planned |
 | 07 | GUI — Admin document-upload screen + learner multi-turn chat interface, surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ⬜ Planned |
