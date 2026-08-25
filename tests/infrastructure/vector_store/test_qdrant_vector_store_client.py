@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from qdrant_client import QdrantClient as RawQdrantClient
 
 from infrastructure.config import get_settings
 from infrastructure.exceptions import VectorStoreException
@@ -36,6 +37,23 @@ def client() -> Iterator[QdrantVectorStoreClient]:
             "configured in .env — skipping QdrantVectorStoreClient "
             "integration tests."
         )
+
+    # Batch 08 fix: `.env.test`'s VECTOR_STORE__COLLECTION_NAME now
+    # points this suite at its own dedicated collection, not .env's
+    # real dev one — but a real Qdrant collection persists across
+    # pytest runs same as it would for any dev/CI environment, so
+    # without this it would still silently accumulate stray points
+    # across runs and eventually reintroduce the same tie/flakiness
+    # this fixture exists to prevent. Deleted via a raw QdrantClient,
+    # not through the `VectorStore` port — no real caller needs a
+    # delete capability yet ("add it when something asks for it"),
+    # same reasoning conftest.py's own raw-model teardown uses for
+    # Postgres instead of going through a repository.
+    raw_client = RawQdrantClient(
+        host=settings.vector_store.host, port=settings.vector_store.port
+    )
+    if raw_client.collection_exists(settings.vector_store.collection_name):
+        raw_client.delete_collection(settings.vector_store.collection_name)
 
     yield qdrant_client
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from apps.conversation.use_cases import AskQuestion, AskQuestionRequest
+from apps.conversation.use_cases.ask_question import _MAX_HISTORY_MESSAGES
 from domains.ai_intelligence.src.ports.vector_store import SearchResult
 from domains.ai_intelligence.tests.fakes.fake_embedding_client import (
     FakeEmbeddingClient,
@@ -428,3 +429,124 @@ class TestConfidenceGuard:
         use_case.execute(AskQuestionRequest(question="What is Mars?", learner_id="l1"))
 
         assert embedding_client.texts_received == ["What is Mars?"]
+
+
+class TestConversationHistory:
+    """Batch 09 (Prashant feedback: a second question in the same
+    conversation got an answer with no memory of the first). Covers the
+    prompt actually carrying prior turns, capped at `_MAX_HISTORY_MESSAGES`.
+    """
+
+    def test_first_turn_has_no_history_block(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(responses=["Mars is the fourth planet."])
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        use_case.execute(
+            AskQuestionRequest(question="What is Mars?", learner_id="l1")
+        )
+
+        assert "Conversation so far" not in llm_client.prompts_received[0]
+
+    def test_second_turn_includes_the_first_turn_in_the_prompt(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        existing = Conversation.create(learner_id="l1")
+        conversation_repository.save(existing)
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(
+            responses=["Mars is the fourth planet.", "It has two moons."]
+        )
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        use_case.execute(
+            AskQuestionRequest(
+                question="What is Mars?",
+                learner_id="l1",
+                conversation_id=existing.id,
+            )
+        )
+        use_case.execute(
+            AskQuestionRequest(
+                question="What about its moons?",
+                learner_id="l1",
+                conversation_id=existing.id,
+            )
+        )
+
+        second_prompt = llm_client.prompts_received[1]
+        assert "Conversation so far" in second_prompt
+        assert "What is Mars?" in second_prompt
+        assert "Mars is the fourth planet." in second_prompt
+
+    def test_history_is_capped_at_max_history_messages(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        """Enough prior turns to exceed the cap — the oldest turn must
+        drop out of the prompt, not just get truncated silently
+        somewhere unverified."""
+        existing = Conversation.create(learner_id="l1")
+        conversation_repository.save(existing)
+        vector_store = FakeVectorStore(search_results=[])
+        # Two more turns than the cap holds as pairs: by the final turn,
+        # prior_messages has more than `_MAX_HISTORY_MESSAGES` entries,
+        # so the earliest exchange is guaranteed to fall outside the
+        # `[-_MAX_HISTORY_MESSAGES:]` window, not just sit at its edge.
+        turn_count = (_MAX_HISTORY_MESSAGES // 2) + 2
+        responses = [f"Answer {index}." for index in range(turn_count)]
+        llm_client = FakeLLMClient(responses=responses)
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        for index in range(turn_count):
+            use_case.execute(
+                AskQuestionRequest(
+                    question=f"Question {index}?",
+                    learner_id="l1",
+                    conversation_id=existing.id,
+                )
+            )
+
+        last_prompt = llm_client.prompts_received[-1]
+        assert "Question 0?" not in last_prompt
+        assert f"Question {turn_count - 2}?" in last_prompt

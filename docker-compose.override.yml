@@ -47,6 +47,12 @@ services:
       # separate line: the whole ./domains folder is already mounted
       # below, unlike apps/, which is mounted per-domain.
       - ./apps/analytics:/app/apps/analytics
+      # Conversation (Batch 06/07) hits the exact same gap this file's
+      # own comments already describe above for Knowledge/AI
+      # Intelligence/Assessment/Analytics — missed when apps/conversation
+      # was created, only caught once a real container actually failed
+      # with ModuleNotFoundError: No module named 'apps.conversation'.
+      - ./apps/conversation:/app/apps/conversation
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
     # --reload-dir scopes uvicorn's file watcher to just the mounted
@@ -84,6 +90,7 @@ services:
       - ./apps/ai_intelligence:/app/apps/ai_intelligence
       - ./apps/assessment:/app/apps/assessment
       - ./apps/analytics:/app/apps/analytics
+      - ./apps/conversation:/app/apps/conversation
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
 

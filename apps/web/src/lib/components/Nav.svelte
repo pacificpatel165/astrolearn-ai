@@ -63,6 +63,17 @@
 				>
 					Browse topics
 				</a>
+				<!-- Batch 08: same ungated reasoning as Browse topics above —
+				     POST /conversations/ask is open to any authenticated
+				     identity (Batch 07's own access decision, by analogy with
+				     GET /facts), not Student-only. -->
+				<a
+					class="sidebar__link"
+					class:sidebar__link--active={isCurrent('/ask')}
+					href={resolve('/ask')}
+				>
+					Ask a question
+				</a>
 				<!-- Batch E (Prashant): Study and My Progress are both
 				     student-facing features (generating/taking quizzes,
 				     viewing your own quiz history) — an Admin who was never

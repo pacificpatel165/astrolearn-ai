@@ -591,11 +591,111 @@ model or Qdrant, both self-hosted with no quota to protect, so those
 stay real (same acceptance `test_process_document_task.py` already
 made for Batch 05).
 
-Next real step: not yet identified — this closes out the confidence-
-guard flow ADR-013 point 7 described. A GUI chat screen for `POST
-/conversations/ask` is the natural next piece, or picking up Learning
-Domain (Milestone 6, still unstarted) — worth a fresh discussion, same
-as every other batch.
+**Batch 08 — ✅ done 2026-08-25 (GUI chat screen for `POST
+/conversations/ask`).** Picked over Learning Domain, confirmed via
+AskUserQuestion. Chat-UI shape (scrollable transcript vs. single
+replaced Q&A, closer to Study's one-panel layout) also confirmed via
+AskUserQuestion: scrollable transcript, matching ADR-012's multi-turn
+intent.
+
+New `apps/web/src/lib/answer-source.ts` — `answerSourceBadgeClass()`/
+`answerSourceLabel()`, same `Record<string,string>` lookup-plus-
+fallback shape `status.ts`'s `statusBadgeClass()` already established
+for `IdentityStatus`, applied here to `answer_source` instead. Colors
+reused from `app.css`'s existing badge palette rather than adding new
+ones: `fact`/`chunk` both map to green (`badge-active`/`badge-role-
+admin` — grounded in this app's own content), `general_knowledge` maps
+to yellow (`badge-pending` — not from ingested content, worth a second
+look).
+
+New `apps/web/src/routes/ask/+page.svelte` — a learner types a
+question, `askQuestion()` optimistically appends their message to a
+local `messages` array, calls `POST /conversations/ask` via
+`authedFetch` with the running `conversationId` (starts `null`,
+overwritten from each response so the backend resumes the same
+Conversation), then appends the assistant's reply with its
+`answer_source` badge. Client-side only, disclosed as a real
+simplification, not hidden: there's no `GET` conversation-history
+endpoint yet, so a page reload starts a fresh transcript and a fresh
+Conversation — worth revisiting once a "resume my last conversation"
+batch is actually needed. On a failed request, the learner's own
+message stays in the transcript (not rolled back) and the error
+surfaces in a separate `alert-error` box, same shape every other form
+in this app already uses. Enter sends, Shift+Enter inserts a newline
+(a `<textarea>`, since a question is sometimes more than one line).
+
+`Nav.svelte` — added "Ask a question" as an ungated link in the
+existing "Learn" group, right after "Browse topics": same reasoning
+that link stays ungated (asking is open to any authenticated identity,
+`POST /conversations/ask`'s own access rule from Batch 07 — not
+Student-only the way Study/My Progress are).
+
+No new backend code this batch — pure GUI, consuming Batch 07's
+existing endpoint as-is.
+
+**⚠️ Not yet run through `scripts.verify`/`npm run check`/`npm run
+lint` this session** — same shell-sandbox unavailability as Batches 06
+and 07 (see that session note above). Static/manual review only; ask
+Prashant to run the frontend's own `format`/`check`/`lint` sequence
+(see `DEVELOPER_WORKFLOW.md`) and report back before this is
+considered fully verified.
+
+**Batch 09 — ✅ done 2026-08-25 (close button + real conversation
+memory).** Live-testing Batch 08's `/ask` screen against a real running
+stack (Docker) surfaced two real environment issues, both fixed along
+the way (see the session note below the ADR table for full detail):
+`.env.test` had no `VECTOR_STORE__COLLECTION_NAME` override
+(`test_qdrant_vector_store_client.py` was polluting the real dev
+Qdrant collection), and `docker-compose.override.yml` never gained a
+bind-mount for `apps/conversation/` when it was created in Batch 06 —
+same gap that file's own comments already document happening to
+Knowledge/AI Intelligence/Assessment/Analytics, missed this time too.
+Alembic migrations `0011`/`0012` also had to be applied manually
+(`alembic upgrade head`) and the api/worker images rebuilt — both
+expected, undocumented-until-now operational steps, not bugs.
+
+Once actually working end to end, Prashant found two real gaps:
+
+1. No way to leave `/ask` back to the app's own default landing page.
+   Confirmed via AskUserQuestion: a close (✕) button next to the page
+   heading, navigating to `/topics` (the same destination `Nav.svelte`'s
+   brand link and the post-login redirect already treat as "home") —
+   not a "clear this conversation" action.
+
+2. A second question in the same conversation got an answer with zero
+   memory of the first. Root cause: `AskQuestion` always saved every
+   turn to the right `Conversation`, but never read that history back
+   when building the LLM prompt — `_generate_answer` only ever saw the
+   current question. Confirmed via AskUserQuestion: include roughly the
+   last few turns (not the full conversation, to keep prompt size/cost
+   bounded as a session grows). `execute()` now reads
+   `MessageRepository.find_by_conversation_id()` *before* saving the
+   current turn's own learner Message (so it doesn't see itself),
+   capped to the last `_MAX_HISTORY_MESSAGES = 6` (3 learner/assistant
+   pairs — a plain module constant, not settings; a prompt-construction
+   choice, not an external system limit the way `confidence_threshold`
+   is). `_format_history()` renders prior turns as plain "Learner: ..." /
+   "Assistant: ..." lines (`LLMClient.generate()` is single
+   string-in/string-out, no structured messages-list API to build
+   against instead); both `_build_grounded_prompt` and
+   `_build_general_knowledge_prompt` gained a `history` parameter,
+   prepended as a "Conversation so far:" block, omitted entirely on a
+   conversation's first turn.
+
+Tests: three new cases in `TestConversationHistory` — first turn has no
+history block, a second turn's prompt genuinely contains the first
+turn's question and answer text, and a turn count past
+`_MAX_HISTORY_MESSAGES` drops the oldest exchange out of the prompt
+rather than growing it unbounded.
+
+Next real step: not yet identified — the confidence-guard flow
+(ADR-013 point 7) now has a full stack (domain → endpoint → GUI) that's
+been live-verified against a real running Docker stack, not just
+statically reviewed. Candidates: Admin document-upload GUI (the other
+half of Vertical B's own Batch 07 table row, still unstarted), the
+Promote-to-Fact workflow (ADR-011 point 5, Vertical B's Batch 08), or
+picking up Learning Domain (Milestone 6, still unstarted) — worth a
+fresh discussion, same as every other batch.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2792,9 +2892,11 @@ underway, but the scope itself is decided, not provisional:
 | 02 | Real persistence — `documents`/`chunks` tables, SQLAlchemy adapters, MinIO-backed raw file storage | ✅ Done 2026-08-24 |
 | 03 | Upload endpoint (Admin-only, same access rule as `POST /facts`) — stores raw file in MinIO, creates `Document`, enqueues Celery task, returns `202 Accepted` | ✅ Done 2026-08-24 |
 | 04 | Celery `ProcessDocument` task — extraction (`trafilatura` for HTML, `pypdf` for PDF, as-is for text) → chunking (~500 tokens, 50-100 overlap) → `Document.status` transitions | ✅ Done 2026-08-24 |
-| 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ⬜ Planned |
-| 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence; open-query use case orchestrating AI Intelligence's search/answer, including the general-knowledge fallback (ADR-013) | ⬜ Planned |
-| 07 | GUI — Admin document-upload screen + learner multi-turn chat interface, surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ⬜ Planned |
+| 05 | AI Intelligence integration — local `sentence-transformers` embedding + Qdrant indexing over Chunks **and Facts** (ADR-011 point 4, `source_type` tagged), confidence guard (ADR-011 point 3) | ✅ Done 2026-08-25 |
+| 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence | ✅ Done 2026-08-25 |
+| 07 | AskQuestion orchestration use case + `POST /conversations/ask` (ADR-013 point 7) | ✅ Done 2026-08-25 |
+| 08 | GUI — learner multi-turn chat interface (`/ask`), surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ✅ Done 2026-08-25 (Admin document-upload GUI still not built — split out below) |
+| 09 | GUI — Admin document-upload screen | ⬜ Planned |
 | 08 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
 
 ## ADR-009 + ADR-010 — Facts for Quiz/Flashcard, Documents/Chunks for open query

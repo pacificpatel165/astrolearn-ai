@@ -17,6 +17,7 @@ other unmapped infrastructure failure in this codebase).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Final
 
 from domains.ai_intelligence.src.ports import EmbeddingClient, LLMClient, VectorStore
 from domains.ai_intelligence.src.ports.vector_store import SearchResult
@@ -34,6 +35,18 @@ from domains.conversation.src.value_objects import (
 )
 from domains.knowledge.src.repositories import ChunkRepository, FactRepository
 from domains.knowledge.src.value_objects import ChunkId, FactId
+
+# Batch 09 (Prashant feedback: "doesn't retain history after asking a
+# second question"): root cause was that Messages were always saved to
+# the right Conversation, but never read back into the prompt — every
+# answer was generated with zero memory of prior turns. Confirmed via
+# AskUserQuestion: include roughly the last few turns, not the full
+# conversation — bounded prompt size/cost as a session grows, still
+# enough for an ordinary "tell me more about that" follow-up. 6 messages
+# = 3 learner/assistant pairs; a plain module constant, not settings —
+# this is a prompt-construction choice, not an external system limit
+# the way `confidence_threshold` is.
+_MAX_HISTORY_MESSAGES: Final = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,23 +77,50 @@ class AskQuestionResult:
     answer_source: AnswerSource
 
 
-def _build_grounded_prompt(*, question: str, content: str) -> str:
+_HISTORY_SPEAKER_LABELS: Final = {
+    MessageRole.LEARNER: "Learner",
+    MessageRole.ASSISTANT: "Assistant",
+}
+
+
+def _format_history(history: list[Message]) -> str:
+    """Render prior turns as plain "Speaker: text" lines, oldest first —
+    just enough structure for the LLM to follow who said what. Not a
+    structured chat-template format: `LLMClient.generate()` is a single
+    string-in/string-out port (see its own docstring), not a
+    messages-list API, so this stays a plain text block like the rest
+    of the prompt.
+    """
+    return "\n".join(
+        f"{_HISTORY_SPEAKER_LABELS[message.role]}: {message.content.value}"
+        for message in history
+    )
+
+
+def _build_grounded_prompt(*, question: str, content: str, history: str) -> str:
     """Build the prompt for an above-threshold match — the LLM composes
     an answer from retrieved content, not a literal echo of it (ADR-013
     point 7: "LLM answer grounded in the retrieved Fact/Chunk").
+
+    `history` is empty for a conversation's first turn — no block is
+    added in that case, same reasoning a `None`/empty check gets used
+    for elsewhere in this codebase rather than emitting an empty,
+    label-only section.
     """
+    history_block = f"Conversation so far:\n{history}\n\n" if history else ""
     return (
         f"You are an astronomy learning assistant. Answer the "
         f"learner's question using the following retrieved content as "
         f"your source of truth — do not contradict it, and do not "
         f"introduce facts it doesn't support.\n\n"
+        f"{history_block}"
         f'Retrieved content:\n"{content}"\n\n'
         f"Question: {question}\n\n"
         f"Answer conversationally, in your own words."
     )
 
 
-def _build_general_knowledge_prompt(*, question: str) -> str:
+def _build_general_knowledge_prompt(*, question: str, history: str) -> str:
     """Build the prompt for a below-threshold (or no-match) question —
     the LLM answers from its own general knowledge, no retrieved
     content in the prompt.
@@ -91,10 +131,12 @@ def _build_general_knowledge_prompt(*, question: str) -> str:
     baked into the prompt — this is an ordinary, unqualified astronomy
     question.
     """
+    history_block = f"Conversation so far:\n{history}\n\n" if history else ""
     return (
         f"You are an astronomy learning assistant. Answer the "
         f"following question conversationally and accurately, using "
         f"your own general astronomy knowledge.\n\n"
+        f"{history_block}"
         f"Question: {question}"
     )
 
@@ -132,6 +174,15 @@ class AskQuestion:
         """Answer one question, persisting both turns of the exchange."""
         conversation = self._resolve_conversation(request)
 
+        # Read history *before* saving this turn's own learner message —
+        # otherwise the just-saved message would show up in its own
+        # prompt's "Conversation so far" block. Capped to the last
+        # `_MAX_HISTORY_MESSAGES`, oldest-first (Batch 09).
+        prior_messages = self._message_repository.find_by_conversation_id(
+            conversation.id
+        )
+        recent_history = prior_messages[-_MAX_HISTORY_MESSAGES:]
+
         learner_message = Message.create(
             conversation_id=conversation.id,
             role=MessageRole.LEARNER,
@@ -139,7 +190,7 @@ class AskQuestion:
         )
         self._message_repository.save(learner_message)
 
-        answer, answer_source = self._generate_answer(request.question)
+        answer, answer_source = self._generate_answer(request.question, recent_history)
 
         assistant_message = Message.create(
             conversation_id=conversation.id,
@@ -178,7 +229,9 @@ class AskQuestion:
 
         return found_conversation
 
-    def _generate_answer(self, question: str) -> tuple[str, AnswerSource]:
+    def _generate_answer(
+        self, question: str, history: list[Message]
+    ) -> tuple[str, AnswerSource]:
         """Embed the question, search Qdrant, and answer either grounded
         in the top match or from general knowledge — the confidence
         guard itself (ADR-013 point 7).
@@ -187,12 +240,14 @@ class AskQuestion:
         results = self._vector_store.search(vector=vector, limit=1)
 
         if not results or results[0].score < self._confidence_threshold:
-            return self._answer_from_general_knowledge(question)
+            return self._answer_from_general_knowledge(question, history)
 
-        return self._answer_from_match(question=question, match=results[0])
+        return self._answer_from_match(
+            question=question, match=results[0], history=history
+        )
 
     def _answer_from_match(
-        self, *, question: str, match: SearchResult
+        self, *, question: str, match: SearchResult, history: list[Message]
     ) -> tuple[str, AnswerSource]:
         """Ground an answer in the top match's real content — falling
         back to general knowledge if the matched row no longer exists
@@ -202,9 +257,11 @@ class AskQuestion:
         content = self._resolve_content(match)
 
         if content is None:
-            return self._answer_from_general_knowledge(question)
+            return self._answer_from_general_knowledge(question, history)
 
-        prompt = _build_grounded_prompt(question=question, content=content)
+        prompt = _build_grounded_prompt(
+            question=question, content=content, history=_format_history(history)
+        )
         answer = self._llm_client.generate(prompt)
         answer_source = (
             AnswerSource.FACT if match.source_type == "fact" else AnswerSource.CHUNK
@@ -212,8 +269,12 @@ class AskQuestion:
 
         return answer, answer_source
 
-    def _answer_from_general_knowledge(self, question: str) -> tuple[str, AnswerSource]:
-        prompt = _build_general_knowledge_prompt(question=question)
+    def _answer_from_general_knowledge(
+        self, question: str, history: list[Message]
+    ) -> tuple[str, AnswerSource]:
+        prompt = _build_general_knowledge_prompt(
+            question=question, history=_format_history(history)
+        )
         answer = self._llm_client.generate(prompt)
 
         return answer, AnswerSource.GENERAL_KNOWLEDGE
