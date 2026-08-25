@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from domains.knowledge.src.aggregates import Chunk
 from domains.knowledge.src.repositories import ChunkRepository
-from domains.knowledge.src.value_objects import ChunkContent, DocumentId
+from domains.knowledge.src.value_objects import ChunkContent, ChunkId, DocumentId
 
 from .in_memory_chunk_repository import InMemoryChunkRepository
 
@@ -61,3 +61,19 @@ class TestSaveManyAndFindByDocumentId:
         repository = InMemoryChunkRepository()
 
         assert repository.find_by_document_id(DocumentId.new()) == []
+
+
+class TestFindById:
+    def test_returns_the_matching_chunk(self) -> None:
+        repository = InMemoryChunkRepository()
+        document_id = DocumentId.new()
+        chunk = _make_chunk(document_id)
+
+        repository.save_many([chunk])
+
+        assert repository.find_by_id(chunk.id) == chunk
+
+    def test_returns_none_when_not_found(self) -> None:
+        repository = InMemoryChunkRepository()
+
+        assert repository.find_by_id(ChunkId.new()) is None

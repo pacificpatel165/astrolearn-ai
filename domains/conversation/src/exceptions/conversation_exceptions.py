@@ -11,11 +11,9 @@ from __future__ import annotations
 class ConversationDomainError(Exception):
     """Base exception for all Conversation Domain errors.
 
-    Deliberately nothing more specific here yet — this first slice
-    (persistence only, no orchestration use case) has no lookup-by-id
-    failure or state transition to violate, only value-object
-    validation and the role/answer_source invariant on `Message`, each
-    of which raises its own narrower error below. A
-    `ConversationNotFoundError` belongs here the day AskQuestion (the
-    deferred orchestration batch) actually needs one.
+    Every Conversation exception raised so far is a value-object
+    validation failure, the `Message` role/answer_source invariant, or
+    (Batch 07) `ConversationNotFoundError` — AskQuestion's own
+    lookup-by-id failure, once a caller-supplied `conversation_id`
+    stopped being purely hypothetical.
     """

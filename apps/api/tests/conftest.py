@@ -35,10 +35,12 @@ from infrastructure.config import get_settings
 from infrastructure.persistence import (
     Base,
     ChunkModel,
+    ConversationModel,
     DocumentModel,
     FactModel,
     FlashcardModel,
     IdentityModel,
+    MessageModel,
     QuizAttemptModel,
     QuizModel,
     RoleModel,
@@ -108,6 +110,12 @@ def session(engine: Engine) -> Iterator[Session]:
     # follows (chunks.document_id -> documents.id).
     db_session.query(ChunkModel).delete()
     db_session.query(DocumentModel).delete()
+    # Conversation Batch 07: messages/conversations now reachable over
+    # HTTP too — same leak risk. Messages first, same FK-ordering
+    # reasoning as chunks/documents above (messages.conversation_id ->
+    # conversations.id).
+    db_session.query(MessageModel).delete()
+    db_session.query(ConversationModel).delete()
     db_session.commit()
     db_session.close()
 

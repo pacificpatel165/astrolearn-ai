@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from domains.knowledge.src.aggregates.chunk import Chunk
+from domains.knowledge.src.value_objects.chunk_id import ChunkId
 from domains.knowledge.src.value_objects.document_id import DocumentId
 from infrastructure.exceptions.translation import translate_sqlalchemy_exception
 
@@ -58,3 +59,13 @@ class SqlAlchemyChunkRepository:
             translate_sqlalchemy_exception(exc)
 
         return [to_domain(model) for model in models]
+
+    def find_by_id(self, chunk_id: ChunkId) -> Chunk | None:
+        """Return the Chunk with the given id, or None if it doesn't
+        exist."""
+        try:
+            model = self._session.get(ChunkModel, chunk_id.value)
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return to_domain(model) if model is not None else None

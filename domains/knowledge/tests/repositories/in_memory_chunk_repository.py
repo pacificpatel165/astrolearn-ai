@@ -29,3 +29,8 @@ class InMemoryChunkRepository:
             chunk for chunk in self._chunks.values() if chunk.document_id == document_id
         ]
         return sorted(matches, key=lambda chunk: chunk.sequence_number)
+
+    def find_by_id(self, chunk_id: ChunkId) -> Chunk | None:
+        """Return the Chunk with the given id, or None if it doesn't
+        exist."""
+        return self._chunks.get(chunk_id)

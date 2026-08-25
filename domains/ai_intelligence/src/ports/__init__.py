@@ -9,11 +9,12 @@ Knowledge use for their own (persistence-specific) outbound ports.
 
 from .embedding_client import EmbeddingClient
 from .llm_client import LLMClient
-from .vector_store import SourceType, VectorStore
+from .vector_store import SearchResult, SourceType, VectorStore
 
 __all__ = [
     "EmbeddingClient",
     "LLMClient",
+    "SearchResult",
     "SourceType",
     "VectorStore",
 ]

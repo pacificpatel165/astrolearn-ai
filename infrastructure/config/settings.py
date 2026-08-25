@@ -115,6 +115,27 @@ class AIProviderSettings(BaseModel):
     skip_llm_calls: bool = False
 
 
+class ConversationSettings(BaseModel):
+    """Conversation Batch 07 (ADR-013 point 7): the confidence guard's
+    threshold — Qdrant's top-hit cosine similarity score must meet or
+    exceed this for AskQuestion to ground its answer in the matched
+    Fact/Chunk; below it, the assistant falls back to general knowledge
+    (`AnswerSource.GENERAL_KNOWLEDGE`).
+
+    A business rule of the AskQuestion flow, not a Qdrant connection
+    detail — deliberately its own settings section rather than added to
+    `VectorStoreSettings`, so "how to reach Qdrant" and "how confident is
+    confident enough" stay separate concerns, same as every other
+    settings section here. No hardcoded fallback, same "config that can
+    change belongs only in .env" reasoning `AuthSettings.secret_key`
+    already follows — this value is exactly the kind of thing worth
+    tuning without a code change once real questions are tried against
+    it.
+    """
+
+    confidence_threshold: float
+
+
 class LoggingSettings(BaseModel):
     level: str
 
@@ -187,6 +208,7 @@ class ApplicationSettings(BaseSettings):
     vector_store: VectorStoreSettings
     celery: CelerySettings = CelerySettings()
     ai_provider: AIProviderSettings
+    conversation: ConversationSettings
     logging: LoggingSettings
     auth: AuthSettings
     cors: CorsSettings = CorsSettings()

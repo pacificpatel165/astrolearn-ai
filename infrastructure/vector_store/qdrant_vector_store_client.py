@@ -2,7 +2,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 
-from domains.ai_intelligence.src.ports.vector_store import SourceType
+from domains.ai_intelligence.src.ports.vector_store import SearchResult, SourceType
 from infrastructure.exceptions import VectorStoreException
 
 
@@ -97,3 +97,52 @@ class QdrantVectorStoreClient:
             raise VectorStoreException(
                 f"Failed to upsert {source_type} '{source_id}' into Qdrant: {exc}"
             ) from exc
+
+    def search(self, *, vector: list[float], limit: int = 1) -> list[SearchResult]:
+        """Return the `limit` closest indexed points to `vector`.
+
+        Uses `query_points`, the non-deprecated replacement for the
+        older `search()` method on `qdrant-client>=1.10` (this project's
+        pinned floor, pyproject.toml) — same real-not-hypothetical
+        discipline every other adapter here follows: build against the
+        API this project actually depends on, not a deprecated one that
+        happens to still work today. Returns `[]`, not an error, if the
+        collection doesn't exist yet (nothing indexed) — Qdrant raises
+        `UnexpectedResponse` for a missing collection on search, which
+        this treats as "no matches" rather than a real failure, since a
+        fresh environment with nothing indexed yet is an expected state,
+        not an infrastructure problem.
+        """
+        try:
+            if not self._client.collection_exists(self._collection_name):
+                return []
+
+            response = self._client.query_points(
+                collection_name=self._collection_name,
+                query=vector,
+                limit=limit,
+            )
+        except UnexpectedResponse as exc:
+            raise VectorStoreException(f"Failed to search Qdrant: {exc}") from exc
+
+        results = []
+        for point in response.points:
+            # `payload` is `dict[str, Any] | None` on qdrant-client's own
+            # `ScoredPoint` — `None` only for a point indexed with no
+            # payload at all, which `upsert()` above never produces (it
+            # always sets all three keys). A point missing its payload
+            # is data this collection didn't put there itself; skipped
+            # rather than crashing the whole search on one bad row.
+            if point.payload is None:
+                continue
+
+            results.append(
+                SearchResult(
+                    source_type=point.payload["source_type"],
+                    source_id=point.payload["source_id"],
+                    topic=point.payload["topic"],
+                    score=point.score,
+                )
+            )
+
+        return results

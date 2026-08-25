@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from domains.ai_intelligence.src.ports.vector_store import SourceType
+from domains.ai_intelligence.src.ports.vector_store import SearchResult, SourceType
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,14 +30,27 @@ class FakeVectorStore:
     fake. `upsert()` records every call in order (`upserted`), so a
     test can assert on exactly what was indexed, same "record what was
     actually sent" pattern `FakeLLMClient`/`FakeEmbeddingClient` follow.
-    `raises` switches `upsert()` to raise instead, for failure-handling
-    tests.
+    `raises` switches `upsert()`/`search()` to raise instead, for
+    failure-handling tests. `search_results` is the canned list
+    `search()` returns (default `[]`, "nothing matched") — same
+    queue-of-canned-responses shape `FakeLLMClient` uses, just a fixed
+    list rather than one-per-call, since AskQuestion (the deferred use
+    case) only ever calls `search()` once per request.
     """
 
-    def __init__(self, *, raises: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        raises: Exception | None = None,
+        search_results: list[SearchResult] | None = None,
+    ) -> None:
         self._raises = raises
+        self._search_results = (
+            list(search_results) if search_results is not None else []
+        )
         self.ensure_collection_called = False
         self.upserted: list[UpsertedPoint] = []
+        self.search_calls: list[list[float]] = []
 
     def ensure_collection(self) -> None:
         self.ensure_collection_called = True
@@ -61,3 +74,11 @@ class FakeVectorStore:
                 vector=vector,
             )
         )
+
+    def search(self, *, vector: list[float], limit: int = 1) -> list[SearchResult]:
+        self.search_calls.append(vector)
+
+        if self._raises is not None:
+            raise self._raises
+
+        return self._search_results[:limit]

@@ -510,12 +510,92 @@ fakes; real-Postgres integration tests for both SQLAlchemy repositories
 (round-trip, no-duplicate-on-resave, FK-scoped `find_by_conversation_id`,
 chronological ordering).
 
-Next real step: the confidence-guard open-query flow (ADR-013 Decision
-point 7) — question → embed → Qdrant search → threshold → grounded
-answer or general-knowledge fallback — the deferred `AskQuestion` use
-case in `apps/conversation/`, needing a new `VectorStore.search()` port
-method and a confidence-threshold config value. Worth a fresh design
-discussion before starting, same as every other batch.
+**Batch 07 — ✅ done 2026-08-25 (AskQuestion orchestration: the
+confidence-guard open-query flow, ADR-013 point 7).** Scope confirmed
+via AskUserQuestion: use case + HTTP endpoint together in one batch
+(matches `UploadDocument`'s own Batch-03 precedent), no GUI.
+
+Two prerequisite additions, both "add it when something asks for it":
+`VectorStore.search(vector, limit=1) -> list[SearchResult]` (new port
+method — `SearchResult` carries `source_type`/`source_id`/`topic`/
+`score`), implemented on `QdrantVectorStoreClient` via `query_points`
+(the non-deprecated replacement for `search()` on `qdrant-client>=1.10`)
+and on `FakeVectorStore` (canned `search_results` list); and
+`ChunkRepository.find_by_id` (port, in-memory fake, contract test,
+`SqlAlchemyChunkRepository`, real-Postgres integration test) —
+`FactRepository.find_by_id` already existed from Batch 05, Chunk didn't.
+
+New `ConversationSettings.confidence_threshold` (`CONVERSATION__
+CONFIDENCE_THRESHOLD=0.5` in `.env`) — confirmed via AskUserQuestion as
+its own settings section, not folded into `VectorStoreSettings`: a
+business rule of the AskQuestion flow, not a Qdrant connection detail.
+0.5 is a deliberately permissive starting point for `all-MiniLM-L6-v2`
+cosine similarity, meant to be tuned once real questions are tried
+against it, not a researched-precise value.
+
+New `apps/conversation/use_cases/ask_question.py` — `AskQuestion`
+orchestrates start to finish: resolve or start a `Conversation`
+(`conversation_id` optional, confirmed via AskUserQuestion — `None`
+starts fresh, a real id resumes one) → save the learner's `Message` →
+embed the question → search Qdrant → above `confidence_threshold`,
+resolve the match's real content (Fact or Chunk, by `source_id`) and
+ground the LLM's answer in it (`answer_source = FACT`/`CHUNK`); below
+threshold, no hits at all, or a match whose `source_id` no longer
+resolves in Postgres (Qdrant/Postgres drift, ADR-013 Decision point 6's
+own accepted trade-off) — answer from general knowledge instead
+(`answer_source = GENERAL_KNOWLEDGE`) → save the assistant's `Message`.
+Confirmed via AskUserQuestion: the general-knowledge disclaimer is
+metadata only (`answer_source`, for a future GUI badge) — the prompt
+itself asks for an ordinary, unqualified answer, no caveat sentence
+baked into the LLM's own text. No try/except of its own in `execute()`
+— same "no status to fail into" reasoning `IndexFact`'s own docstring
+gives (Batch 05); `EmbeddingException`/`VectorStoreException`/
+`LLMProviderError` all propagate uncaught to the HTTP layer.
+
+New `ConversationNotFoundError` — raised when a caller-supplied
+`conversation_id` doesn't resolve, rather than silently starting a
+fresh Conversation under the hood (would quietly lose the caller's own
+history on a stale/mistyped id).
+
+`apps/conversation/composition.py` — same "the one place allowed to
+reach across domain boundaries" role `apps/assessment/composition.py`
+plays, one step further: wires `apps.ai_intelligence.composition`'s
+`build_embedding_client()`/`build_vector_store()`/`build_llm_client()`
+*and* Knowledge's own `SqlAlchemyFactRepository`/
+`SqlAlchemyChunkRepository` directly in one `build_ask_question(session)`.
+
+`POST /conversations/ask` — any authenticated identity (not Admin-only;
+asking is core learning functionality, same access-rule reasoning
+`GET /facts` already established). 200, not 201/202 — a synchronous
+request/response exchange, not a resource creation or async pipeline.
+`ConversationDomainError`'s own status map added to `apps/api/errors.py`
+(`ConversationNotFoundError` → 404, `InvalidConversationIdError`/
+`InvalidMessageContentError` → 422), same "one seam per domain error
+hierarchy" pattern every other domain's handler already follows.
+
+Tests: `AskQuestion` unit tests (new conversation vs. resumed
+conversation vs. unknown-id 404 equivalent, above-threshold fact match,
+above-threshold chunk match, below-threshold fallback, no-hits
+fallback, match-but-source-row-deleted fallback, question actually
+embedded); `VectorStore.search`/`ChunkRepository.find_by_id` covered at
+fake, contract, and real-service integration levels; endpoint tests
+(any authenticated identity can ask, new-vs-resumed conversation,
+unknown id → 404, malformed id → 422, missing token → 401, empty
+question → 422) — Qdrant-reachability skip guard added alongside the
+shared Postgres one, same pattern `test_process_document_task.py`
+already established; `.env.test`'s existing `AI_PROVIDER__
+SKIP_LLM_CALLS=true` override means these tests never touch real
+Groq/Gemini quota, same guard `test_assessment_endpoints.py` already
+relies on — there's no equivalent skip for the real local embedding
+model or Qdrant, both self-hosted with no quota to protect, so those
+stay real (same acceptance `test_process_document_task.py` already
+made for Batch 05).
+
+Next real step: not yet identified — this closes out the confidence-
+guard flow ADR-013 point 7 described. A GUI chat screen for `POST
+/conversations/ask` is the natural next piece, or picking up Learning
+Domain (Milestone 6, still unstarted) — worth a fresh discussion, same
+as every other batch.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 

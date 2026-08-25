@@ -63,6 +63,11 @@ from domains.identity.src.exceptions import (
     RoleNotEligibleForSelfRegistrationError,
     RoleNotFoundError,
 )
+from domains.conversation.src.exceptions import (
+    ConversationNotFoundError,
+    InvalidConversationIdError,
+    InvalidMessageContentError,
+)
 from domains.knowledge.src.exceptions import (
     InvalidFactContentError,
     InvalidFactIdError,
@@ -239,6 +244,51 @@ async def analytics_domain_error_handler(
     three handlers in this module.
     """
     status_code = _ANALYTICS_STATUS_BY_EXCEPTION.get(
+        type(exc), status.HTTP_400_BAD_REQUEST
+    )
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(exc) or exc.__class__.__name__},
+    )
+
+
+# Conversation Batch 07: separate hierarchy, separate handler + status
+# map, same "one seam per domain error hierarchy" reasoning as the
+# other four handlers.
+#
+# Status choices, and why:
+# - ConversationNotFoundError -> 404 Not Found: acting on a specific,
+#   caller-supplied conversation_id that doesn't exist — same reasoning
+#   IdentityNotFoundError -> 404 gives (no enumeration risk to protect,
+#   the caller already has to have received this id from an earlier
+#   response to supply it at all).
+# - InvalidConversationIdError -> 422 Unprocessable Entity: well-formed
+#   JSON, but conversation_id isn't a valid UUID string — same family
+#   as InvalidFactIdError above.
+# - InvalidMessageContentError -> 422: not reachable through today's
+#   one endpoint directly (the question string only becomes a
+#   MessageContent inside the use case, after the 1-char schema-level
+#   check already rejects empty), included so this doesn't fall through
+#   to the generic 400 fallback without a real mapping decision made.
+# - Anything else under ConversationDomainError -> 400 Bad Request:
+#   same safe-fallback reasoning as the other four handlers.
+_CONVERSATION_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
+    InvalidConversationIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidMessageContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+async def conversation_domain_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Translate any ConversationDomainError into an HTTP response.
+
+    Same `Exception`-typed signature and same reasoning as the other
+    four handlers in this module.
+    """
+    status_code = _CONVERSATION_STATUS_BY_EXCEPTION.get(
         type(exc), status.HTTP_400_BAD_REQUEST
     )
 

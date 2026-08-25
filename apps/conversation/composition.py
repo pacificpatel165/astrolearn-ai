@@ -1,0 +1,56 @@
+"""Composition Root for apps/conversation — wires real adapters
+together.
+
+Same "the one place allowed to reach across domain boundaries" role
+`apps/assessment/composition.py` plays, extended one step further:
+this wires together *two other domains'* composition roots at once —
+`apps.ai_intelligence.composition.build_embedding_client()`/
+`build_vector_store()`/`build_llm_client()`, and Knowledge's own
+`SqlAlchemyFactRepository`/`SqlAlchemyChunkRepository` directly (no
+`apps.knowledge.composition` builder exists for a bare repository —
+`build_add_fact`/etc. all return fully wired use cases, not the
+repository alone, so this constructs them the same way
+`apps/knowledge/composition.py` itself does).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from apps.ai_intelligence.composition import (
+    build_embedding_client,
+    build_llm_client,
+    build_vector_store,
+)
+from infrastructure.config import get_settings
+from infrastructure.persistence import (
+    SqlAlchemyChunkRepository,
+    SqlAlchemyConversationRepository,
+    SqlAlchemyFactRepository,
+    SqlAlchemyMessageRepository,
+)
+
+from .use_cases import AskQuestion
+
+
+def build_ask_question(session: Session) -> AskQuestion:
+    """Wire a fully real AskQuestion use case for one unit of work.
+
+    Batch 07 (ADR-013 point 7). A `Session` is passed in rather than
+    created here — same one-Session-per-call contract every `build_*`
+    function taking a session in this codebase follows. Only the
+    Conversation/Message/Fact/Chunk repositories need that session; the
+    embedding, vector-search, and LLM calls have no database
+    unit-of-work to participate in (see `apps/ai_intelligence/
+    composition.py`'s own docstring).
+    """
+    return AskQuestion(
+        conversation_repository=SqlAlchemyConversationRepository(session),
+        message_repository=SqlAlchemyMessageRepository(session),
+        fact_repository=SqlAlchemyFactRepository(session),
+        chunk_repository=SqlAlchemyChunkRepository(session),
+        embedding_client=build_embedding_client(),
+        vector_store=build_vector_store(),
+        llm_client=build_llm_client(),
+        confidence_threshold=get_settings().conversation.confidence_threshold,
+    )

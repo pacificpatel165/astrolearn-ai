@@ -92,3 +92,51 @@ class TestUpsert:
             topic="Mars",
             vector=[0.0] * get_settings().vector_store.vector_size,
         )
+
+
+class TestSearch:
+    """Batch 07 (ADR-013 point 7). A zero vector is used throughout —
+    Qdrant's cosine similarity against an all-zero indexed vector is
+    still well-defined (score 0.0, since cosine similarity divides by
+    each vector's own magnitude), so these tests don't need a real
+    embedding to prove search returns ranked results with the right
+    shape.
+    """
+
+    def test_search_returns_the_upserted_point(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+        vector_size = get_settings().vector_store.vector_size
+        source_id = "33333333-3333-3333-3333-333333333333"
+
+        client.upsert(
+            source_type="fact",
+            source_id=source_id,
+            topic="Mars",
+            vector=[1.0] * vector_size,
+        )
+
+        results = client.search(vector=[1.0] * vector_size, limit=1)
+
+        assert len(results) == 1
+        assert results[0].source_type == "fact"
+        assert results[0].source_id == source_id
+        assert results[0].topic == "Mars"
+        assert isinstance(results[0].score, float)
+
+    def test_search_respects_the_limit(self, client: QdrantVectorStoreClient) -> None:
+        client.ensure_collection()
+        vector_size = get_settings().vector_store.vector_size
+
+        for suffix in ("4", "5"):
+            client.upsert(
+                source_type="chunk",
+                source_id=f"4444444{suffix}-4444-4444-4444-444444444444",
+                topic=None,
+                vector=[0.5] * vector_size,
+            )
+
+        results = client.search(vector=[0.5] * vector_size, limit=1)
+
+        assert len(results) == 1

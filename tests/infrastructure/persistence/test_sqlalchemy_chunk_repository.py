@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from domains.knowledge.src.aggregates import Chunk, Document
 from domains.knowledge.src.repositories import ChunkRepository
-from domains.knowledge.src.value_objects import ChunkContent, DocumentFormat, DocumentId
+from domains.knowledge.src.value_objects import (
+    ChunkContent,
+    ChunkId,
+    DocumentFormat,
+    DocumentId,
+)
 from infrastructure.config import get_settings
 from infrastructure.persistence import (
     Base,
@@ -148,3 +153,22 @@ class TestSaveManyDoesNotDuplicate:
         row_count = session.query(ChunkModel).count()
 
         assert row_count == 1
+
+
+class TestFindById:
+    def test_returns_the_matching_chunk(self, session: Session) -> None:
+        document_id = _save_document(session)
+        repository = SqlAlchemyChunkRepository(session)
+        chunk = _make_chunk(document_id)
+
+        repository.save_many([chunk])
+        found = repository.find_by_id(chunk.id)
+
+        assert found is not None
+        assert found.id == chunk.id
+        assert found.content.value == chunk.content.value
+
+    def test_returns_none_when_not_found(self, session: Session) -> None:
+        repository = SqlAlchemyChunkRepository(session)
+
+        assert repository.find_by_id(ChunkId.new()) is None
