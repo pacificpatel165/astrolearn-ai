@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
-import pytest
-
-from domains.identity.src.entities import Permission, Role
-from domains.identity.src.value_objects import Description, PermissionName, RoleName
 from datetime import UTC, datetime
 
+import pytest
+
 from domains.identity.src.aggregates import Identity
+from domains.identity.src.entities import Permission, Role
 from domains.identity.src.value_objects import (
     ActorType,
+    Description,
     Email,
     LockMetadata,
     LockReason,
     PasswordHash,
+    PermissionName,
+    RoleName,
 )
 
 

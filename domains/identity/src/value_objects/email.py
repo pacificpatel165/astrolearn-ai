@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 from domains.identity.src.exceptions import InvalidEmailError
 
-
 _EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
@@ -29,7 +28,7 @@ class Email:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "Email":
+    def from_string(cls, value: str) -> Email:
         """Create an Email from a string.
 
         The supplied email address is normalized by trimming leading

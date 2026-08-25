@@ -25,11 +25,11 @@ class Fact:
     """
 
     __slots__: Final = (
-        "_id",
         "_content",
-        "_topic",
         "_created_at",
         "_domain_events",
+        "_id",
+        "_topic",
     )
 
     def __init__(
@@ -55,7 +55,7 @@ class Fact:
         self._domain_events: list[DomainEvent] = []
 
     @classmethod
-    def create(cls, *, content: FactContent, topic: Topic) -> "Fact":
+    def create(cls, *, content: FactContent, topic: Topic) -> Fact:
         """Create a new Fact and record the FactAdded event."""
 
         fact = cls(

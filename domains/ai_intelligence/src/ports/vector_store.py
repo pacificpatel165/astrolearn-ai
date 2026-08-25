@@ -1,0 +1,67 @@
+"""Vector Store Port."""
+
+from __future__ import annotations
+
+from typing import Literal, Protocol, runtime_checkable
+
+# ADR-011 point 4: one Qdrant collection holds both Chunks and Facts,
+# distinguished by this tag on each point's payload — not two separate
+# collections. Defined here (the port), not in infrastructure/, since
+# it's a domain-level distinction (what kinds of things this app
+# indexes), not a Qdrant-specific detail.
+SourceType = Literal["chunk", "fact"]
+
+
+@runtime_checkable
+class VectorStore(Protocol):
+    """Port for indexing embedded content for later similarity search.
+
+    Named `ports/`, same reasoning `EmbeddingClient`/`ObjectStorage`
+    give for their own placement — Qdrant persists no domain state this
+    app models directly; Postgres remains the single source of truth
+    for Chunk/Fact content (ADR-013 Decision point 6, "deliberately not
+    the chunk/fact text itself"). This port is a pure index: put a
+    vector in, get ranked ids back later (search — not yet needed until
+    the confidence-guard query flow, a later batch).
+
+    `QdrantVectorStoreClient` (infrastructure/vector_store/, extended in
+    Batch 05) is the real adapter; `FakeVectorStore`
+    (domains/ai_intelligence/tests/fakes/) is the test fake.
+    """
+
+    def ensure_collection(self) -> None:
+        """Create the configured collection if it doesn't already exist.
+
+        Idempotent — safe to call before every indexing operation, same
+        "check first, no-op if already done" shape
+        `infrastructure/persistence/engine.py`'s `initialize_engine`
+        already uses for the same reason (no separate bootstrap step to
+        remember, see Batch 05's own design discussion).
+
+        Raises:
+            VectorStoreException: If the underlying store is
+                unreachable or collection creation fails for any
+                reason.
+        """
+        ...
+
+    def upsert(
+        self,
+        *,
+        source_type: SourceType,
+        source_id: str,
+        topic: str | None,
+        vector: list[float],
+    ) -> None:
+        """Index one embedded Chunk or Fact.
+
+        `source_id` doubles as the Qdrant point id — one vector per
+        Chunk/Fact, so no separate id concept is needed. `topic` is
+        `None` for a Chunk (Chunks aren't topic-tagged, Facts are) and
+        the Fact's own `Topic` value for a Fact.
+
+        Raises:
+            VectorStoreException: If the underlying store is
+                unreachable or the write fails for any reason.
+        """
+        ...

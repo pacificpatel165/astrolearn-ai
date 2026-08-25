@@ -7,8 +7,13 @@ named `ports/` rather than `repositories/`, the convention Identity/
 Knowledge use for their own (persistence-specific) outbound ports.
 """
 
+from .embedding_client import EmbeddingClient
 from .llm_client import LLMClient
+from .vector_store import SourceType, VectorStore
 
 __all__ = [
+    "EmbeddingClient",
     "LLMClient",
+    "SourceType",
+    "VectorStore",
 ]

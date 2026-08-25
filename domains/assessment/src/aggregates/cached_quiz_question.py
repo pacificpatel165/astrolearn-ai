@@ -37,11 +37,11 @@ class CachedQuizQuestion:
     """
 
     __slots__: Final = (
-        "_id",
-        "_source_fact_id",
-        "_question",
-        "_distractors",
         "_cached_at",
+        "_distractors",
+        "_id",
+        "_question",
+        "_source_fact_id",
     )
 
     def __init__(
@@ -63,7 +63,7 @@ class CachedQuizQuestion:
     @classmethod
     def create(
         cls, *, source_fact_id: str, question: str, distractors: list[str]
-    ) -> "CachedQuizQuestion":
+    ) -> CachedQuizQuestion:
         """Create a new CachedQuizQuestion for a just-generated question."""
         return cls(
             id=CachedQuizQuestionId.new(),

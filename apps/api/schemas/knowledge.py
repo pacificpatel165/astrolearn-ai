@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from domains.knowledge.src.aggregates import Document, Fact
     from apps.knowledge.use_cases import ImportFactsResult, SkippedFactEntry
+    from domains.knowledge.src.aggregates import Document, Fact
 
 
 class AddFactRequestSchema(BaseModel):
@@ -42,7 +42,7 @@ class FactResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_fact(cls, fact: "Fact") -> "FactResponseSchema":
+    def from_fact(cls, fact: Fact) -> FactResponseSchema:
         """Build the response projection from a real Fact aggregate."""
         return cls(
             id=str(fact.id),
@@ -77,9 +77,7 @@ class SkippedFactEntrySchema(BaseModel):
     reason: str
 
     @classmethod
-    def from_skipped_entry(
-        cls, skipped: "SkippedFactEntry"
-    ) -> "SkippedFactEntrySchema":
+    def from_skipped_entry(cls, skipped: SkippedFactEntry) -> SkippedFactEntrySchema:
         """Build the response projection from a use-case-level
         SkippedFactEntry.
         """
@@ -97,7 +95,7 @@ class ImportFactsResponseSchema(BaseModel):
     skipped: list[SkippedFactEntrySchema]
 
     @classmethod
-    def from_result(cls, result: "ImportFactsResult") -> "ImportFactsResponseSchema":
+    def from_result(cls, result: ImportFactsResult) -> ImportFactsResponseSchema:
         """Build the response projection from a use-case-level
         ImportFactsResult.
         """
@@ -129,7 +127,7 @@ class DocumentResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_document(cls, document: "Document") -> "DocumentResponseSchema":
+    def from_document(cls, document: Document) -> DocumentResponseSchema:
         """Build the response projection from a real Document aggregate."""
         return cls(
             id=str(document.id),

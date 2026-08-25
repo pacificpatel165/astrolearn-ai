@@ -27,7 +27,7 @@ class LockReason(StrEnum):
     ADMIN_SECURITY_ACTION = "ADMIN_SECURITY_ACTION"
 
     @classmethod
-    def from_string(cls, value: str) -> "LockReason":
+    def from_string(cls, value: str) -> LockReason:
         """Create a LockReason from a string, raising the domain's own
         exception rather than letting a plain ValueError escape.
 

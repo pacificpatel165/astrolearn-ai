@@ -17,12 +17,12 @@ class PermissionId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "PermissionId":
+    def new(cls) -> PermissionId:
         """Create a new Permission identifier."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "PermissionId":
+    def from_string(cls, value: str) -> PermissionId:
         """Create a PermissionId from a UUID string."""
         if not isinstance(value, str):
             raise InvalidPermissionIdError("Permission ID must be a string.")

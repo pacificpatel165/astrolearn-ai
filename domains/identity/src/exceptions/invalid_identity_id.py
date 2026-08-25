@@ -11,5 +11,3 @@ class InvalidIdentityIdError(ValueError):
 
     An IdentityId must always be a valid UUID.
     """
-
-    pass

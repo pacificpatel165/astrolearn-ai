@@ -27,11 +27,11 @@ class Quiz:
     """
 
     __slots__: Final = (
-        "_id",
-        "_topic",
-        "_questions",
         "_created_at",
         "_domain_events",
+        "_id",
+        "_questions",
+        "_topic",
     )
 
     def __init__(
@@ -59,7 +59,7 @@ class Quiz:
         self._domain_events: list[DomainEvent] = []
 
     @classmethod
-    def create(cls, *, topic: str, questions: list[QuizQuestion]) -> "Quiz":
+    def create(cls, *, topic: str, questions: list[QuizQuestion]) -> Quiz:
         """Create a new Quiz and record the QuizGenerated event.
 
         Raises:

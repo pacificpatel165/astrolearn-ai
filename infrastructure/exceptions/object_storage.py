@@ -9,5 +9,3 @@ class ObjectStorageException(InfrastructureException):
     """
     Raised when object storage operations (bucket checks, put/get) fail.
     """
-
-    pass

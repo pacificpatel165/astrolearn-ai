@@ -19,7 +19,7 @@ class PermissionName:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "PermissionName":
+    def from_string(cls, value: str) -> PermissionName:
         """Create a PermissionName from a string."""
         if not isinstance(value, str):
             raise InvalidPermissionNameError("Permission name must be a string.")

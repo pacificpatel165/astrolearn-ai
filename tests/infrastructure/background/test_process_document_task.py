@@ -1,11 +1,18 @@
 """Integration test for the real ProcessDocument Celery task (Batch 04,
-ADR-013) — end to end against real Postgres and real MinIO.
+ADR-013; Batch 05 extends it to embed+index) — end to end against real
+Postgres, real MinIO, and real Qdrant.
 
 Skip-if-unreachable, same pattern every other Docker-backed integration
-test in this project follows, extended to cover both services this one
+test in this project follows, extended to cover every service this one
 touches. Runs the task via `.apply()` — Celery's synchronous, in-process
 call, which needs no running worker or broker connection, only the task
-body itself (and therefore Postgres/MinIO) to be real.
+body itself (and therefore Postgres/MinIO/Qdrant) to be real.
+
+Batch 05 note: this also exercises a real `sentence-transformers`
+model load (`all-MiniLM-L6-v2`) — downloaded from HuggingFace on first
+run if not already cached, a real network dependency this test accepts
+the same way it already accepts real Postgres/MinIO/Qdrant, none of
+which are mocked here.
 
 `initialize_persistence()` is called directly in this test's own
 fixture, not via the app or a worker process — `.apply()` runs the task
@@ -27,7 +34,7 @@ from domains.knowledge.src.aggregates import Document
 from domains.knowledge.src.value_objects import DocumentFormat, DocumentStatus
 from infrastructure.background.process_document_task import process_document_task
 from infrastructure.config import get_settings
-from infrastructure.exceptions import ObjectStorageException
+from infrastructure.exceptions import ObjectStorageException, VectorStoreException
 from infrastructure.object_storage import MinioObjectStorageClient
 from infrastructure.persistence import (
     Base,
@@ -36,6 +43,7 @@ from infrastructure.persistence import (
     SqlAlchemyDocumentRepository,
     initialize_persistence,
 )
+from infrastructure.vector_store import QdrantVectorStoreClient
 
 
 @pytest.fixture(scope="module")
@@ -65,6 +73,20 @@ def engine() -> Iterator[Engine]:
     except ObjectStorageException:
         pytest.skip(
             "MinIO is not reachable at the OBJECT_STORAGE__* settings "
+            "configured in .env — skipping ProcessDocument task "
+            "integration tests."
+        )
+
+    try:
+        QdrantVectorStoreClient(
+            host=settings.vector_store.host,
+            port=settings.vector_store.port,
+            collection_name=settings.vector_store.collection_name,
+            vector_size=settings.vector_store.vector_size,
+        ).list_collections()
+    except VectorStoreException:
+        pytest.skip(
+            "Qdrant is not reachable at the VECTOR_STORE__* settings "
             "configured in .env — skipping ProcessDocument task "
             "integration tests."
         )

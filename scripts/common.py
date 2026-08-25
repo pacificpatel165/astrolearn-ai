@@ -13,21 +13,22 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 from typing import Any
+
 from colorama import just_fix_windows_console
 
 from scripts.constants import (
     BOLD,
-    HEADER_COLOR,
-    SECTION_COLOR,
-    SUCCESS_COLOR,
     ERROR_COLOR,
-    RESET,
-    HEADER_LINE,
-    SUBHEADER_LINE,
-    PASS_ICON,
     FAIL_ICON,
-    PASS_TEXT,
     FAIL_TEXT,
+    HEADER_COLOR,
+    HEADER_LINE,
+    PASS_ICON,
+    PASS_TEXT,
+    RESET,
+    SECTION_COLOR,
+    SUBHEADER_LINE,
+    SUCCESS_COLOR,
 )
 
 # ---------------------------------------------------------------------------

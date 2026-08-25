@@ -19,9 +19,9 @@ __all__ = [
     "GenerateFlashcards",
     "GenerateFlashcardsRequest",
     "GenerateFlashcardsResult",
-    "SkippedFlashcardFact",
     "GenerateQuiz",
     "GenerateQuizRequest",
     "GenerateQuizResult",
+    "SkippedFlashcardFact",
     "SkippedQuizFact",
 ]

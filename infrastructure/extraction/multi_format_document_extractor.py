@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
 import trafilatura
 from pypdf import PdfReader
@@ -96,7 +96,14 @@ class MultiFormatDocumentExtractor:
         date_str = result.get("date")
         if date_str:
             try:
-                published_at = datetime.strptime(date_str, "%Y-%m-%d")
+                # trafilatura's own date field is date-only (no time or
+                # zone) — UTC is an assumption, not a fact recovered
+                # from the source, but a stated one is better than a
+                # silently-naive datetime (ruff DTZ007) that could later
+                # be compared against a real tz-aware value and raise.
+                published_at = datetime.strptime(date_str, "%Y-%m-%d").replace(
+                    tzinfo=UTC
+                )
             except ValueError:
                 # trafilatura's own date field isn't always strictly
                 # YYYY-MM-DD in practice — best-effort only, same

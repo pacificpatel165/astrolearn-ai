@@ -13,6 +13,7 @@ from .generate_quiz_question import (
     GenerateQuizQuestionResult,
 )
 from .generate_text import GenerateText, GenerateTextRequest, GenerateTextResult
+from .index_fact import IndexFact, IndexFactRequest, IndexFactResult
 
 __all__ = [
     "GenerateFlashcardFront",
@@ -24,4 +25,7 @@ __all__ = [
     "GenerateText",
     "GenerateTextRequest",
     "GenerateTextResult",
+    "IndexFact",
+    "IndexFactRequest",
+    "IndexFactResult",
 ]

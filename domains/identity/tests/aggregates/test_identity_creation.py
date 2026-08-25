@@ -1,6 +1,7 @@
 """Tests for Identity Aggregate creation."""
 
 from __future__ import annotations
+
 import pytest
 
 from domains.identity.src.aggregates import Identity

@@ -25,7 +25,7 @@ class RoleResponseSchema(BaseModel):
     description: str
 
     @classmethod
-    def from_role(cls, role: "Role") -> "RoleResponseSchema":
+    def from_role(cls, role: Role) -> RoleResponseSchema:
         """Build the response projection from a real Role entity."""
         return cls(
             id=str(role.id),

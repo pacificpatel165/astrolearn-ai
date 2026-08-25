@@ -135,6 +135,37 @@ filterwarnings = [
     "ignore::DeprecationWarning:google.genai.types",
 ]
 
+# ---------------------------------------------------------------------------
+# ruff configuration
+#
+# Pinned explicitly — found *entirely missing* (2026-08-25) after a
+# routine `uv lock` bumped ruff 0.15.22 -> 0.16.4 and 35 issues appeared
+# across pre-existing, unchanged files with zero code changes on our
+# side. This project had been relying on ruff's own default rule set
+# the whole time, undeclared anywhere — exactly the kind of implicit-
+# behavior drift CLAUDE.md warns about for provider/model config
+# (LightYear-AI's own model-deprecation bugs); the same discipline
+# applies to tooling config that can silently redefine what "clean"
+# means without touching a single line of application code. Pinning
+# this list explicitly means a future ruff upgrade can only change
+# behavior for rules already selected here, never by silently widening
+# what's checked.
+# ---------------------------------------------------------------------------
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "DTZ", "SIM", "ISC"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI's own dependency-injection idiom is exactly
+# `param: Type = Depends(...)` — a function call in an argument default,
+# which bugbear's B008 correctly flags as a footgun for *ordinary*
+# functions (the default is evaluated once, at def time, and shared
+# across every call). It isn't a footgun here: FastAPI's DI system
+# calls each Depends()/File()/Query() itself, fresh per request, never
+# reusing the "default" the way plain Python would. Scoped to
+# apps/api/ only — a real B008 in application code elsewhere should
+# still surface normally.
+"apps/api/**/*.py" = ["B008"]
+
 [tool.mypy]
 plugins = ["pydantic.mypy"]
 

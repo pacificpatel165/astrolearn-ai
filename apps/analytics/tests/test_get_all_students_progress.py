@@ -7,6 +7,7 @@ tests already use for Knowledge/AI Intelligence.
 
 from __future__ import annotations
 
+from apps.analytics.use_cases import GetAllStudentsProgress
 from apps.identity.use_cases import ListAllIdentities
 from domains.analytics.src.aggregates import QuizAttempt
 from domains.analytics.tests.repositories.in_memory_quiz_attempt_repository import (
@@ -24,8 +25,6 @@ from domains.identity.src.value_objects import (
 from domains.identity.tests.repositories.in_memory_identity_repository import (
     InMemoryIdentityRepository,
 )
-
-from apps.analytics.use_cases import GetAllStudentsProgress
 
 
 def _identity(email: str) -> Identity:

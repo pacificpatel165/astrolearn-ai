@@ -55,7 +55,7 @@ class QuizAttemptResponseSchema(BaseModel):
     completed_at: datetime
 
     @classmethod
-    def from_attempt(cls, attempt: "QuizAttempt") -> "QuizAttemptResponseSchema":
+    def from_attempt(cls, attempt: QuizAttempt) -> QuizAttemptResponseSchema:
         """Build the response projection from a real QuizAttempt aggregate."""
         return cls(
             id=str(attempt.id),
@@ -79,8 +79,8 @@ class TopicProgressResponseSchema(BaseModel):
 
     @classmethod
     def from_topic_progress(
-        cls, topic_progress: "TopicProgress"
-    ) -> "TopicProgressResponseSchema":
+        cls, topic_progress: TopicProgress
+    ) -> TopicProgressResponseSchema:
         """Build the response projection from a use-case-level TopicProgress."""
         return cls(
             topic=topic_progress.topic,
@@ -97,8 +97,8 @@ class MyProgressResponseSchema(BaseModel):
 
     @classmethod
     def from_result(
-        cls, result: "GetMyProgressByTopicResult"
-    ) -> "MyProgressResponseSchema":
+        cls, result: GetMyProgressByTopicResult
+    ) -> MyProgressResponseSchema:
         """Build the response projection from a use-case-level
         GetMyProgressByTopicResult.
         """
@@ -122,8 +122,8 @@ class StudentTopicProgressResponseSchema(BaseModel):
 
     @classmethod
     def from_student_topic_progress(
-        cls, row: "StudentTopicProgress"
-    ) -> "StudentTopicProgressResponseSchema":
+        cls, row: StudentTopicProgress
+    ) -> StudentTopicProgressResponseSchema:
         """Build the response projection from a use-case-level StudentTopicProgress."""
         return cls(
             learner_id=row.learner_id,
@@ -142,8 +142,8 @@ class AllStudentsProgressResponseSchema(BaseModel):
 
     @classmethod
     def from_result(
-        cls, result: "GetAllStudentsProgressResult"
-    ) -> "AllStudentsProgressResponseSchema":
+        cls, result: GetAllStudentsProgressResult
+    ) -> AllStudentsProgressResponseSchema:
         """Build the response projection from a use-case-level
         GetAllStudentsProgressResult.
         """

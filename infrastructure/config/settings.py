@@ -38,8 +38,20 @@ class ObjectStorageSettings(BaseModel):
 
 
 class VectorStoreSettings(BaseModel):
+    """`collection_name`/`vector_size` added in Batch 05 (ADR-011 point
+    4, ADR-013 Decision point 6) — bare `host`/`port` was enough for
+    Batch 00's own scope (prove the connection works, nothing indexed
+    yet). `vector_size` must match the real embedding model's own
+    output dimension (`all-MiniLM-L6-v2` → 384) — a mismatch here would
+    fail loudly at collection-creation time, not silently corrupt data,
+    since Qdrant validates vector size against the collection's config
+    on every upsert.
+    """
+
     host: str
     port: int
+    collection_name: str
+    vector_size: int
 
 
 class CelerySettings(BaseModel):

@@ -6,13 +6,35 @@ conftest.py.
 Access, decided explicitly at batch start: POST is Admin-only, GET is
 open to any authenticated identity (see routers/knowledge.py's own
 docstring).
+
+Batch 05: `POST /facts` now also enqueues Fact indexing
+(`build_add_fact` wires a real `CeleryFactIndexingQueue`) — same
+reasoning `test_documents_endpoint.py`'s own module-scoped Redis check
+gives for why this needs its own guard beyond `conftest.py`'s shared
+Postgres-only one.
 """
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
+from kombu.exceptions import OperationalError
+
+from infrastructure.background import celery_app
 
 _PASSWORD = "a-strong-password"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _require_redis() -> None:
+    try:
+        with celery_app.connection() as connection:
+            connection.ensure_connection(max_retries=1)
+    except OperationalError:
+        pytest.skip(
+            "Redis is not reachable at the CACHE__* settings configured "
+            "in .env — skipping POST /facts integration tests."
+        )
 
 
 def _admin_headers(admin_token: str) -> dict[str, str]:

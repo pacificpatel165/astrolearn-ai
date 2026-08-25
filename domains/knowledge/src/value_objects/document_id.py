@@ -29,12 +29,12 @@ class DocumentId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "DocumentId":
+    def new(cls) -> DocumentId:
         """Create a new DocumentId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "DocumentId":
+    def from_string(cls, value: str) -> DocumentId:
         """Create a DocumentId from a UUID string.
 
         Raises:

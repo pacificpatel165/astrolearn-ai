@@ -48,7 +48,7 @@ class QuizQuestionResponseSchema(BaseModel):
     distractors: list[str]
 
     @classmethod
-    def from_question(cls, question: "QuizQuestion") -> "QuizQuestionResponseSchema":
+    def from_question(cls, question: QuizQuestion) -> QuizQuestionResponseSchema:
         """Build the response projection from a real QuizQuestion entity."""
         return cls(
             id=str(question.id),
@@ -67,7 +67,7 @@ class QuizResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_quiz(cls, quiz: "Quiz") -> "QuizResponseSchema":
+    def from_quiz(cls, quiz: Quiz) -> QuizResponseSchema:
         """Build the response projection from a real Quiz aggregate."""
         return cls(
             id=str(quiz.id),
@@ -91,7 +91,7 @@ class FlashcardResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_flashcard(cls, flashcard: "Flashcard") -> "FlashcardResponseSchema":
+    def from_flashcard(cls, flashcard: Flashcard) -> FlashcardResponseSchema:
         """Build the response projection from a real Flashcard aggregate."""
         return cls(
             id=str(flashcard.id),
@@ -117,8 +117,8 @@ class SkippedFactResponseSchema(BaseModel):
 
     @classmethod
     def from_skipped_quiz_fact(
-        cls, skipped: "SkippedQuizFact"
-    ) -> "SkippedFactResponseSchema":
+        cls, skipped: SkippedQuizFact
+    ) -> SkippedFactResponseSchema:
         """Build the response projection from a use-case-level
         SkippedQuizFact.
         """
@@ -128,8 +128,8 @@ class SkippedFactResponseSchema(BaseModel):
 
     @classmethod
     def from_skipped_flashcard_fact(
-        cls, skipped: "SkippedFlashcardFact"
-    ) -> "SkippedFactResponseSchema":
+        cls, skipped: SkippedFlashcardFact
+    ) -> SkippedFactResponseSchema:
         """Build the response projection from a use-case-level
         SkippedFlashcardFact.
         """
@@ -154,7 +154,7 @@ class GenerateQuizResponseSchema(BaseModel):
     fallback_count: int
 
     @classmethod
-    def from_result(cls, result: "GenerateQuizResult") -> "GenerateQuizResponseSchema":
+    def from_result(cls, result: GenerateQuizResult) -> GenerateQuizResponseSchema:
         """Build the response projection from a use-case-level
         GenerateQuizResult.
         """
@@ -184,8 +184,8 @@ class GenerateFlashcardsResponseSchema(BaseModel):
 
     @classmethod
     def from_result(
-        cls, result: "GenerateFlashcardsResult"
-    ) -> "GenerateFlashcardsResponseSchema":
+        cls, result: GenerateFlashcardsResult
+    ) -> GenerateFlashcardsResponseSchema:
         """Build the response projection from a use-case-level
         GenerateFlashcardsResult.
         """

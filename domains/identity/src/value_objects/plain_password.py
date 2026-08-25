@@ -37,7 +37,7 @@ class PlainPassword:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "PlainPassword":
+    def from_string(cls, value: str) -> PlainPassword:
         """Create a PlainPassword from raw input.
 
         Args:

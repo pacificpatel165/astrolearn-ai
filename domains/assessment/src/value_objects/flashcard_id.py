@@ -25,12 +25,12 @@ class FlashcardId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "FlashcardId":
+    def new(cls) -> FlashcardId:
         """Create a new FlashcardId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "FlashcardId":
+    def from_string(cls, value: str) -> FlashcardId:
         """Create a FlashcardId from a UUID string.
 
         Raises:

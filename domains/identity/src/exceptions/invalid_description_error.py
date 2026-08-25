@@ -3,5 +3,3 @@
 
 class InvalidDescriptionError(ValueError):
     """Raised when a Description violates domain rules."""
-
-    pass

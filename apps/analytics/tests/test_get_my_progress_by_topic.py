@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+from apps.analytics.use_cases import GetMyProgressByTopic, GetMyProgressByTopicRequest
 from domains.analytics.src.aggregates import QuizAttempt
 from domains.analytics.tests.repositories.in_memory_quiz_attempt_repository import (
     InMemoryQuizAttemptRepository,
 )
-
-from apps.analytics.use_cases import GetMyProgressByTopic, GetMyProgressByTopicRequest
 
 
 def _attempt(

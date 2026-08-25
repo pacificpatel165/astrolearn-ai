@@ -1,5 +1,4 @@
-from infrastructure.logging import initialize_logging, get_logger
-
+from infrastructure.logging import get_logger, initialize_logging
 from infrastructure.persistence import initialize_persistence, shutdown_persistence
 
 _logger = get_logger(__name__)

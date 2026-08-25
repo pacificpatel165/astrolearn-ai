@@ -140,7 +140,7 @@ class IdentityResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_identity(cls, identity: "Identity") -> "IdentityResponseSchema":
+    def from_identity(cls, identity: Identity) -> IdentityResponseSchema:
         """Build the response projection from a real Identity aggregate."""
         return cls(
             id=str(identity.id),
@@ -180,7 +180,7 @@ class PendingIdentityResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_identity(cls, identity: "Identity") -> "PendingIdentityResponseSchema":
+    def from_identity(cls, identity: Identity) -> PendingIdentityResponseSchema:
         """Build the response projection from a real Identity aggregate."""
         return cls(
             id=str(identity.id),
@@ -218,7 +218,7 @@ class AdminIdentityResponseSchema(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_identity(cls, identity: "Identity") -> "AdminIdentityResponseSchema":
+    def from_identity(cls, identity: Identity) -> AdminIdentityResponseSchema:
         """Build the response projection from a real Identity aggregate."""
         return cls(
             id=str(identity.id),

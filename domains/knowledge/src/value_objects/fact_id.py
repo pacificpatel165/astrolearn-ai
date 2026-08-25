@@ -27,12 +27,12 @@ class FactId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "FactId":
+    def new(cls) -> FactId:
         """Create a new FactId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "FactId":
+    def from_string(cls, value: str) -> FactId:
         """Create a FactId from a UUID string.
 
         Raises:

@@ -66,7 +66,7 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def get_db_session() -> Generator[Session, None, None]:
+def get_db_session() -> Generator[Session]:
     """Yield a Session scoped to one request, closing it afterward."""
     session = get_session()
     try:

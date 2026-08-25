@@ -9,5 +9,3 @@ class VectorStoreException(InfrastructureException):
     """
     Raised when vector store operations (collection checks, upsert, search) fail.
     """
-
-    pass

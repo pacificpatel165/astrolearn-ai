@@ -63,6 +63,20 @@ class TestSaveAndFindAll:
         assert [fact.id for fact in results] == [older.id, newer.id]
 
 
+class TestFindById:
+    def test_returns_the_matching_fact(self) -> None:
+        repository = InMemoryFactRepository()
+        fact = _make_fact()
+        repository.save(fact)
+
+        assert repository.find_by_id(fact.id) == fact
+
+    def test_returns_none_when_not_found(self) -> None:
+        repository = InMemoryFactRepository()
+
+        assert repository.find_by_id(FactId.new()) is None
+
+
 class TestFindByTopic:
     def test_returns_only_facts_matching_the_topic(self) -> None:
         repository = InMemoryFactRepository()

@@ -26,7 +26,7 @@ class Description:
     MAX_DESCRIPTION_LENGTH: ClassVar[int] = 500
 
     @classmethod
-    def from_string(cls, value: str | None) -> "Description":
+    def from_string(cls, value: str | None) -> Description:
         """Create a Description from raw input.
 
         Args:

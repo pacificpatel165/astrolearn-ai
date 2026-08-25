@@ -29,7 +29,7 @@ class ChunkContent:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "ChunkContent":
+    def from_string(cls, value: str) -> ChunkContent:
         """Create a ChunkContent from raw input.
 
         Raises:

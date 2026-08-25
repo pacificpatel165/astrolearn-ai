@@ -1,7 +1,7 @@
 from functools import lru_cache
 
-from .validators import validate_settings
 from .settings import ApplicationSettings
+from .validators import validate_settings
 
 
 @lru_cache(maxsize=1)

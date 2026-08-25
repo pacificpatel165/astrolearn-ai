@@ -22,7 +22,7 @@ class PasswordHash:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "PasswordHash":
+    def from_string(cls, value: str) -> PasswordHash:
         """Create a PasswordHash from a string.
 
         Args:

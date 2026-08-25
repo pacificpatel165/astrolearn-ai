@@ -1,6 +1,7 @@
 import logging
 
 from infrastructure.config import get_settings
+
 from .formatters import create_formatter
 
 

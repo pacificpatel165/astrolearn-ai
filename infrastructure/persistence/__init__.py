@@ -29,9 +29,6 @@ from .sqlalchemy_quiz_repository import SqlAlchemyQuizRepository
 from .sqlalchemy_role_repository import SqlAlchemyRoleRepository
 
 __all__ = [
-    "initialize_persistence",
-    "shutdown_persistence",
-    "get_session",
     "Base",
     "CachedFlashcardFrontModel",
     "CachedQuizQuestionModel",
@@ -53,4 +50,7 @@ __all__ = [
     "SqlAlchemyQuizAttemptRepository",
     "SqlAlchemyQuizRepository",
     "SqlAlchemyRoleRepository",
+    "get_session",
+    "initialize_persistence",
+    "shutdown_persistence",
 ]

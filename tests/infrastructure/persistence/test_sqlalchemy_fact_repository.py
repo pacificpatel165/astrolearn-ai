@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from domains.knowledge.src.aggregates import Fact
 from domains.knowledge.src.repositories import FactRepository
-from domains.knowledge.src.value_objects import FactContent, Topic
+from domains.knowledge.src.value_objects import FactContent, FactId, Topic
 from infrastructure.config import get_settings
 from infrastructure.persistence import Base, FactModel, SqlAlchemyFactRepository
 
@@ -133,6 +133,23 @@ class TestSaveDoesNotDuplicate:
         row_count = session.query(FactModel).count()
 
         assert row_count == 1
+
+
+class TestFindById:
+    def test_returns_the_matching_fact(self, session: Session) -> None:
+        repository = SqlAlchemyFactRepository(session)
+        fact = _make_fact()
+        repository.save(fact)
+
+        found = repository.find_by_id(fact.id)
+
+        assert found is not None
+        assert found.id == fact.id
+
+    def test_returns_none_when_not_found(self, session: Session) -> None:
+        repository = SqlAlchemyFactRepository(session)
+
+        assert repository.find_by_id(FactId.new()) is None
 
 
 class TestFindByTopic:

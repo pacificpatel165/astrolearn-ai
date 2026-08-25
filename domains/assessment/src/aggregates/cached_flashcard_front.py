@@ -32,10 +32,10 @@ class CachedFlashcardFront:
     """
 
     __slots__: Final = (
+        "_cached_at",
+        "_front",
         "_id",
         "_source_fact_id",
-        "_front",
-        "_cached_at",
     )
 
     def __init__(
@@ -53,7 +53,7 @@ class CachedFlashcardFront:
         self._cached_at = cached_at
 
     @classmethod
-    def create(cls, *, source_fact_id: str, front: str) -> "CachedFlashcardFront":
+    def create(cls, *, source_fact_id: str, front: str) -> CachedFlashcardFront:
         """Create a new CachedFlashcardFront for a just-generated front."""
         return cls(
             id=CachedFlashcardFrontId.new(),

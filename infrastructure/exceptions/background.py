@@ -9,5 +9,3 @@ class BackgroundException(InfrastructureException):
     """
     Raised when background processing setup or broker connectivity fails.
     """
-
-    pass

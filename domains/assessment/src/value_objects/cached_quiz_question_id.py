@@ -26,12 +26,12 @@ class CachedQuizQuestionId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "CachedQuizQuestionId":
+    def new(cls) -> CachedQuizQuestionId:
         """Create a new CachedQuizQuestionId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "CachedQuizQuestionId":
+    def from_string(cls, value: str) -> CachedQuizQuestionId:
         """Create a CachedQuizQuestionId from a UUID string.
 
         Raises:

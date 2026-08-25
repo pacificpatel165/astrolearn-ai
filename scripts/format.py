@@ -14,12 +14,16 @@ import sys
 
 from scripts.common import has_failures, print_header, print_summary, run_command
 from scripts.constants import (
+    ERROR_COLOR,
+    FAIL_ICON,
     FAILURE_EXIT_CODE,
+    PASS_ICON,
+    RESET,
     RUFF_CHECK_FIX,
     RUFF_FORMAT,
+    SUCCESS_COLOR,
     SUCCESS_EXIT_CODE,
 )
-from scripts.constants import SUCCESS_COLOR, PASS_ICON, RESET, ERROR_COLOR, FAIL_ICON
 
 
 def main() -> None:

@@ -16,11 +16,21 @@ same as any other process-wide (not per-request) configuration.
 
 from __future__ import annotations
 
-from domains.ai_intelligence.src.ports import LLMClient
+from sqlalchemy.orm import Session
+
+from domains.ai_intelligence.src.ports import EmbeddingClient, LLMClient, VectorStore
 from infrastructure.ai_provider import GeminiLLMClient, GroqLLMClient, StubLLMClient
 from infrastructure.config import get_settings
+from infrastructure.embedding import SentenceTransformersEmbeddingClient
+from infrastructure.persistence import SqlAlchemyFactRepository
+from infrastructure.vector_store import QdrantVectorStoreClient
 
-from .use_cases import GenerateFlashcardFront, GenerateQuizQuestion, GenerateText
+from .use_cases import (
+    GenerateFlashcardFront,
+    GenerateQuizQuestion,
+    GenerateText,
+    IndexFact,
+)
 
 
 def build_llm_client() -> LLMClient:
@@ -79,3 +89,50 @@ def build_generate_quiz_question() -> GenerateQuizQuestion:
     llm_client = build_llm_client()
 
     return GenerateQuizQuestion(llm_client=llm_client)
+
+
+def build_embedding_client() -> EmbeddingClient:
+    """Wire the real EmbeddingClient adapter.
+
+    Batch 05. Unlike `build_llm_client`, there's no provider switch —
+    ADR-013 Decision point 5 committed to local `sentence-transformers`
+    only, no hosted alternative wired up.
+    """
+    return SentenceTransformersEmbeddingClient()
+
+
+def build_vector_store() -> VectorStore:
+    """Wire the real VectorStore adapter.
+
+    Batch 05. Reads `get_settings()` directly, same as
+    `build_llm_client` — Qdrant has no per-request unit-of-work to
+    participate in.
+    """
+    settings = get_settings().vector_store
+
+    return QdrantVectorStoreClient(
+        host=settings.host,
+        port=settings.port,
+        collection_name=settings.collection_name,
+        vector_size=settings.vector_size,
+    )
+
+
+def build_index_fact(session: Session) -> IndexFact:
+    """Wire a fully real IndexFact use case for one unit of work.
+
+    Batch 05. Takes a `Session`, unlike this file's other `build_*`
+    functions — `FactRepository` needs one to look the Fact up
+    (same reasoning `apps/knowledge/composition.py`'s builders take
+    one); `EmbeddingClient`/`VectorStore` don't participate in that
+    unit of work, same as `build_llm_client`.
+    """
+    fact_repository = SqlAlchemyFactRepository(session)
+    embedding_client = build_embedding_client()
+    vector_store = build_vector_store()
+
+    return IndexFact(
+        fact_repository=fact_repository,
+        embedding_client=embedding_client,
+        vector_store=vector_store,
+    )

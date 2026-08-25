@@ -36,18 +36,18 @@ class Identity:
     """Represents the Identity aggregate root."""
 
     __slots__: Final = (
-        "_id",
-        "_email",
         "_actor_type",
-        "_password_hash",
-        "_status",
-        "_roles",
-        "_lock_metadata",
         "_created_at",
-        "_updated_at",
-        "_last_login_at",
-        "_version",
         "_domain_events",
+        "_email",
+        "_id",
+        "_last_login_at",
+        "_lock_metadata",
+        "_password_hash",
+        "_roles",
+        "_status",
+        "_updated_at",
+        "_version",
     )
 
     def __init__(
@@ -95,7 +95,7 @@ class Identity:
         actor_type: ActorType,
         password_hash: PasswordHash,
         roles: set[Role],
-    ) -> "Identity":
+    ) -> Identity:
         """Create a new Identity."""
 
         identity = cls(

@@ -16,6 +16,8 @@ def verify() -> None:
     client = QdrantVectorStoreClient(
         host=settings.vector_store.host,
         port=settings.vector_store.port,
+        collection_name=settings.vector_store.collection_name,
+        vector_size=settings.vector_store.vector_size,
     )
 
     collections = client.list_collections()

@@ -40,6 +40,16 @@ from __future__ import annotations
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 
+from domains.analytics.src.exceptions import (
+    InvalidQuizAttemptError,
+    InvalidQuizAttemptIdError,
+)
+from domains.assessment.src.exceptions import (
+    InvalidFlashcardIdError,
+    InvalidQuizIdError,
+    InvalidQuizQuestionIdError,
+    QuizMustHaveAtLeastOneQuestionError,
+)
 from domains.identity.src.exceptions import (
     CurrentPasswordIncorrectError,
     EmailAlreadyRegisteredError,
@@ -52,16 +62,6 @@ from domains.identity.src.exceptions import (
     NewPasswordMustDifferFromCurrentError,
     RoleNotEligibleForSelfRegistrationError,
     RoleNotFoundError,
-)
-from domains.analytics.src.exceptions import (
-    InvalidQuizAttemptError,
-    InvalidQuizAttemptIdError,
-)
-from domains.assessment.src.exceptions import (
-    InvalidFlashcardIdError,
-    InvalidQuizIdError,
-    InvalidQuizQuestionIdError,
-    QuizMustHaveAtLeastOneQuestionError,
 )
 from domains.knowledge.src.exceptions import (
     InvalidFactContentError,

@@ -21,9 +21,9 @@ import io
 import pytest
 from pypdf import PdfWriter
 
+from domains.knowledge.src.value_objects import DocumentFormat
 from infrastructure.exceptions import ExtractionException
 from infrastructure.extraction import MultiFormatDocumentExtractor
-from domains.knowledge.src.value_objects import DocumentFormat
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ class TestExtractText:
         self, extractor: MultiFormatDocumentExtractor
     ) -> None:
         result = extractor.extract(
-            "Mars has two moons: Phobos and Deimos.".encode("utf-8"),
+            b"Mars has two moons: Phobos and Deimos.",
             DocumentFormat.TEXT,
         )
 

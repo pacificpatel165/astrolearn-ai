@@ -24,6 +24,8 @@ def client() -> Iterator[QdrantVectorStoreClient]:
     qdrant_client = QdrantVectorStoreClient(
         host=settings.vector_store.host,
         port=settings.vector_store.port,
+        collection_name=settings.vector_store.collection_name,
+        vector_size=settings.vector_store.vector_size,
     )
 
     try:
@@ -43,8 +45,50 @@ def test_list_collections_returns_a_list_of_names(
 ) -> None:
     collections = client.list_collections()
 
-    # Batch 00 has no collection creation yet (Batch 05's scope) — this
-    # only proves the call round-trips against a real Qdrant instance,
-    # not any particular collection's existence.
     assert isinstance(collections, list)
     assert all(isinstance(name, str) for name in collections)
+
+
+class TestEnsureCollection:
+    def test_ensure_collection_creates_it_if_missing(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+
+        settings = get_settings()
+        assert settings.vector_store.collection_name in client.list_collections()
+
+    def test_ensure_collection_is_idempotent(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+        client.ensure_collection()  # must not raise the second time
+
+
+class TestUpsert:
+    def test_upsert_then_list_collections_still_includes_it(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+
+        client.upsert(
+            source_type="chunk",
+            source_id="11111111-1111-1111-1111-111111111111",
+            topic=None,
+            vector=[0.0] * get_settings().vector_store.vector_size,
+        )
+
+        settings = get_settings()
+        assert settings.vector_store.collection_name in client.list_collections()
+
+    def test_upsert_accepts_a_fact_with_a_topic(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+
+        client.upsert(
+            source_type="fact",
+            source_id="22222222-2222-2222-2222-222222222222",
+            topic="Mars",
+            vector=[0.0] * get_settings().vector_store.vector_size,
+        )

@@ -25,12 +25,12 @@ class ChunkId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "ChunkId":
+    def new(cls) -> ChunkId:
         """Create a new ChunkId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "ChunkId":
+    def from_string(cls, value: str) -> ChunkId:
         """Create a ChunkId from a UUID string.
 
         Raises:

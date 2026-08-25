@@ -24,6 +24,11 @@ class InMemoryFactRepository:
         """Persist a new Fact."""
         self._facts[fact.id] = fact
 
+    def find_by_id(self, fact_id: FactId) -> Fact | None:
+        """Return the Fact with the given id, or None if it doesn't
+        exist."""
+        return self._facts.get(fact_id)
+
     def find_all(self) -> list[Fact]:
         """Return every Fact, oldest `created_at` first — same ordering
         convention Identity's repositories use for their own

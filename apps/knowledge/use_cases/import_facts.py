@@ -16,6 +16,7 @@ from typing import Literal
 
 from domains.knowledge.src.aggregates import Fact
 from domains.knowledge.src.exceptions import InvalidFactContentError, InvalidTopicError
+from domains.knowledge.src.ports import FactIndexingQueue
 from domains.knowledge.src.repositories import FactRepository
 from domains.knowledge.src.value_objects import FactContent, Topic
 
@@ -77,11 +78,20 @@ class ImportFacts:
     in a large file skips just that entry, not the whole import — chosen
     over all-or-nothing so one typo in a 50-Fact file doesn't block the
     other 49.
+
+    Batch-05: enqueues indexing per created Fact, same as `AddFact` —
+    one `enqueue` call per Fact, not a single bulk call, since
+    `FactIndexingQueue`'s contract is one-Fact-at-a-time (same reasoning
+    `EmbeddingClient.embed` stayed singular rather than gaining an
+    `embed_many`).
     """
 
-    def __init__(self, *, repository: FactRepository) -> None:
-        """Initialize with the port this use case depends on."""
+    def __init__(
+        self, *, repository: FactRepository, indexing_queue: FactIndexingQueue
+    ) -> None:
+        """Initialize with the ports this use case depends on."""
         self._repository = repository
+        self._indexing_queue = indexing_queue
 
     def execute(self, request: ImportFactsRequest) -> ImportFactsResult:
         """Import every valid, non-duplicate entry; skip and report the
@@ -139,6 +149,7 @@ class ImportFacts:
 
             fact = Fact.create(content=content, topic=topic)
             self._repository.save(fact)
+            self._indexing_queue.enqueue(fact.id)
 
             created.append(fact)
             seen_content.add(normalized)

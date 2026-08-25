@@ -9,5 +9,3 @@ class LoggingException(InfrastructureException):
     """
     Raised when logging initialization fails.
     """
-
-    pass

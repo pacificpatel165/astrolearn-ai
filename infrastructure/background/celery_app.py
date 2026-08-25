@@ -57,6 +57,13 @@ celery_app = Celery(
 # never be picked up.
 PROCESS_DOCUMENT_TASK_NAME = "astrolearn.process_document"
 
+# Batch 05: same reserve-before-the-task-exists pattern as
+# PROCESS_DOCUMENT_TASK_NAME above — CeleryFactIndexingQueue.enqueue()
+# sends under this exact name before index_fact_task.py's real task
+# registers itself under it (imported at the bottom of this module,
+# same reasoning).
+INDEX_FACT_TASK_NAME = "astrolearn.index_fact"
+
 
 @celery_app.task(name="astrolearn.ping")
 def ping() -> str:
@@ -88,13 +95,17 @@ def _initialize_worker_process(**kwargs: object) -> None:
     initialize_persistence()
 
 
-# Batch 04: imported for its registration side effect — the real
-# `ProcessDocument` task, registered under `PROCESS_DOCUMENT_TASK_NAME`
-# (defined above), which Batch 03's `CeleryDocumentProcessingQueue` has
-# been enqueuing against since before this task existed. Imported at
-# the bottom, not the top, since `process_document_task.py` itself does
-# `from .celery_app import celery_app, PROCESS_DOCUMENT_TASK_NAME` —
-# both names must already be defined in this module before that import
-# runs, the standard "tasks imported after the app object" Celery
-# pattern.
-from . import process_document_task  # noqa: E402,F401
+# Batch 04/05: task modules are deliberately NOT imported here, even
+# though they need to be imported *somewhere* for their
+# `@celery_app.task(...)` decorators to actually register with
+# `celery_app` above. Each task module does
+# `from .celery_app import celery_app, <TASK_NAME>` — importing them
+# from this file would need to happen below `celery_app`/the TASK_NAME
+# constants (an `E402` violation with no clean fix, since Python
+# genuinely requires that ordering here). `infrastructure/background/
+# __init__.py` — this package's own public-API entry point (ADR-007) —
+# imports this module first, then the task modules, as its last import;
+# by then `celery_app.py` has already finished executing top to bottom,
+# so the task modules' own `from .celery_app import ...` resolves
+# against the fully-loaded module in `sys.modules`, no partial-init
+# risk. See that file's own comment for the registration import itself.

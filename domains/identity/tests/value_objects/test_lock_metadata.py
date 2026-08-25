@@ -1,5 +1,5 @@
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -12,7 +12,7 @@ class TestCreation:
     def test_create_metadata(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_TOO_MANY_FAILED_LOGIN_ATTEMPTS),
-            locked_at=datetime.now(timezone.utc),
+            locked_at=datetime.now(UTC),
             locked_by="SYSTEM",
         )
 
@@ -24,7 +24,7 @@ class TestValidation:
         with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-                locked_at=datetime.now(timezone.utc),
+                locked_at=datetime.now(UTC),
                 locked_by=" ",
             )
 
@@ -32,7 +32,7 @@ class TestValidation:
         with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-                locked_at=datetime.now(),
+                locked_at=datetime.now(),  # noqa: DTZ005 — deliberately naive, this is what's under test
                 locked_by="SYSTEM",
             )
 
@@ -40,7 +40,7 @@ class TestValidation:
         with pytest.raises(InvalidLockMetadataError):
             LockMetadata(
                 reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-                locked_at=datetime.now(timezone.utc),
+                locked_at=datetime.now(UTC),
                 locked_by="A" * 256,
             )
 
@@ -49,7 +49,7 @@ class TestProperties:
     def test_system_lock(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-            locked_at=datetime.now(timezone.utc),
+            locked_at=datetime.now(UTC),
             locked_by="SYSTEM",
         )
 
@@ -58,7 +58,7 @@ class TestProperties:
     def test_admin_lock(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.ADMIN_SECURITY_ACTION),
-            locked_at=datetime.now(timezone.utc),
+            locked_at=datetime.now(UTC),
             locked_by="admin@astrolearn.com",
         )
 
@@ -67,7 +67,7 @@ class TestProperties:
 
 class TestEquality:
     def test_equal(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         left = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
@@ -86,7 +86,7 @@ class TestEquality:
 
 class TestHash:
     def test_hash(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         values = {
             LockMetadata(
@@ -108,7 +108,7 @@ class TestImmutability:
     def test_frozen(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-            locked_at=datetime.now(timezone.utc),
+            locked_at=datetime.now(UTC),
             locked_by="SYSTEM",
         )
 
@@ -120,7 +120,7 @@ class TestRepresentation:
     def test_str(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-            locked_at=datetime(2026, 7, 21, tzinfo=timezone.utc),
+            locked_at=datetime(2026, 7, 21, tzinfo=UTC),
             locked_by="SYSTEM",
         )
 
@@ -132,7 +132,7 @@ class TestRepresentation:
     def test_repr(self):
         metadata = LockMetadata(
             reason=LockReason(LockReason.SYSTEM_MFA_FAILURE),
-            locked_at=datetime.now(timezone.utc),
+            locked_at=datetime.now(UTC),
             locked_by="SYSTEM",
         )
 

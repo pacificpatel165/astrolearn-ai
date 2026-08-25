@@ -24,10 +24,10 @@ class QuizQuestion:
     """
 
     __slots__: Final = (
-        "_id",
-        "_question",
         "_correct_answer",
         "_distractors",
+        "_id",
+        "_question",
         "_source_fact_id",
     )
 
@@ -55,7 +55,7 @@ class QuizQuestion:
         correct_answer: str,
         distractors: list[str],
         source_fact_id: str,
-    ) -> "QuizQuestion":
+    ) -> QuizQuestion:
         """Create a new QuizQuestion."""
         return cls(
             id=QuizQuestionId.new(),

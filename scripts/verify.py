@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Callable
 
 from scripts.common import (
     has_failures,
@@ -25,14 +24,17 @@ from scripts.common import (
     run_verifier,
 )
 from scripts.constants import (
+    ERROR_COLOR,
+    FAIL_ICON,
     FAILURE_EXIT_CODE,
     MYPY,
+    PASS_ICON,
     PYTEST,
+    RESET,
     RUFF_CHECK,
+    SUCCESS_COLOR,
     SUCCESS_EXIT_CODE,
 )
-from scripts.constants import SUCCESS_COLOR, PASS_ICON, ERROR_COLOR, FAIL_ICON, RESET
-
 from scripts.verify_application import verify as verify_application
 from scripts.verify_celery import verify as verify_celery
 from scripts.verify_config import verify as verify_config
@@ -237,10 +239,7 @@ def main() -> None:
 
     print_header("AstroLearn Verification Suite")
 
-    if args.command == "all":
-        results = execute_all()
-    else:
-        results = execute_command(args.command)
+    results = execute_all() if args.command == "all" else execute_command(args.command)
 
     # -----------------------------------------------------------------------
     # Summary

@@ -47,7 +47,7 @@ class Permission:
         *,
         name: PermissionName,
         description: Description,
-    ) -> "Permission":
+    ) -> Permission:
         """Create a new Permission.
 
         Args:

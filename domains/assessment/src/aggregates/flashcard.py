@@ -24,13 +24,13 @@ class Flashcard:
     """
 
     __slots__: Final = (
-        "_id",
-        "_topic",
-        "_front",
         "_back",
-        "_source_fact_id",
         "_created_at",
         "_domain_events",
+        "_front",
+        "_id",
+        "_source_fact_id",
+        "_topic",
     )
 
     def __init__(
@@ -55,7 +55,7 @@ class Flashcard:
     @classmethod
     def create(
         cls, *, topic: str, front: str, back: str, source_fact_id: str
-    ) -> "Flashcard":
+    ) -> Flashcard:
         """Create a new Flashcard and record the FlashcardGenerated event.
 
         `back` is always the source Fact's own content, carried through

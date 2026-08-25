@@ -7,6 +7,9 @@ import pytest
 from apps.knowledge.use_cases import FactImportEntry, ImportFacts, ImportFactsRequest
 from domains.knowledge.src.aggregates import Fact
 from domains.knowledge.src.value_objects import FactContent, Topic
+from domains.knowledge.tests.fakes.fake_fact_indexing_queue import (
+    FakeFactIndexingQueue,
+)
 from domains.knowledge.tests.repositories.in_memory_fact_repository import (
     InMemoryFactRepository,
 )
@@ -18,8 +21,15 @@ def repository() -> InMemoryFactRepository:
 
 
 @pytest.fixture
-def import_facts(repository: InMemoryFactRepository) -> ImportFacts:
-    return ImportFacts(repository=repository)
+def indexing_queue() -> FakeFactIndexingQueue:
+    return FakeFactIndexingQueue()
+
+
+@pytest.fixture
+def import_facts(
+    repository: InMemoryFactRepository, indexing_queue: FakeFactIndexingQueue
+) -> ImportFacts:
+    return ImportFacts(repository=repository, indexing_queue=indexing_queue)
 
 
 def _make_fact(content: str, topic: str) -> Fact:
@@ -131,3 +141,21 @@ class TestImportFacts:
 
         assert result.created == []
         assert result.skipped == []
+
+    def test_enqueues_indexing_for_every_created_fact_but_not_skipped_ones(
+        self, import_facts, indexing_queue
+    ) -> None:
+        result = import_facts.execute(
+            ImportFactsRequest(
+                entries=[
+                    FactImportEntry(content="Mars has two moons.", topic="Mars"),
+                    FactImportEntry(content="", topic="Mars"),  # skipped
+                    FactImportEntry(
+                        content="Jupiter is the largest planet.", topic="Jupiter"
+                    ),
+                ]
+            )
+        )
+
+        assert len(result.created) == 2
+        assert indexing_queue.enqueued == [fact.id for fact in result.created]

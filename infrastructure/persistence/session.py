@@ -1,7 +1,8 @@
 from sqlalchemy.orm import Session, sessionmaker
 
-from .engine import get_engine
 from infrastructure.exceptions import PersistenceException
+
+from .engine import get_engine
 
 _session_factory: sessionmaker | None = None
 

@@ -26,12 +26,12 @@ class QuizAttemptId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "QuizAttemptId":
+    def new(cls) -> QuizAttemptId:
         """Create a new QuizAttemptId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "QuizAttemptId":
+    def from_string(cls, value: str) -> QuizAttemptId:
         """Create a QuizAttemptId from a UUID string.
 
         Raises:

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+from apps.analytics.use_cases import ListAllQuizAttempts
 from domains.analytics.src.aggregates import QuizAttempt
 from domains.analytics.tests.repositories.in_memory_quiz_attempt_repository import (
     InMemoryQuizAttemptRepository,
 )
-
-from apps.analytics.use_cases import ListAllQuizAttempts
 
 
 def _attempt(learner_id: str) -> QuizAttempt:

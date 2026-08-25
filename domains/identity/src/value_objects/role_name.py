@@ -18,7 +18,7 @@ class RoleName:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "RoleName":
+    def from_string(cls, value: str) -> RoleName:
         """Create a RoleName from a string."""
         if not isinstance(value, str):
             raise InvalidRoleNameError("Role name must be a string.")

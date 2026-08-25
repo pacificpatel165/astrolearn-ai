@@ -17,12 +17,12 @@ class RoleId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "RoleId":
+    def new(cls) -> RoleId:
         """Create a new Role identifier."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "RoleId":
+    def from_string(cls, value: str) -> RoleId:
         """Create a RoleId from a UUID string."""
         if not isinstance(value, str):
             raise InvalidRoleIdError("Role ID must be a string.")

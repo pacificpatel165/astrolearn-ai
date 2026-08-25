@@ -79,8 +79,10 @@ class TestGenerateQuizQuestion:
     ) -> None:
         llm_client = FakeLLMClient(
             responses=[
-                '{"question": "Mars has two moons.", '
-                '"distractors": ["One.", "Three.", "None."]}'
+                (
+                    '{"question": "Mars has two moons.", '
+                    '"distractors": ["One.", "Three.", "None."]}'
+                )
             ]
         )
         generate = GenerateQuizQuestion(llm_client=llm_client)

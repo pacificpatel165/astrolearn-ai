@@ -15,7 +15,18 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from infrastructure.background import CeleryDocumentProcessingQueue
+# Batch 05: embedding/vector-search wiring is AI Intelligence's
+# responsibility (ADR-010), not Knowledge's — reusing its builders here
+# (rather than constructing `SentenceTransformersEmbeddingClient`/
+# `QdrantVectorStoreClient` a second time) keeps model/collection
+# details out of this composition root entirely. Same cross-app
+# composition-root dependency `apps/assessment/composition.py` already
+# has on this module's own builders, just in the other direction.
+from apps.ai_intelligence.composition import build_embedding_client, build_vector_store
+from infrastructure.background import (
+    CeleryDocumentProcessingQueue,
+    CeleryFactIndexingQueue,
+)
 from infrastructure.config import get_settings
 from infrastructure.extraction import MultiFormatDocumentExtractor
 from infrastructure.object_storage import MinioObjectStorageClient
@@ -44,8 +55,9 @@ def build_add_fact(session: Session) -> AddFact:
     `apps/identity/composition.py` follows.
     """
     repository = SqlAlchemyFactRepository(session)
+    indexing_queue = CeleryFactIndexingQueue()
 
-    return AddFact(repository=repository)
+    return AddFact(repository=repository, indexing_queue=indexing_queue)
 
 
 def build_import_facts(session: Session) -> ImportFacts:
@@ -54,8 +66,9 @@ def build_import_facts(session: Session) -> ImportFacts:
     Batch-07.
     """
     repository = SqlAlchemyFactRepository(session)
+    indexing_queue = CeleryFactIndexingQueue()
 
-    return ImportFacts(repository=repository)
+    return ImportFacts(repository=repository, indexing_queue=indexing_queue)
 
 
 def build_list_facts(session: Session) -> ListFacts:
@@ -142,4 +155,6 @@ def build_process_document(session: Session) -> ProcessDocument:
         chunk_repository=chunk_repository,
         object_storage=object_storage,
         document_extractor=document_extractor,
+        embedding_client=build_embedding_client(),
+        vector_store=build_vector_store(),
     )

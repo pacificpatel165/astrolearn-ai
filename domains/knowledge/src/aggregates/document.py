@@ -36,15 +36,15 @@ class Document:
     """
 
     __slots__: Final = (
-        "_id",
-        "_source_format",
-        "_object_key",
-        "_status",
-        "_title",
-        "_published_at",
-        "_error_message",
         "_created_at",
         "_domain_events",
+        "_error_message",
+        "_id",
+        "_object_key",
+        "_published_at",
+        "_source_format",
+        "_status",
+        "_title",
     )
 
     def __init__(
@@ -83,7 +83,7 @@ class Document:
         source_format: DocumentFormat,
         object_key: str,
         id: DocumentId | None = None,
-    ) -> "Document":
+    ) -> Document:
         """Create a newly uploaded Document.
 
         Always starts PENDING — the raw file is already in MinIO by the

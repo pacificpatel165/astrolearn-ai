@@ -26,7 +26,7 @@ class FactContent:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "FactContent":
+    def from_string(cls, value: str) -> FactContent:
         """Create a FactContent from raw input.
 
         Raises:

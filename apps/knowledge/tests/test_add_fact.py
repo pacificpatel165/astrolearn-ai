@@ -7,6 +7,9 @@ import pytest
 from apps.knowledge.use_cases import AddFact, AddFactRequest
 from domains.knowledge.src.events import FactAdded
 from domains.knowledge.src.exceptions import InvalidFactContentError, InvalidTopicError
+from domains.knowledge.tests.fakes.fake_fact_indexing_queue import (
+    FakeFactIndexingQueue,
+)
 from domains.knowledge.tests.repositories.in_memory_fact_repository import (
     InMemoryFactRepository,
 )
@@ -18,8 +21,15 @@ def repository() -> InMemoryFactRepository:
 
 
 @pytest.fixture
-def add_fact(repository: InMemoryFactRepository) -> AddFact:
-    return AddFact(repository=repository)
+def indexing_queue() -> FakeFactIndexingQueue:
+    return FakeFactIndexingQueue()
+
+
+@pytest.fixture
+def add_fact(
+    repository: InMemoryFactRepository, indexing_queue: FakeFactIndexingQueue
+) -> AddFact:
+    return AddFact(repository=repository, indexing_queue=indexing_queue)
 
 
 class TestAddFact:
@@ -64,3 +74,10 @@ class TestAddFact:
         )
 
         assert len(repository.find_all()) == 2
+
+    def test_enqueues_indexing_for_the_new_fact(self, add_fact, indexing_queue) -> None:
+        result = add_fact.execute(
+            AddFactRequest(content="Mars has two moons.", topic="Mars")
+        )
+
+        assert indexing_queue.enqueued == [result.fact.id]

@@ -26,7 +26,7 @@ class IdentityId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "IdentityId":
+    def new(cls) -> IdentityId:
         """Create a new IdentityId.
 
         Returns:
@@ -35,7 +35,7 @@ class IdentityId:
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "IdentityId":
+    def from_string(cls, value: str) -> IdentityId:
         """Create an IdentityId from a UUID string.
 
         Args:

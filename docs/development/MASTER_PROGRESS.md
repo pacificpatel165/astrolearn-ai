@@ -349,9 +349,109 @@ extracted via `trafilatura` → chunked via `tiktoken` → `Chunk` rows
 persisted → `Document.status` → `READY`. Verified directly in Postgres,
 not just inferred from a 202 response.
 
-Next real step: Batch 05 — AI Intelligence integration (local
-`sentence-transformers` embedding + Qdrant indexing over Chunks **and**
-Facts, confidence guard).
+**Batch 05 — ✅ done 2026-08-25 (AI Intelligence: embedding + indexing,
+write path only).** Scoped down from ADR-013's own "embedding +
+indexing + confidence guard" bundling — confirmed via AskUserQuestion:
+this batch covers only getting real vectors into Qdrant for both
+Chunks and Facts; the confidence-guard *query* flow (question → embed
+→ search → threshold → LLM) is read-path work that belongs with the
+Conversation domain once there's something real to search, not bolted
+onto this batch.
+
+Two new AI Intelligence ports, mirroring `LLMClient`'s existing shape
+exactly: `EmbeddingClient` (`embed(text) -> list[float]`, one method,
+no batch variant until something needs it) and `VectorStore`
+(`ensure_collection()`, `upsert(source_type, source_id, topic, vector)`
+— `SourceType = Literal["chunk", "fact"]` defined on the port itself,
+since it's a domain-level distinction ADR-011 point 4 already
+committed to: **one** Qdrant collection for both Chunks and Facts, not
+two, told apart by this payload tag). Real adapters:
+`SentenceTransformersEmbeddingClient` (`all-MiniLM-L6-v2`, 384-dim,
+CPU-only, model loaded once per process via a lazy module-level
+singleton — same shape `process_document.py`'s own `tiktoken` encoding
+already uses, for the same reason) and `QdrantVectorStoreClient`
+extended with `ensure_collection`/`upsert` (was stubbed to just
+`list_collections` since Batch 00). `VectorStoreSettings` gained
+`collection_name`/`vector_size` (previously bare `host`/`port`).
+
+**Chunk indexing** extends the existing `ProcessDocument` use case
+(Batch 04) — no new use case or task. Right after `chunk_repository.
+save_many()`, each Chunk is embedded and upserted with
+`source_type="chunk"`, `topic=None` (Chunks aren't topic-tagged, Facts
+are). Confirmed via AskUserQuestion: an `EmbeddingException`/
+`VectorStoreException` here joins the existing failure tuple
+(`ObjectStorageException`/`ExtractionException`/
+`InvalidChunkContentError`) and marks the Document FAILED — an
+indexed-but-not-searchable Document is a real failure, not a partial
+success, same "should fail loudly" discipline ADR-013 already commits
+to for extraction. Chunks already saved to Postgres before an indexing
+failure stay persisted (no rollback) — only `Document.status` reflects
+the overall outcome.
+
+**Fact indexing** is new and async — confirmed via AskUserQuestion,
+chosen over inline/synchronous specifically so `ImportFacts` (bulk)
+never blocks an HTTP request on embedding every entry, and so Fact
+creation itself is never affected by an indexing failure. New pieces,
+mirroring `UploadDocument`/`ProcessDocument`'s shape exactly: Knowledge
+gained a `FactIndexingQueue` port (`enqueue(fact_id)`) and
+`FactRepository.find_by_id` (added the moment something asked for it —
+the new task needs to look up a Fact from a bare id off the queue,
+same need `DocumentRepository.find_by_id` already served);
+`CeleryFactIndexingQueue` (real adapter) and a new
+`astrolearn.index_fact` task (`infrastructure/background/
+index_fact_task.py`), reserved as `INDEX_FACT_TASK_NAME` in
+`celery_app.py` before the task existed, same pattern
+`PROCESS_DOCUMENT_TASK_NAME` used in Batch 03. The actual orchestration
+is a new `IndexFact` use case in `apps/ai_intelligence/` (not
+`apps/knowledge/`) — reaches into Knowledge's own `FactRepository`
+directly, the same cross-domain-read pattern `apps/assessment/
+composition.py` already has on `apps/knowledge/composition.py`;
+looking a Fact up isn't itself an AI Intelligence responsibility, but
+embedding/indexing it is (ADR-010). Unlike `ProcessDocument`, `Fact`
+has no status machine to fail into — an indexing failure here surfaces
+only as the Celery task's own failure log, a real, accepted, but
+narrower failure-visibility gap than Document's (Batch 05's own design
+discussion; worth revisiting if silent indexing gaps ever become a
+reported problem, not before).
+
+`apps/knowledge/composition.py`'s `build_process_document` now calls
+`apps/ai_intelligence/composition.py`'s `build_embedding_client()`/
+`build_vector_store()` rather than constructing
+`SentenceTransformersEmbeddingClient`/`QdrantVectorStoreClient` a
+second time — keeps model/collection details entirely inside AI
+Intelligence's own composition root, matching ADR-010's ownership
+split at the composition-root level too, not just the domain-model
+level.
+
+Tests: `FakeEmbeddingClient`/`FakeVectorStore`
+(`domains/ai_intelligence/tests/fakes/`) and `FakeFactIndexingQueue`
+(`domains/knowledge/tests/fakes/`) — same recorded-calls-plus-`raises`
+shape every other fake in this codebase follows. `ProcessDocument`'s
+existing tests extended with indexing-specific cases (payload shape,
+`ensure_collection` called, embedding/vector-store failures mark
+FAILED, already-saved chunks survive a later indexing failure); new
+`IndexFact` use-case tests (success payload, not-found, both failure
+exceptions propagate uncaught — no status to set, per that use case's
+own docstring); `FactRepository.find_by_id` covered at both the
+contract-test and real-Postgres-integration levels;
+`QdrantVectorStoreClient.ensure_collection`/`upsert` covered at the
+real-Qdrant-integration level (idempotent-create, upsert with/without
+a topic); a new real end-to-end `index_fact_task` integration test,
+mirroring `process_document_task`'s own (skip-if-Postgres-or-
+Qdrant-unreachable, `.apply()`, no broker/worker needed);
+`test_process_document_task.py` gained the same Qdrant-reachability
+skip guard now that the real task touches it too; `test_facts_
+endpoints.py` gained a Redis-reachability skip guard, same pattern
+`test_documents_endpoint.py` already established, since `POST /facts`
+now also enqueues via Celery.
+
+Next real step: the confidence-guard open-query flow (ADR-013 Decision
+point 7) — question → embed → Qdrant search → threshold → grounded
+answer or general-knowledge fallback — most naturally lands alongside
+the Conversation domain (ADR-012), not as a bolt-on to AI Intelligence
+alone, since it's the first place a `Message.answer_source` actually
+gets set. Worth a fresh design discussion before starting, same as
+every other batch.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 

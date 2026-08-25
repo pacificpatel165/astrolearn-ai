@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
+from apps.analytics.use_cases import RecordQuizAttempt, RecordQuizAttemptRequest
 from domains.analytics.tests.repositories.in_memory_quiz_attempt_repository import (
     InMemoryQuizAttemptRepository,
 )
-
-from apps.analytics.use_cases import RecordQuizAttempt, RecordQuizAttemptRequest
 
 
 class TestRecordQuizAttempt:

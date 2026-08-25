@@ -28,7 +28,7 @@ class Topic:
     value: str
 
     @classmethod
-    def from_string(cls, value: str) -> "Topic":
+    def from_string(cls, value: str) -> Topic:
         """Create a Topic from raw input.
 
         Raises:

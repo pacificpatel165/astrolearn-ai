@@ -16,9 +16,9 @@ class Role:
     """Represents a role within the Identity domain."""
 
     __slots__: Final = (
+        "_description",
         "_id",
         "_name",
-        "_description",
         "_permissions",
     )
 
@@ -44,7 +44,7 @@ class Role:
         self._permissions = set() if permissions is None else set(permissions)
 
     @classmethod
-    def create(cls, *, name: RoleName, description: Description) -> "Role":
+    def create(cls, *, name: RoleName, description: Description) -> Role:
         """Create a new Role."""
         return cls(
             id=RoleId.new(),

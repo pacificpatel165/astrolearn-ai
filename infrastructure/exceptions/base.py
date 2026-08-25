@@ -7,5 +7,3 @@ class InfrastructureException(Exception):
     """
     Base class for all infrastructure exceptions.
     """
-
-    pass

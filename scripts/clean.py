@@ -19,10 +19,14 @@ from scripts.common import (
     print_subheader,
 )
 from scripts.constants import (
+    ERROR_COLOR,
+    FAIL_ICON,
     FAILURE_EXIT_CODE,
+    PASS_ICON,
+    RESET,
+    SUCCESS_COLOR,
     SUCCESS_EXIT_CODE,
 )
-from scripts.constants import SUCCESS_COLOR, PASS_ICON, RESET, ERROR_COLOR, FAIL_ICON
 
 # ---------------------------------------------------------------------------
 # Project Root

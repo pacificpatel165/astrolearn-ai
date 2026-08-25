@@ -28,14 +28,14 @@ class QuizAttempt:
     """
 
     __slots__: Final = (
+        "_completed_at",
+        "_correct_count",
+        "_domain_events",
         "_id",
         "_learner_id",
         "_quiz_id",
         "_topic",
         "_total_questions",
-        "_correct_count",
-        "_completed_at",
-        "_domain_events",
     )
 
     def __init__(
@@ -82,7 +82,7 @@ class QuizAttempt:
         topic: str,
         total_questions: int,
         correct_count: int,
-    ) -> "QuizAttempt":
+    ) -> QuizAttempt:
         """Record a new QuizAttempt and record the QuizAttemptRecorded
         event.
         """

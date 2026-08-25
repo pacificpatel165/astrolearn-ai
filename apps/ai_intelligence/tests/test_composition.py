@@ -12,9 +12,8 @@ call.
 
 from __future__ import annotations
 
-from infrastructure.ai_provider import StubLLMClient
-
 from apps.ai_intelligence.composition import build_llm_client
+from infrastructure.ai_provider import StubLLMClient
 
 
 class TestBuildLLMClient:

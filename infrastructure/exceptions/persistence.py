@@ -9,5 +9,3 @@ class PersistenceException(InfrastructureException):
     """
     Raised when persistence operations fail.
     """
-
-    pass

@@ -27,11 +27,11 @@ class Chunk:
     """
 
     __slots__: Final = (
-        "_id",
-        "_document_id",
-        "_sequence_number",
         "_content",
         "_created_at",
+        "_document_id",
+        "_id",
+        "_sequence_number",
     )
 
     def __init__(
@@ -60,7 +60,7 @@ class Chunk:
     @classmethod
     def create(
         cls, *, document_id: DocumentId, sequence_number: int, content: ChunkContent
-    ) -> "Chunk":
+    ) -> Chunk:
         """Create a new Chunk belonging to the given Document."""
         return cls(
             id=ChunkId.new(),

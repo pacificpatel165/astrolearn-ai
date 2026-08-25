@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from domains.knowledge.src.aggregates.fact import Fact
+from domains.knowledge.src.value_objects.fact_id import FactId
 from domains.knowledge.src.value_objects.topic import Topic
 from infrastructure.exceptions.translation import translate_sqlalchemy_exception
 
@@ -54,6 +55,16 @@ class SqlAlchemyFactRepository:
         except SQLAlchemyError as exc:
             self._session.rollback()
             translate_sqlalchemy_exception(exc)
+
+    def find_by_id(self, fact_id: FactId) -> Fact | None:
+        """Return the Fact with the given id, or None if it doesn't
+        exist."""
+        try:
+            model = self._session.get(FactModel, fact_id.value)
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return to_domain(model) if model is not None else None
 
     def find_all(self) -> list[Fact]:
         """Return every Fact, oldest `created_at` first — same ordering

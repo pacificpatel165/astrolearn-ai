@@ -38,7 +38,7 @@ from .routers.role import router as role_router
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Wire startup/shutdown to the same bootstrap every script already
     uses (infrastructure.bootstrap), so the API layer initializes logging
     and persistence exactly the same way verify_identity_vertical.py

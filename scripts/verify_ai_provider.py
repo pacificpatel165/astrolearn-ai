@@ -15,9 +15,9 @@
 # Run this one by hand, on purpose, when you actually want to prove the
 # real provider works.
 
-from infrastructure.logging import initialize_logging
 from apps.ai_intelligence.composition import build_generate_text
 from apps.ai_intelligence.use_cases import GenerateTextRequest
+from infrastructure.logging import initialize_logging
 
 
 def verify() -> None:

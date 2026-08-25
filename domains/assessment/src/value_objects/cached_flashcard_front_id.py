@@ -27,12 +27,12 @@ class CachedFlashcardFrontId:
     value: UUID
 
     @classmethod
-    def new(cls) -> "CachedFlashcardFrontId":
+    def new(cls) -> CachedFlashcardFrontId:
         """Create a new CachedFlashcardFrontId."""
         return cls(uuid4())
 
     @classmethod
-    def from_string(cls, value: str) -> "CachedFlashcardFrontId":
+    def from_string(cls, value: str) -> CachedFlashcardFrontId:
         """Create a CachedFlashcardFrontId from a UUID string.
 
         Raises:

@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from kombu.exceptions import OperationalError
 
 from infrastructure.background import celery_app
 from infrastructure.config import get_settings
 from infrastructure.exceptions import ObjectStorageException
 from infrastructure.object_storage import MinioObjectStorageClient
-from kombu.exceptions import OperationalError
 
 
 @pytest.fixture(scope="module", autouse=True)
