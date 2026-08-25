@@ -21,7 +21,7 @@
 | 9. Integration Domain | ⬜ |
 | 10. Deployment | ⬜ |
 | 11. Analytics Domain | 🚧 |
-| 12. Conversation Domain (ADR-012) | ⬜ |
+| 12. Conversation Domain (ADR-012) | 🚧 |
 
 ## Pending / Next Steps
 
@@ -445,13 +445,77 @@ endpoints.py` gained a Redis-reachability skip guard, same pattern
 `test_documents_endpoint.py` already established, since `POST /facts`
 now also enqueues via Celery.
 
+**Batch 06 — ✅ done 2026-08-25 (Conversation domain foundation:
+aggregates + persistence).** New domain — Conversation, alongside
+Identity/Knowledge/Assessment/AI Intelligence/Analytics (ADR-012).
+Scope confirmed via AskUserQuestion: domain layer and persistence
+together in one batch (small aggregates, AI Intelligence's own Batch
+05 precedent), rather than split across two batches the way Knowledge's
+own Batch 01/02 did — the deferred AskQuestion orchestration use case
+(embed → Qdrant search → confidence guard → LLM call) is its own,
+separate batch, needing `VectorStore.search()` (doesn't exist yet) and
+a confidence-threshold config value.
+
+Two aggregates: `Conversation` (`id`, `learner_id: str` — plain opaque
+string, same cross-domain boundary `QuizAttempt.learner_id` already
+keeps — `started_at`) and `Message` (`id`, `conversation_id`, `role:
+MessageRole`, `content: MessageContent`, `answer_source: AnswerSource |
+None`, `created_at`). `Message` is a separate aggregate with its own
+repository, not an entity embedded on `Conversation` — same "list X for
+Y independently" reasoning that already led Knowledge to normalize
+`Chunk` instead of embedding it on `Document` (ADR-012's own
+Rationale). Neither aggregate fires a domain event on `create()` — same
+reasoning `Chunk`'s own docstring gives: nothing downstream reacts yet,
+and the deferred AskQuestion use case already holds the aggregate
+directly.
+
+The one real invariant this batch enforces: `Message.__init__` raises
+`InvalidMessageProvenanceError` if a `LEARNER` message carries an
+`answer_source`, or an `ASSISTANT` message doesn't — ADR-012's own rule
+("`answer_source`... assistant messages only — `None` for a learner's
+own message"), checked in code rather than left as a convention nothing
+enforces.
+
+Value objects: `ConversationId`/`MessageId` (same UUID-wrapper shape as
+every other id in this codebase), `MessageRole`/`AnswerSource`
+(`StrEnum`, same shape as `DocumentStatus` — uppercase values, despite
+ADR-012's own prose using lowercase "learner"/"assistant"; the ADR's
+schema sketch is conceptual, not a literal casing commitment, same gap
+`DocumentStatus` already has against ADR-013's own "pending ->
+processing -> ready" prose), `MessageContent` (5000-character ceiling —
+more generous than `FactContent`/`ChunkContent`, since an assistant
+answer can legitimately compose several retrieved Chunks' worth of
+content).
+
+Ports: `ConversationRepository` (`save`, `find_by_id`) and
+`MessageRepository` (`save`, `find_by_conversation_id` — the
+independent-listing read ADR-012 itself named as the reason `Message`
+isn't embedded JSON). Persistence: `ConversationModel`/`MessageModel`
+ORM models, `conversation_mapper.py`/`message_mapper.py`,
+`SqlAlchemyConversationRepository`/`SqlAlchemyMessageRepository` — same
+shape as `SqlAlchemyFactRepository`/`SqlAlchemyChunkRepository`
+respectively (`Conversation` is create-and-done like `Fact`; `Message`
+is create-and-done like `Chunk`, with a real foreign key —
+`messages.conversation_id`, ON DELETE CASCADE — since both aggregates
+are owned by this same domain, same reasoning `chunks.document_id`
+already established). `learner_id` stored as `String(36)`, matching
+`quiz_attempts.learner_id`'s own UUID-string-length convention.
+Migrations `0011_create_conversations_table.py` and
+`0012_create_messages_table.py`.
+
+Tests: unit tests for both aggregates (including the provenance
+invariant) and all five value objects; repository contract tests
+against new `InMemoryConversationRepository`/`InMemoryMessageRepository`
+fakes; real-Postgres integration tests for both SQLAlchemy repositories
+(round-trip, no-duplicate-on-resave, FK-scoped `find_by_conversation_id`,
+chronological ordering).
+
 Next real step: the confidence-guard open-query flow (ADR-013 Decision
 point 7) — question → embed → Qdrant search → threshold → grounded
-answer or general-knowledge fallback — most naturally lands alongside
-the Conversation domain (ADR-012), not as a bolt-on to AI Intelligence
-alone, since it's the first place a `Message.answer_source` actually
-gets set. Worth a fresh design discussion before starting, same as
-every other batch.
+answer or general-knowledge fallback — the deferred `AskQuestion` use
+case in `apps/conversation/`, needing a new `VectorStore.search()` port
+method and a confidence-threshold config value. Worth a fresh design
+discussion before starting, same as every other batch.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
