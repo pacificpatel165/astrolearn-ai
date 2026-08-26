@@ -7,7 +7,7 @@
 	// this page just makes the call and reacts to a 403 with an in-page
 	// message, rather than guessing at the caller's roles beforehand.
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
 
@@ -45,7 +45,13 @@
 	const groups = $derived.by((): StudentGroup[] => {
 		if (rows === null) return [];
 
-		const byLearnerId = new Map<string, StudentGroup>();
+		// SvelteSet/SvelteMap, not the built-ins — eslint-plugin-svelte's
+		// svelte/prefer-svelte-reactivity rule flags any mutable Map/Set
+		// regardless of whether it's actually reactive state (this one is
+		// rebuilt fresh inside $derived.by on every recompute, never
+		// mutated across renders, so the rule is being conservative here)
+		// — cheapest fix is the drop-in swap rather than a suppression.
+		const byLearnerId = new SvelteMap<string, StudentGroup>();
 
 		for (const row of rows) {
 			let group = byLearnerId.get(row.learner_id);

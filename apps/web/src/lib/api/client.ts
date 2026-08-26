@@ -76,7 +76,14 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 	// silently drops every header). Routing through the real `Headers`
 	// constructor handles all three input shapes correctly instead.
 	const headers = new Headers(options.headers);
-	if (!headers.has('Content-Type')) {
+	// Batch 10: the first multipart caller (`POST /documents`'s file
+	// upload) broke against this — forcing `application/json` here
+	// stomps the `multipart/form-data; boundary=...` header the browser
+	// would otherwise set for a `FormData` body, and a hand-set
+	// multipart Content-Type can't reproduce the boundary `fetch`
+	// generates internally. Skipping this for `FormData` lets the
+	// browser set its own correct header instead.
+	if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
 		headers.set('Content-Type', 'application/json');
 	}
 

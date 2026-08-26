@@ -88,3 +88,68 @@ class TestUploadDocumentEndpoint:
         )
 
         assert response.status_code == 422
+
+
+def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) -> str:
+    """Register + Admin-activate + log in a brand-new Student — same
+    shape `test_facts_endpoints.py`'s own helper uses to prove an
+    endpoint's behavior for a non-Admin caller.
+    """
+    register_response = client.post(
+        "/identities",
+        json={"email": email, "password": "a-strong-password", "actor_type": "USER"},
+    )
+    assert register_response.status_code == 201, register_response.text
+    identity_id = register_response.json()["id"]
+
+    activate_response = client.post(
+        f"/identities/{identity_id}/activate", headers=_admin_headers(admin_token)
+    )
+    assert activate_response.status_code == 200, activate_response.text
+
+    login_response = client.post(
+        "/identities/authenticate",
+        json={"email": email, "password": "a-strong-password"},
+    )
+    assert login_response.status_code == 200, login_response.text
+
+    return login_response.json()["access_token"]
+
+
+class TestListDocumentsEndpoint:
+    """Batch 10 — the Admin document-upload GUI's own list."""
+
+    def test_admin_can_list_documents(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        upload_response = client.post(
+            "/documents",
+            files={"file": ("black-holes.html", b"<html>content</html>", "text/html")},
+            headers=_admin_headers(admin_token),
+        )
+        assert upload_response.status_code == 202, upload_response.text
+        uploaded_id = upload_response.json()["id"]
+
+        response = client.get("/documents", headers=_admin_headers(admin_token))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert any(document["id"] == uploaded_id for document in body)
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/documents")
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="non.admin.lister@example.com"
+        )
+
+        response = client.get(
+            "/documents", headers={"Authorization": f"Bearer {student_token}"}
+        )
+
+        assert response.status_code == 403

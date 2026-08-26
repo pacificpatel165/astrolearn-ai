@@ -7,9 +7,15 @@ future real adapter's assertions should hold against these same tests.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from domains.knowledge.src.aggregates import Document
 from domains.knowledge.src.repositories import DocumentRepository
-from domains.knowledge.src.value_objects import DocumentFormat, DocumentId
+from domains.knowledge.src.value_objects import (
+    DocumentFormat,
+    DocumentId,
+    DocumentStatus,
+)
 
 from .in_memory_document_repository import InMemoryDocumentRepository
 
@@ -54,3 +60,37 @@ class TestSaveAndFindById:
         reloaded = repository.find_by_id(document.id)
         assert reloaded is not None
         assert reloaded.status == document.status
+
+
+class TestFindAll:
+    def test_save_then_find_all_returns_the_document(self) -> None:
+        repository = InMemoryDocumentRepository()
+        document = _make_document()
+
+        repository.save(document)
+
+        assert repository.find_all() == [document]
+
+    def test_find_all_returns_empty_list_when_nothing_saved(self) -> None:
+        repository = InMemoryDocumentRepository()
+
+        assert repository.find_all() == []
+
+    def test_find_all_orders_oldest_created_at_first(self) -> None:
+        repository = InMemoryDocumentRepository()
+
+        newer = _make_document()
+        older = Document(
+            id=DocumentId.new(),
+            source_format=DocumentFormat.HTML,
+            object_key="documents/older.html",
+            status=DocumentStatus.PENDING,
+            created_at=newer.created_at - timedelta(days=1),
+        )
+
+        repository.save(newer)
+        repository.save(older)
+
+        results = repository.find_all()
+
+        assert [document.id for document in results] == [older.id, newer.id]

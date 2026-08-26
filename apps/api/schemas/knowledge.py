@@ -109,21 +109,25 @@ class ImportFactsResponseSchema(BaseModel):
 
 
 class DocumentResponseSchema(BaseModel):
-    """HTTP response body for `POST /documents` (Batch-03, ADR-013).
+    """HTTP response body for `POST /documents` and `GET /documents`
+    (Batch-03/Batch 10, ADR-013).
 
-    A thin projection, same reasoning `FactResponseSchema` gives —
-    `status` is included (always "PENDING" at this point in the
-    lifecycle, since this response is returned the instant upload
-    finishes, before any processing has run) so a caller doesn't have to
-    guess it. `title`/`published_at`/`error_message` are all still None
-    at this point and deliberately omitted — nothing to show yet, and
-    including them here would suggest they're meaningful before
-    Batch 04's processing has even started.
+    `title`/`error_message` were originally omitted entirely (Batch-03):
+    `POST /documents` always returns a fresh PENDING Document, before
+    either field could ever hold anything meaningful. Batch 10's `GET
+    /documents` list is exactly the case where they do — a READY
+    Document has a real `title`, a FAILED one has a real
+    `error_message` — so both are included here now, `None` until then.
+    `published_at` stays omitted: nothing in the Admin document-list
+    screen surfaces it yet, same "add it when something asks for it"
+    discipline as everywhere else in this codebase.
     """
 
     id: str
     source_format: str
     status: str
+    title: str | None = None
+    error_message: str | None = None
     created_at: datetime
 
     @classmethod
@@ -133,5 +137,7 @@ class DocumentResponseSchema(BaseModel):
             id=str(document.id),
             source_format=document.source_format.value,
             status=document.status.value,
+            title=document.title,
+            error_message=document.error_message,
             created_at=document.created_at,
         )

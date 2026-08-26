@@ -457,9 +457,7 @@ class TestConversationHistory:
             llm_client=llm_client,
         )
 
-        use_case.execute(
-            AskQuestionRequest(question="What is Mars?", learner_id="l1")
-        )
+        use_case.execute(AskQuestionRequest(question="What is Mars?", learner_id="l1"))
 
         assert "Conversation so far" not in llm_client.prompts_received[0]
 

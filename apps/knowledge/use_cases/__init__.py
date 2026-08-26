@@ -10,6 +10,7 @@ from .import_facts import (
     ImportFactsResult,
     SkippedFactEntry,
 )
+from .list_documents import ListDocuments, ListDocumentsResult
 from .list_facts import ListFacts, ListFactsResult
 from .list_facts_by_topic import (
     ListFactsByTopic,
@@ -33,6 +34,8 @@ __all__ = [
     "ImportFacts",
     "ImportFactsRequest",
     "ImportFactsResult",
+    "ListDocuments",
+    "ListDocumentsResult",
     "ListFacts",
     "ListFactsByTopic",
     "ListFactsByTopicRequest",

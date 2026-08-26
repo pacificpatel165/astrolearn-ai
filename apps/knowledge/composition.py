@@ -39,6 +39,7 @@ from infrastructure.persistence import (
 from .use_cases import (
     AddFact,
     ImportFacts,
+    ListDocuments,
     ListFacts,
     ListFactsByTopic,
     ListTopics,
@@ -125,6 +126,16 @@ def build_upload_document(session: Session) -> UploadDocument:
         document_repository=document_repository,
         processing_queue=processing_queue,
     )
+
+
+def build_list_documents(session: Session) -> ListDocuments:
+    """Wire a fully real ListDocuments use case for one unit of work.
+
+    Batch 10 — the Admin document-upload GUI's own list.
+    """
+    repository = SqlAlchemyDocumentRepository(session)
+
+    return ListDocuments(repository=repository)
 
 
 def build_process_document(session: Session) -> ProcessDocument:

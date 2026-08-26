@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -60,3 +61,16 @@ class SqlAlchemyDocumentRepository:
             translate_sqlalchemy_exception(exc)
 
         return to_domain(model) if model is not None else None
+
+    def find_all(self) -> list[Document]:
+        """Return every Document, oldest `created_at` first — same
+        ordering convention `SqlAlchemyFactRepository.find_all` uses.
+        Batch 10, the Admin document-list screen's own trigger.
+        """
+        try:
+            statement = select(DocumentModel).order_by(DocumentModel.created_at.asc())
+            models = self._session.execute(statement).scalars().all()
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return [to_domain(model) for model in models]

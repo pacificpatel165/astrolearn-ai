@@ -145,3 +145,33 @@ class TestSaveUpdatesAnExistingRow:
         assert found is not None
         assert found.status == document.status
         assert found.error_message == "trafilatura returned no content"
+
+
+class TestFindAll:
+    def test_save_then_find_all_returns_the_document(self, session: Session) -> None:
+        repository = SqlAlchemyDocumentRepository(session)
+        document = _make_document()
+
+        repository.save(document)
+        results = repository.find_all()
+
+        assert [found.id for found in results] == [document.id]
+
+    def test_find_all_returns_empty_list_when_nothing_saved(
+        self, session: Session
+    ) -> None:
+        repository = SqlAlchemyDocumentRepository(session)
+
+        assert repository.find_all() == []
+
+    def test_find_all_orders_oldest_created_at_first(self, session: Session) -> None:
+        repository = SqlAlchemyDocumentRepository(session)
+
+        first = _make_document()
+        repository.save(first)
+        second = _make_document(source_format=DocumentFormat.PDF)
+        repository.save(second)
+
+        results = repository.find_all()
+
+        assert [found.id for found in results] == [first.id, second.id]

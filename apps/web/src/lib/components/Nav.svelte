@@ -128,6 +128,17 @@
 					>
 						Facts
 					</a>
+					<!-- Batch 10: same Admin-only group as Facts above — Documents
+					     is the upload/pipeline-monitoring screen for Vertical B
+					     (POST /documents + the new GET /documents, both Admin-only,
+					     Batch 10's own access decision). -->
+					<a
+						class="sidebar__link"
+						class:sidebar__link--active={isCurrent('/admin/documents')}
+						href={resolve('/admin/documents')}
+					>
+						Documents
+					</a>
 					<a
 						class="sidebar__link"
 						class:sidebar__link--active={isCurrent('/analytics')}

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from apps.knowledge.composition import (
     build_add_fact,
     build_import_facts,
+    build_list_documents,
     build_list_facts,
     build_list_facts_by_topic,
     build_list_topics,
@@ -143,6 +144,28 @@ async def upload_document(
     )
 
     return DocumentResponseSchema.from_document(result.document)
+
+
+@router.get(
+    "/documents",
+    response_model=list[DocumentResponseSchema],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def list_documents(
+    session: Session = Depends(get_db_session),
+) -> list[DocumentResponseSchema]:
+    """List every uploaded Document. Admin-only — confirmed via
+    AskUserQuestion (Batch 10): unlike `GET /facts`, this is pipeline
+    monitoring/curation data (raw uploads and their processing status),
+    not learner-facing content, so it doesn't get `GET /facts`'s
+    any-authenticated access rule.
+    """
+    use_case = build_list_documents(session)
+
+    result = use_case.execute()
+
+    return [DocumentResponseSchema.from_document(doc) for doc in result.documents]
 
 
 @router.get(

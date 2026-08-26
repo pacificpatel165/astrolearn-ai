@@ -688,14 +688,105 @@ turn's question and answer text, and a turn count past
 `_MAX_HISTORY_MESSAGES` drops the oldest exchange out of the prompt
 rather than growing it unbounded.
 
-Next real step: not yet identified — the confidence-guard flow
-(ADR-013 point 7) now has a full stack (domain → endpoint → GUI) that's
-been live-verified against a real running Docker stack, not just
-statically reviewed. Candidates: Admin document-upload GUI (the other
-half of Vertical B's own Batch 07 table row, still unstarted), the
-Promote-to-Fact workflow (ADR-011 point 5, Vertical B's Batch 08), or
-picking up Learning Domain (Milestone 6, still unstarted) — worth a
-fresh discussion, same as every other batch.
+Next real steps — confirmed with Prashant 2026-08-25, planned for the
+next session, in this order:
+
+1. **Admin document-upload GUI** (Vertical B's own Batch 07 table row,
+   still unstarted — the other half of it). Nothing else below needs
+   this as a prerequisite, but it's the actual missing piece: the real
+   pipeline (`POST /documents` → Celery `ProcessDocument` → extraction
+   → chunking → embedding → Qdrant indexing, Batches 03-05) has existed
+   since Batch 05 and already does real automatic re-indexing on every
+   upload — there's just never been a GUI to reach it from, and the
+   endpoint is Admin-only, not reachable from a browser without one.
+   Confirmed via discussion: no separate "re-indexing" batch is needed
+   on top of this — what Prashant described ("upload a doc, embeddings
+   re-launch automatically") is exactly `ProcessDocument`'s existing
+   behavior, this batch just exposes it. A distinct manual "rebuild the
+   whole index from scratch" admin action (for a wiped Qdrant volume or
+   a changed embedding model) is a real, smaller, separate feature —
+   not scoped now, pick up only if actually needed later.
+2. **Resume conversation** — `/ask`'s own known gap from Batch 08/09:
+   `messages`/`conversationId` are plain client-side `$state`, reset on
+   every reload, with no way to fetch what Postgres already has stored
+   for a Conversation. Needs a new `GET` conversation-history endpoint
+   (doesn't exist yet) plus fetching it on `/ask`'s mount, and probably
+   remembering the last `conversationId` somewhere durable (e.g.
+   `localStorage`) so a reload has something to resume in the first
+   place.
+3. **Promote-to-Fact workflow** (ADR-011 point 5) — an Admin reviews a
+   good `/ask` answer and promotes it into a permanent, curated Fact;
+   "the one batch that touches both verticals" (this table's own Batch
+   08 row above). Still entirely unplanned in code — real design
+   discussion needed before implementation, same as every batch so far.
+
+Learning Domain (Milestone 6) remains unstarted and out of scope for
+this plan — still a live open question for a later session, not
+dropped.
+
+**Batch 10 — ✅ done 2026-08-26 (Admin document-upload GUI).** The
+first of the three confirmed next steps above. Two real forks
+confirmed via AskUserQuestion: `GET /documents` is Admin-only (unlike
+`GET /facts`'s any-authenticated rule — Documents are pipeline
+monitoring/curation data, not learner-facing content), and status
+updates are picked up via a manual "Refresh" button, not auto-polling
+(no push channel from Celery back to the browser either way, so
+*something* has to re-fetch regardless — a button is simpler than an
+interval timer + unmount cleanup for a teaching project's own admin
+screen).
+
+`DocumentRepository.find_all()` — the exact "Admin list uploaded
+documents screen" trigger the port's own docstring had named since
+Batch 01/02 — added across the full stack: port, `InMemoryDocumentRepository`
++ contract tests, `SqlAlchemyDocumentRepository` (ordered by
+`created_at` ascending, same convention `FactRepository.find_all`
+already set) + integration tests. New `ListDocuments` use case
+(`apps/knowledge/use_cases/`), a plain pass-through mirroring
+`ListFacts` exactly, wired via `build_list_documents` in
+`apps/knowledge/composition.py`.
+
+`DocumentResponseSchema` gained `title`/`error_message` (both still
+`None` by default) — Batch-03's `POST /documents` response never had
+anything meaningful to put there (always a fresh PENDING Document);
+Batch 10's `GET /documents` list is exactly the case where a READY
+Document's `title` or a FAILED one's `error_message` finally is.
+`published_at` stays omitted — nothing surfaces it yet, "add it when
+something asks for it." New `GET /documents` endpoint in
+`routers/knowledge.py`, Admin-only, with `TestListDocumentsEndpoint`
+(list after upload, missing-token 401, non-Admin 403) added to the
+existing `test_documents_endpoint.py`.
+
+**Real bug found and fixed along the way, not a Batch 10 feature of
+its own:** this was the *first* multipart file upload the GUI has ever
+made, and it broke against `apiFetch` (`apps/web/src/lib/api/client.ts`)
+— that function unconditionally sets `Content-Type: application/json`
+whenever the caller doesn't supply one, which stomps the
+`multipart/form-data; boundary=...` header the browser needs to set
+itself for a `FormData` body (a hand-set multipart Content-Type can't
+reproduce `fetch`'s own generated boundary). Fixed by skipping that
+default when `options.body instanceof FormData`. Every existing JSON
+caller is unaffected — they all pass a plain object/string body, never
+`FormData`.
+
+New `apps/web/src/lib/document-status.ts` (`documentStatusBadgeClass`)
+— same lookup-plus-fallback shape `status.ts`/`answer-source.ts`
+already established, reusing existing `app.css` badge colors
+end-to-end (PENDING/PROCESSING → yellow `badge-pending`, READY → green
+`badge-active`, FAILED → orange `badge-locked`) rather than adding new
+CSS. New `/admin/documents` route: file input (`POST /documents` as
+real `multipart/form-data`, not JSON) + list table (title — falling
+back to the id until a title exists — format, status badge with the
+failure message shown inline, uploaded-at) + manual Refresh button. No
+client-side route guard, same "the API's 403 is what actually
+enforces this" pattern `/facts`/`/admin` already use. `Nav.svelte`
+gained a "Documents" link in the existing Admin-only group.
+
+Tests: `TestFindAll` added to both `test_document_repository_contract.py`
+and `test_sqlalchemy_document_repository.py` (save-then-find, empty
+list, oldest-first ordering) — same shape `FactRepository`'s own
+`find_all` tests already established.
+
+Next real step: Batch 11 (Resume conversation), per the plan above.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -2896,7 +2987,7 @@ underway, but the scope itself is decided, not provisional:
 | 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence | ✅ Done 2026-08-25 |
 | 07 | AskQuestion orchestration use case + `POST /conversations/ask` (ADR-013 point 7) | ✅ Done 2026-08-25 |
 | 08 | GUI — learner multi-turn chat interface (`/ask`), surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ✅ Done 2026-08-25 (Admin document-upload GUI still not built — split out below) |
-| 09 | GUI — Admin document-upload screen | ⬜ Planned |
+| 09 | GUI — Admin document-upload screen | ✅ Done 2026-08-26 |
 | 08 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
 
 ## ADR-009 + ADR-010 — Facts for Quiz/Flashcard, Documents/Chunks for open query

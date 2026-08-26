@@ -24,3 +24,10 @@ class InMemoryDocumentRepository:
         """Return the Document with the given id, or None if it doesn't
         exist."""
         return self._documents.get(document_id)
+
+    def find_all(self) -> list[Document]:
+        """Return every Document, oldest `created_at` first — same
+        ordering convention `InMemoryFactRepository.find_all` uses."""
+        return sorted(
+            self._documents.values(), key=lambda document: document.created_at
+        )
