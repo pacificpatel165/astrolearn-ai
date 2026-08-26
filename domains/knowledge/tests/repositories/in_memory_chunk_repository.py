@@ -34,3 +34,13 @@ class InMemoryChunkRepository:
         """Return the Chunk with the given id, or None if it doesn't
         exist."""
         return self._chunks.get(chunk_id)
+
+    def delete_by_document_id(self, document_id: DocumentId) -> None:
+        """Delete every Chunk belonging to the given Document."""
+        to_remove = [
+            chunk_id
+            for chunk_id, chunk in self._chunks.items()
+            if chunk.document_id == document_id
+        ]
+        for chunk_id in to_remove:
+            del self._chunks[chunk_id]

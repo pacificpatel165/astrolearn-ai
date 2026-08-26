@@ -786,6 +786,65 @@ and `test_sqlalchemy_document_repository.py` (save-then-find, empty
 list, oldest-first ordering) — same shape `FactRepository`'s own
 `find_all` tests already established.
 
+**Batch 10b — ✅ done 2026-08-26 (Admin document-delete action).**
+Prashant's own live-testing feedback on Batch 10, not a pre-planned
+batch: an Admin who can upload a Document must also be able to remove
+one — the screenshot he shared showed several PENDING documents stuck
+that way (processing apparently never started for them), with no way
+to clear them out. Two real forks confirmed via AskUserQuestion: full
+cascade cleanup (Chunks + their Qdrant vectors + the raw MinIO file),
+not just the Document row — otherwise a stale Qdrant vector would keep
+matching real `/ask` questions against content that no longer exists,
+exactly the Qdrant/Postgres drift ADR-013 Decision point 6 already
+names as a real risk; and delete allowed from *any* status, including
+PROCESSING — a status guard would only complicate the common case
+(those stuck PENDING documents) for a rare one.
+
+New delete capability added across three ports, each exactly the "add
+it when something asks for it" trigger its own docstring had been
+waiting for: `DocumentRepository.delete()`, `ChunkRepository.
+delete_by_document_id()` (one bulk `DELETE ... WHERE`, matching
+`save_many`'s own "whole Document's worth at once" shape), `ObjectStorage.
+delete_object()` (MinIO `remove_object`, idempotent — deleting an
+absent key isn't an error), and `VectorStore.delete()` (Qdrant's
+`points_selector=PointIdsList`, since `upsert()` already uses each
+Chunk/Fact's own id as the Qdrant point id). Each gained a fake/in-memory
+implementation, contract or unit tests, and a real-adapter integration
+test.
+
+New `DeleteDocument` use case (`apps/knowledge/use_cases/`), same
+no-`*Result`-dataclass shape `DeleteIdentity`'s own docstring explains
+(nothing left to hand back once it succeeds, no domain event either).
+Cleanup order is deliberate, dependents-first: Qdrant vectors → Chunk
+rows → raw MinIO file → Document row last — a failure partway through
+leaves the Document row present (retryable, visible) rather than a
+Document already gone while orphaned data lingers with nothing left
+pointing at it. New `DELETE /documents/{document_id}` endpoint,
+Admin-only, 204 No Content. `DocumentNotFoundError` — until now only
+reachable from the Celery task's own internal failure mode, never
+through HTTP — is mapped to 404 in `apps/api/errors.py` for the first
+time; its own docstring updated to stop claiming otherwise.
+
+GUI: a Delete button per row in `/admin/documents`, same `confirm()` +
+per-row `busyId` pattern `/admin`'s own identity table already
+established, removing the row from the local list on success rather
+than re-fetching the whole list.
+
+Separately, addressed in the same session: `.btn-secondary`'s hover
+color (`app.css`) was nearly indistinguishable from its resting
+state (`#f7f7fb` over white) — darkened to `--color-border` for a
+real, visible hover across every page that uses this shared class, not
+just Documents.
+
+Tests: `TestDeleteDocument` (use case, 6 cases: row removed, Chunks
+removed, raw file removed + recorded, every Chunk's vector deleted,
+no vector-store call when there are no Chunks, 404 for an unknown id);
+contract + integration tests for all three new repository/port
+methods; `TestDeleteDocumentEndpoint` (admin delete + confirmed gone
+from the list, unknown id → 404, missing token → 401, non-Admin →
+403) — gained its own module-scoped Qdrant-reachability guard,
+mirroring `test_conversation_endpoints.py`'s.
+
 Next real step: Batch 11 (Resume conversation), per the plan above.
 
 ### Session 3 — Final Analytics + Integration + Deployment

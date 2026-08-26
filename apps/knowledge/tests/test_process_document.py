@@ -358,6 +358,12 @@ class TestProcessDocumentFailure:
             def get_object(self, key: str) -> bytes:
                 raise ObjectStorageException("MinIO unreachable")
 
+            def delete_object(self, key: str) -> None:
+                # Batch 10b added `delete_object` to the `ObjectStorage`
+                # protocol; this fake only needs to satisfy the protocol
+                # shape for mypy — nothing in this test calls delete.
+                raise NotImplementedError
+
         extractor = FakeDocumentExtractor()
         use_case = ProcessDocument(
             document_repository=document_repository,

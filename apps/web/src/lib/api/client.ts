@@ -96,5 +96,18 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 		throw new ApiError(response.status, await extractErrorMessage(response));
 	}
 
+	// Batch 10b: `DELETE /documents/{id}` was the first caller to return
+	// `204 No Content` — an empty body. `response.json()` throws a
+	// `SyntaxError` on empty input, which every caller here was letting
+	// escape uncaught, so a *successful* delete surfaced to the user as
+	// "Could not delete that document." (the delete had already
+	// happened; only the response parsing failed). 204 has no body by
+	// definition, so it's returned as `undefined` rather than parsed —
+	// callers that expect a body (`T` other than `void`) are on 2xx
+	// statuses that actually send one.
+	if (response.status === 204) {
+		return undefined as T;
+	}
+
 	return response.json() as Promise<T>;
 }

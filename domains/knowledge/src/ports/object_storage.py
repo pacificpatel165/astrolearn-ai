@@ -44,3 +44,21 @@ class ObjectStorage(Protocol):
                 for any reason.
         """
         ...
+
+    def delete_object(self, key: str) -> None:
+        """Delete the object stored under `key`.
+
+        Batch 10b: the Admin document-delete action's cascade cleanup —
+        added now that a real caller (`DeleteDocument`) exists, same
+        "add it when something asks for it" discipline this port's own
+        docstring already follows for `get_object`.
+
+        Raises:
+            ObjectStorageException: If the underlying store is
+                unreachable or the delete fails for any reason. Not
+                raised if `key` simply doesn't exist — S3-compatible
+                deletes are idempotent by nature (MinIO returns success
+                either way), so this port doesn't need special no-op
+                handling of its own for that case.
+        """
+        ...

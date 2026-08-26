@@ -253,7 +253,13 @@ a {
 }
 
 .btn-secondary:hover:not(:disabled) {
-	background: var(--color-bg);
+	/* Was --color-bg (#f7f7fb) against a white default — visually almost
+	   identical to the resting state, so hovering read as "nothing
+	   happened." --color-border (#e2e2ec) is the next real step down in
+	   this palette, giving secondary buttons the same light-to-visibly-
+	   darker hover behavior .btn/.btn-danger already have, just within
+	   the neutral gray family instead of switching to a brand color. */
+	background: var(--color-border);
 }
 
 .btn-danger {

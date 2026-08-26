@@ -114,6 +114,16 @@ services:
       # guaranteed to match. This tells Docker "keep the image's own
       # node_modules/ here, don't let the host copy shadow it."
       - /app/apps/web/node_modules
+      # Same shadowing problem, different symptom: without this, the
+      # container's `npm run dev` (running as root inside the
+      # container) writes SvelteKit's generated `.svelte-kit/` straight
+      # through the bind mount onto the host disk, root-owned. Your own
+      # host user then hits EACCES the next time `npm run check` /
+      # `vitest` tries to regenerate those same files outside Docker.
+      # Keeping `.svelte-kit/` container-only (like node_modules/ above)
+      # means the container's `npm run dev` still works, but never
+      # leaves root-owned files behind on the host.
+      - /app/apps/web/.svelte-kit
     command: npm run dev -- --host 0.0.0.0
     # Vite's dev server listens on 5173, not adapter-node's 3000 — same
     # port local `npm run dev` already uses. docker-compose.yml's own

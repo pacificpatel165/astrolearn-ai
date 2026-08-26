@@ -172,3 +172,24 @@ class TestFindById:
         repository = SqlAlchemyChunkRepository(session)
 
         assert repository.find_by_id(ChunkId.new()) is None
+
+
+class TestDeleteByDocumentId:
+    def test_deletes_only_chunks_matching_the_document(self, session: Session) -> None:
+        document_id = _save_document(session)
+        other_document_id = _save_document(session)
+        repository = SqlAlchemyChunkRepository(session)
+        matching = _make_chunk(document_id)
+        other = _make_chunk(other_document_id)
+        repository.save_many([matching, other])
+
+        repository.delete_by_document_id(document_id)
+
+        assert repository.find_by_document_id(document_id) == []
+        assert repository.find_by_id(other.id) is not None
+
+    def test_is_a_no_op_when_nothing_matches(self, session: Session) -> None:
+        document_id = _save_document(session)
+        repository = SqlAlchemyChunkRepository(session)
+
+        repository.delete_by_document_id(document_id)  # must not raise

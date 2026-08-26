@@ -60,3 +60,23 @@ def test_put_object_then_get_object_round_trips(
     retrieved = client.get_object(key)
 
     assert retrieved == data
+
+
+def test_delete_object_then_get_object_raises(
+    client: MinioObjectStorageClient,
+) -> None:
+    key = "batch-10b/test-delete.txt"
+    client.put_object(key, b"delete me", content_type="text/plain")
+
+    client.delete_object(key)
+
+    with pytest.raises(ObjectStorageException):
+        client.get_object(key)
+
+
+def test_delete_object_is_idempotent(client: MinioObjectStorageClient) -> None:
+    key = "batch-10b/never-existed.txt"
+
+    # Must not raise, even though nothing was ever put under this key —
+    # same idempotent-delete behavior S3-compatible stores give natively.
+    client.delete_object(key)

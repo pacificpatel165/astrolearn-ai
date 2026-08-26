@@ -42,3 +42,13 @@ class ChunkRepository(Protocol):
         """Return the Chunk with the given id, or None if it doesn't
         exist."""
         ...
+
+    def delete_by_document_id(self, document_id: DocumentId) -> None:
+        """Delete every Chunk belonging to the given Document. A no-op
+        if none exist.
+
+        Batch 10b: the Admin document-delete action's cascade cleanup —
+        a bulk operation (matches `save_many`'s own "whole Document's
+        worth at once" shape), not a loop of single-Chunk deletes.
+        """
+        ...

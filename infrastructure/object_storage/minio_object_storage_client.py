@@ -10,11 +10,10 @@ class MinioObjectStorageClient:
     """
     Batch 00 (ADR-013): thin wrapper over the `minio` SDK.
 
-    Scope is deliberately minimal for this batch — `ensure_bucket_exists`,
-    `put_object`, `get_object`. No delete/list yet, since nothing calls
-    for them until Batch 03's upload endpoint (raw file storage) and
-    Batch 04's Celery task (reading the raw file back for extraction)
-    exist — same "add it when something asks for it" discipline
+    Scope grew as real callers asked for it — `ensure_bucket_exists`,
+    `put_object`, `get_object` from Batch 00/03/04, `delete_object` from
+    Batch 10b (the Admin document-delete action's cascade cleanup). No
+    `list` yet — same "add it when something asks for it" discipline
     docker-compose.yml's own comments already apply to healthchecks/worker.
 
     `secure=False` is the constructor default, not hardcoded past it —
@@ -76,3 +75,11 @@ class MinioObjectStorageClient:
             if response is not None:
                 response.close()
                 response.release_conn()
+
+    def delete_object(self, key: str) -> None:
+        try:
+            self._client.remove_object(self._bucket, key)
+        except S3Error as exc:
+            raise ObjectStorageException(
+                f"Failed to delete object '{key}' from bucket '{self._bucket}': {exc}"
+            ) from exc

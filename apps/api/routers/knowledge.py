@@ -15,11 +15,14 @@ topic picker/filter UI needs, same access rule as `GET /facts`).
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from apps.knowledge.composition import (
     build_add_fact,
+    build_delete_document,
     build_import_facts,
     build_list_documents,
     build_list_facts,
@@ -29,6 +32,7 @@ from apps.knowledge.composition import (
 )
 from apps.knowledge.use_cases import (
     AddFactRequest,
+    DeleteDocumentRequest,
     FactImportEntry,
     ImportFactsRequest,
     ListFactsByTopicRequest,
@@ -166,6 +170,35 @@ def list_documents(
     result = use_case.execute()
 
     return [DocumentResponseSchema.from_document(doc) for doc in result.documents]
+
+
+@router.delete(
+    "/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+def delete_document(
+    document_id: UUID,
+    session: Session = Depends(get_db_session),
+) -> None:
+    """Permanently delete a Document — its Chunks, their Qdrant
+    vectors, and its raw MinIO file, then the Document row itself
+    (Batch 10b). Admin-only, same access rule as `POST`/`GET
+    /documents`.
+
+    No response body on success — 204, matching the use case's own
+    `None` return; there's no aggregate left to project once this
+    succeeds. Allowed from any Document status, including PROCESSING —
+    confirmed via AskUserQuestion: the PENDING documents that prompted
+    this batch suggest processing sometimes never starts at all, so a
+    status guard would only complicate the common case for a rare one.
+
+    `DocumentNotFoundError` (404) is translated to an HTTP response by
+    the app-wide handler in errors.py.
+    """
+    use_case = build_delete_document(session)
+
+    use_case.execute(DeleteDocumentRequest(document_id=str(document_id)))
 
 
 @router.get(

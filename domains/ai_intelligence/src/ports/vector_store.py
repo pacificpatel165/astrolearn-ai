@@ -103,3 +103,21 @@ class VectorStore(Protocol):
                 unreachable or the search fails for any reason.
         """
         ...
+
+    def delete(self, *, source_ids: list[str]) -> None:
+        """Remove the indexed vectors for the given `source_id`s.
+
+        Batch 10b: the Admin document-delete action's cascade cleanup —
+        without this, a deleted Document's Chunks would keep matching
+        real `/ask` questions via a stale Qdrant vector pointing at
+        content that no longer exists in Postgres, exactly the
+        Qdrant/Postgres drift ADR-013 Decision point 6 already names as
+        a real risk. A no-op for any id that was never indexed, or if
+        `source_ids` is empty — same "no rows affected isn't an error"
+        stance every `delete`/`find_*` method in this codebase takes.
+
+        Raises:
+            VectorStoreException: If the underlying store is
+                unreachable or the delete fails for any reason.
+        """
+        ...

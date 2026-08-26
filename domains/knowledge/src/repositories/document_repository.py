@@ -37,3 +37,15 @@ class DocumentRepository(Protocol):
         """Return every Document, oldest `created_at` first — same
         ordering convention `FactRepository.find_all` already uses."""
         ...
+
+    def delete(self, document_id: DocumentId) -> None:
+        """Permanently remove the Document row with the given id, if
+        present. A no-op (not an error) if the row doesn't exist — same
+        stance `IdentityRepository.delete`'s own docstring takes.
+
+        Batch 10b: the Admin document-delete action's final step, after
+        its Chunks/vectors/raw file have already been cleaned up by the
+        caller (`DeleteDocument` use case) — this repository has no
+        opinion on that ordering, it only removes this one row.
+        """
+        ...

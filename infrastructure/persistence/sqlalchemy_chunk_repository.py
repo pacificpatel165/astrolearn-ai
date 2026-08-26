@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -69,3 +69,18 @@ class SqlAlchemyChunkRepository:
             translate_sqlalchemy_exception(exc)
 
         return to_domain(model) if model is not None else None
+
+    def delete_by_document_id(self, document_id: DocumentId) -> None:
+        """Delete every Chunk belonging to the given Document — one bulk
+        `DELETE ... WHERE`, not a loop of single-row deletes, matching
+        `save_many`'s own "whole Document's worth at once" call shape.
+        """
+        try:
+            statement = delete(ChunkModel).where(
+                ChunkModel.document_id == document_id.value
+            )
+            self._session.execute(statement)
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            translate_sqlalchemy_exception(exc)

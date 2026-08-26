@@ -175,3 +175,20 @@ class TestFindAll:
         results = repository.find_all()
 
         assert [found.id for found in results] == [first.id, second.id]
+
+
+class TestDelete:
+    def test_delete_removes_the_row(self, session: Session) -> None:
+        repository = SqlAlchemyDocumentRepository(session)
+        document = _make_document()
+        repository.save(document)
+
+        repository.delete(document.id)
+
+        assert repository.find_by_id(document.id) is None
+        assert session.query(DocumentModel).count() == 0
+
+    def test_delete_is_a_no_op_when_not_found(self, session: Session) -> None:
+        repository = SqlAlchemyDocumentRepository(session)
+
+        repository.delete(DocumentId.new())  # must not raise

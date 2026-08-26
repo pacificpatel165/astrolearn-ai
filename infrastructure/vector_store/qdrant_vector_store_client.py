@@ -1,6 +1,13 @@
+from uuid import UUID
+
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import UnexpectedResponse
-from qdrant_client.http.models import Distance, PointStruct, VectorParams
+from qdrant_client.http.models import (
+    Distance,
+    PointIdsList,
+    PointStruct,
+    VectorParams,
+)
 
 from domains.ai_intelligence.src.ports.vector_store import SearchResult, SourceType
 from infrastructure.exceptions import VectorStoreException
@@ -146,3 +153,34 @@ class QdrantVectorStoreClient:
             )
 
         return results
+
+    def delete(self, *, source_ids: list[str]) -> None:
+        """Remove the indexed points for the given `source_id`s —
+        `upsert()` used the `source_id` directly as the Qdrant point id
+        (see its own docstring), so this deletes by id, no filter query
+        needed. Returns early, not an error, if `source_ids` is empty
+        or the collection doesn't exist yet — same "nothing to do isn't
+        a failure" stance `search()` already takes for a missing
+        collection.
+        """
+        if not source_ids:
+            return
+
+        try:
+            if not self._client.collection_exists(self._collection_name):
+                return
+
+            # `PointIdsList.points` is typed `list[int | str | UUID]`, and
+            # `list` is invariant (mypy), so `source_ids: list[str]` isn't
+            # assignable as-is even though every element fits. A fresh,
+            # explicitly-annotated list (not a `cast`) is what actually
+            # satisfies the checker here.
+            point_ids: list[int | str | UUID] = list(source_ids)
+            self._client.delete(
+                collection_name=self._collection_name,
+                points_selector=PointIdsList(points=point_ids),
+            )
+        except UnexpectedResponse as exc:
+            raise VectorStoreException(
+                f"Failed to delete {len(source_ids)} point(s) from Qdrant: {exc}"
+            ) from exc

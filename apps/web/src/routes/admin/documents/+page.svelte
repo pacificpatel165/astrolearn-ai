@@ -41,6 +41,16 @@
 	// twice in a row wouldn't fire a second `change` event.
 	let uploadFileInput = $state<HTMLInputElement | null>(null);
 
+	// Batch 10b (Prashant, live-testing Batch 10): an Admin who can
+	// upload must also be able to remove one — especially a PENDING
+	// document stuck because processing never started. Same shared
+	// "which row is mid-request" pattern /admin's own identity table
+	// uses — a row can only ever be doing one action at a time, and no
+	// other row's Delete button should disable while this one is
+	// working.
+	let deleteErrorMessage = $state<string | null>(null);
+	let busyId = $state<string | null>(null);
+
 	async function loadDocuments() {
 		loadErrorMessage = null;
 		forbidden = false;
@@ -95,6 +105,29 @@
 			if (uploadFileInput) uploadFileInput.value = '';
 		}
 	}
+
+	async function handleDelete(id: string, label: string) {
+		if (
+			!confirm(
+				`Permanently delete "${label}"? This also removes its indexed content and cannot be undone.`
+			)
+		) {
+			return;
+		}
+
+		deleteErrorMessage = null;
+		busyId = id;
+
+		try {
+			await authedFetch(`/documents/${id}`, { method: 'DELETE' });
+			documents = (documents ?? []).filter((document) => document.id !== id);
+		} catch (error) {
+			deleteErrorMessage =
+				error instanceof ApiError ? error.message : 'Could not delete that document.';
+		} finally {
+			busyId = null;
+		}
+	}
 </script>
 
 <div class="card stack">
@@ -140,36 +173,52 @@
 		<p class="alert alert-error" role="alert">{loadErrorMessage}</p>
 	{:else if documents === null}
 		<p>Loading…</p>
-	{:else if documents.length === 0}
-		<p class="muted">No documents uploaded yet.</p>
 	{:else}
-		<div class="table-scroll">
-			<table class="table">
-				<thead>
-					<tr>
-						<th>Title</th>
-						<th>Format</th>
-						<th>Status</th>
-						<th>Uploaded</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each documents as document (document.id)}
+		{#if deleteErrorMessage}
+			<p class="alert alert-error" role="alert">{deleteErrorMessage}</p>
+		{/if}
+
+		{#if documents.length === 0}
+			<p class="muted">No documents uploaded yet.</p>
+		{:else}
+			<div class="table-scroll">
+				<table class="table">
+					<thead>
 						<tr>
-							<td>{document.title ?? document.id}</td>
-							<td>{document.source_format}</td>
-							<td>
-								<span class={documentStatusBadgeClass(document.status)}>{document.status}</span>
-								{#if document.status === 'FAILED' && document.error_message}
-									<p class="muted document-error">{document.error_message}</p>
-								{/if}
-							</td>
-							<td>{new Date(document.created_at).toLocaleString()}</td>
+							<th>Title</th>
+							<th>Format</th>
+							<th>Status</th>
+							<th>Uploaded</th>
+							<th></th>
 						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+					</thead>
+					<tbody>
+						{#each documents as document (document.id)}
+							<tr>
+								<td>{document.title ?? document.id}</td>
+								<td>{document.source_format}</td>
+								<td>
+									<span class={documentStatusBadgeClass(document.status)}>{document.status}</span>
+									{#if document.status === 'FAILED' && document.error_message}
+										<p class="muted document-error">{document.error_message}</p>
+									{/if}
+								</td>
+								<td>{new Date(document.created_at).toLocaleString()}</td>
+								<td>
+									<button
+										class="btn btn-danger btn-sm"
+										onclick={() => handleDelete(document.id, document.title ?? document.id)}
+										disabled={busyId === document.id}
+									>
+										{busyId === document.id ? 'Deleting…' : 'Delete'}
+									</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
 	{/if}
 </div>
 

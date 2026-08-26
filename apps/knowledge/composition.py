@@ -22,7 +22,10 @@ from sqlalchemy.orm import Session
 # details out of this composition root entirely. Same cross-app
 # composition-root dependency `apps/assessment/composition.py` already
 # has on this module's own builders, just in the other direction.
-from apps.ai_intelligence.composition import build_embedding_client, build_vector_store
+from apps.ai_intelligence.composition import (
+    build_embedding_client,
+    build_vector_store,
+)
 from infrastructure.background import (
     CeleryDocumentProcessingQueue,
     CeleryFactIndexingQueue,
@@ -38,6 +41,7 @@ from infrastructure.persistence import (
 
 from .use_cases import (
     AddFact,
+    DeleteDocument,
     ImportFacts,
     ListDocuments,
     ListFacts,
@@ -136,6 +140,32 @@ def build_list_documents(session: Session) -> ListDocuments:
     repository = SqlAlchemyDocumentRepository(session)
 
     return ListDocuments(repository=repository)
+
+
+def build_delete_document(session: Session) -> DeleteDocument:
+    """Wire a fully real DeleteDocument use case for one unit of work.
+
+    Batch 10b — the Admin document-delete action's cascade cleanup:
+    Qdrant vectors, Chunk rows, the raw MinIO file, then the Document
+    row itself.
+    """
+    document_repository = SqlAlchemyDocumentRepository(session)
+    chunk_repository = SqlAlchemyChunkRepository(session)
+
+    settings = get_settings().object_storage
+    object_storage = MinioObjectStorageClient(
+        endpoint=settings.endpoint,
+        access_key=settings.access_key,
+        secret_key=settings.secret_key,
+        bucket=settings.bucket,
+    )
+
+    return DeleteDocument(
+        document_repository=document_repository,
+        chunk_repository=chunk_repository,
+        object_storage=object_storage,
+        vector_store=build_vector_store(),
+    )
 
 
 def build_process_document(session: Session) -> ProcessDocument:

@@ -74,3 +74,18 @@ class SqlAlchemyDocumentRepository:
             translate_sqlalchemy_exception(exc)
 
         return [to_domain(model) for model in models]
+
+    def delete(self, document_id: DocumentId) -> None:
+        """Permanently remove the Document row with the given id, if
+        present. A no-op if it doesn't exist — same stance
+        `SqlAlchemyIdentityRepository.delete` already takes.
+        """
+        try:
+            model = self._session.get(DocumentModel, document_id.value)
+
+            if model is not None:
+                self._session.delete(model)
+                self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            translate_sqlalchemy_exception(exc)

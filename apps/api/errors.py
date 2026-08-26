@@ -69,6 +69,7 @@ from domains.conversation.src.exceptions import (
     InvalidMessageContentError,
 )
 from domains.knowledge.src.exceptions import (
+    DocumentNotFoundError,
     InvalidFactContentError,
     InvalidFactIdError,
     InvalidTopicError,
@@ -137,9 +138,14 @@ async def identity_domain_error_handler(
 #   multipart upload, but the filename's extension isn't one of
 #   ADR-013's three supported formats — same family as
 #   InvalidFactContentError above (a value fails a domain rule).
+# - DocumentNotFoundError (Batch 10b) -> 404: `DELETE
+#   /documents/{document_id}` is the first endpoint to take a document_id
+#   from a caller — this exception's own docstring used to say it wasn't
+#   reachable through HTTP at all, that's no longer true.
 # - Anything else under KnowledgeDomainError -> 400 Bad Request: same
 #   safe-fallback reasoning as the Identity handler.
 _KNOWLEDGE_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    DocumentNotFoundError: status.HTTP_404_NOT_FOUND,
     InvalidFactContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidTopicError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidFactIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,

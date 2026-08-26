@@ -6,14 +6,12 @@ from .knowledge_exceptions import KnowledgeDomainError
 
 
 class DocumentNotFoundError(KnowledgeDomainError):
-    """Raised when ProcessDocument (Batch 04) is given a document_id
-    that doesn't resolve to a real Document row.
+    """Raised when a document_id doesn't resolve to a real Document row.
 
-    Not reachable through today's HTTP surface (nothing takes a
-    document_id from a caller yet) — this is the Celery task's own
-    failure mode if it's ever handed a stale/bad id, e.g. a message
-    left over from a Document that was somehow deleted between enqueue
-    and processing (no delete operation exists yet, but the check costs
-    nothing to have ready — same reasoning `get_current_identity`'s own
-    "identity no longer exists" check gives).
+    Originally (Batch 04) this was the Celery ProcessDocument task's own
+    failure mode for a stale/bad id — not reachable through HTTP at all,
+    since nothing took a document_id from a caller. Batch 10b's `DELETE
+    /documents/{document_id}` is the first endpoint that does, raised
+    when an Admin gives an id with no matching Document (mapped to 404
+    in `apps/api/errors.py`).
     """

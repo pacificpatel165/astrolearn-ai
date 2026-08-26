@@ -158,3 +158,57 @@ class TestSearch:
         results = client.search(vector=[0.5] * vector_size, limit=1)
 
         assert len(results) == 1
+
+
+def _alternating_vector(vector_size: int) -> list[float]:
+    """A [1.0, 0.0, 1.0, 0.0, ...] vector — genuinely distinct in
+    *direction*, not just magnitude, from the constant vectors every
+    other test class in this module upserts ([0.0]/[0.5]/[1.0] * size).
+
+    Real bug this fixed (Batch 10b): cosine similarity is scale-
+    invariant, so a first attempt using `[2.0] * size` was flagged as
+    an exact match (cosine 1.0) against `TestSearch`'s own `[0.5] *
+    size` point too — every nonzero constant vector points in the same
+    direction, just scaled, so "pick a different number" alone doesn't
+    make a point distinguishable. This module's fixture shares one
+    collection across the whole file, so every test class's points
+    coexist; a direction nothing else here uses is what actually keeps
+    "is our point still findable" meaningful regardless of run order.
+    """
+    return [1.0 if index % 2 == 0 else 0.0 for index in range(vector_size)]
+
+
+class TestDelete:
+    """Batch 10b (Admin document-delete's cascade cleanup)."""
+
+    def test_delete_removes_the_point(self, client: QdrantVectorStoreClient) -> None:
+        client.ensure_collection()
+        vector = _alternating_vector(get_settings().vector_store.vector_size)
+        source_id = "66666666-6666-6666-6666-666666666666"
+
+        client.upsert(
+            source_type="chunk", source_id=source_id, topic=None, vector=vector
+        )
+        before = client.search(vector=vector, limit=1)
+        assert before[0].source_id == source_id
+
+        client.delete(source_ids=[source_id])
+
+        after = client.search(vector=vector, limit=5)
+        assert not any(result.source_id == source_id for result in after)
+
+    def test_delete_is_a_no_op_for_an_unknown_id(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        client.ensure_collection()
+
+        # Must not raise, even though this id was never indexed.
+        client.delete(source_ids=["77777777-7777-7777-7777-777777777777"])
+
+    def test_delete_with_empty_list_is_a_no_op(
+        self, client: QdrantVectorStoreClient
+    ) -> None:
+        # Must not raise, and must not require the collection to exist —
+        # the early `if not source_ids: return` skips the Qdrant call
+        # entirely.
+        client.delete(source_ids=[])

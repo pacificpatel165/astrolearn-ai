@@ -3,6 +3,7 @@ Knowledge Application Use Cases.
 """
 
 from .add_fact import AddFact, AddFactRequest, AddFactResult
+from .delete_document import DeleteDocument, DeleteDocumentRequest
 from .import_facts import (
     FactImportEntry,
     ImportFacts,
@@ -30,6 +31,8 @@ __all__ = [
     "AddFact",
     "AddFactRequest",
     "AddFactResult",
+    "DeleteDocument",
+    "DeleteDocumentRequest",
     "FactImportEntry",
     "ImportFacts",
     "ImportFactsRequest",

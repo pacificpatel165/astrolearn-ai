@@ -31,3 +31,8 @@ class InMemoryDocumentRepository:
         return sorted(
             self._documents.values(), key=lambda document: document.created_at
         )
+
+    def delete(self, document_id: DocumentId) -> None:
+        """Remove the Document with the given id, if present. A no-op
+        if it doesn't exist."""
+        self._documents.pop(document_id, None)

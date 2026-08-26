@@ -94,3 +94,19 @@ class TestFindAll:
         results = repository.find_all()
 
         assert [document.id for document in results] == [older.id, newer.id]
+
+
+class TestDelete:
+    def test_delete_removes_the_document(self) -> None:
+        repository = InMemoryDocumentRepository()
+        document = _make_document()
+        repository.save(document)
+
+        repository.delete(document.id)
+
+        assert repository.find_by_id(document.id) is None
+
+    def test_delete_is_a_no_op_when_not_found(self) -> None:
+        repository = InMemoryDocumentRepository()
+
+        repository.delete(DocumentId.new())  # must not raise
