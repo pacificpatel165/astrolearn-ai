@@ -12,6 +12,19 @@ try/except of its own; `EmbeddingException`/`VectorStoreException`/
 `LLMProviderError` all propagate uncaught to the caller (the HTTP
 router, which lets FastAPI's default 500 handling take it, same as any
 other unmapped infrastructure failure in this codebase).
+
+**Real bug found live (Batch 11 session, Prashant hit it asking "Tell
+me about black hole"):** a broad, open-ended question got a Groq
+(`gpt-oss-20b`) answer long enough to exceed `MessageContent.MAX_LENGTH`
+(5000) — `MessageContent.from_string(answer)` raised
+`InvalidMessageContentError`, which failed the *entire* turn even
+though the learner's own question had already been saved. Fixed two
+ways, both confirmed via AskUserQuestion: both prompt builders now ask
+the LLM for a concise answer (reduces how often this happens, doesn't
+guarantee it), and `_fit_to_message_content_limit` truncates with a
+visible marker as a hard safety net before the answer is ever handed
+to `MessageContent.from_string` — so a still-too-long response gets
+saved (and returned) shortened, never crashes the turn.
 """
 
 from __future__ import annotations
@@ -22,7 +35,10 @@ from typing import Final
 from domains.ai_intelligence.src.ports import EmbeddingClient, LLMClient, VectorStore
 from domains.ai_intelligence.src.ports.vector_store import SearchResult
 from domains.conversation.src.aggregates import Conversation, Message
-from domains.conversation.src.exceptions import ConversationNotFoundError
+from domains.conversation.src.exceptions import (
+    ConversationAccessDeniedError,
+    ConversationNotFoundError,
+)
 from domains.conversation.src.repositories import (
     ConversationRepository,
     MessageRepository,
@@ -106,13 +122,17 @@ def _build_grounded_prompt(*, question: str, content: str, history: str) -> str:
     added in that case, same reasoning a `None`/empty check gets used
     for elsewhere in this codebase rather than emitting an empty,
     label-only section.
+
+    Batch 11 bug fix: "answer concisely" is a soft ask, not a hard
+    ceiling — see `_fit_to_message_content_limit` for the hard one.
     """
     history_block = f"Conversation so far:\n{history}\n\n" if history else ""
     return (
         f"You are an astronomy learning assistant. Answer the "
         f"learner's question using the following retrieved content as "
         f"your source of truth — do not contradict it, and do not "
-        f"introduce facts it doesn't support.\n\n"
+        f"introduce facts it doesn't support. Answer concisely, in a "
+        f"few short paragraphs at most.\n\n"
         f"{history_block}"
         f'Retrieved content:\n"{content}"\n\n'
         f"Question: {question}\n\n"
@@ -130,15 +150,44 @@ def _build_general_knowledge_prompt(*, question: str, history: str) -> str:
     (`AnswerSource.GENERAL_KNOWLEDGE`, for a future GUI badge), not
     baked into the prompt — this is an ordinary, unqualified astronomy
     question.
+
+    Batch 11 bug fix: "answer concisely" is a soft ask, not a hard
+    ceiling — see `_fit_to_message_content_limit` for the hard one.
     """
     history_block = f"Conversation so far:\n{history}\n\n" if history else ""
     return (
         f"You are an astronomy learning assistant. Answer the "
         f"following question conversationally and accurately, using "
-        f"your own general astronomy knowledge.\n\n"
+        f"your own general astronomy knowledge. Answer concisely, in a "
+        f"few short paragraphs at most.\n\n"
         f"{history_block}"
         f"Question: {question}"
     )
+
+
+# Batch 11 bug fix (Prashant hit this live: "Tell me about black hole"
+# got a Groq answer long enough to exceed MessageContent.MAX_LENGTH,
+# crashing the whole turn with a 422 even though the learner's own
+# question had already been saved). The prompt builders above now ask
+# for a concise answer, but that's a soft request the LLM can still
+# ignore — this is the hard safety net: whatever comes back gets
+# truncated to fit before it's ever handed to
+# `MessageContent.from_string`, so a still-too-long response degrades
+# to a shortened, clearly-marked answer instead of failing outright.
+_TRUNCATION_MARKER: Final = " (answer truncated)"
+
+
+def _fit_to_message_content_limit(answer: str) -> str:
+    """Truncate `answer` to fit `MessageContent.MAX_LENGTH`, if needed,
+    with a visible marker (confirmed via AskUserQuestion) so a learner
+    can tell the answer was cut short rather than reading a sentence
+    that just stops mid-thought with no explanation.
+    """
+    if len(answer) <= MessageContent.MAX_LENGTH:
+        return answer
+
+    available_length = MessageContent.MAX_LENGTH - len(_TRUNCATION_MARKER)
+    return answer[:available_length].rstrip() + _TRUNCATION_MARKER
 
 
 class AskQuestion:
@@ -191,6 +240,13 @@ class AskQuestion:
         self._message_repository.save(learner_message)
 
         answer, answer_source = self._generate_answer(request.question, recent_history)
+        # Hard safety net (Batch 11 bug fix) — see
+        # `_fit_to_message_content_limit`'s own docstring. Applied to
+        # `answer` itself, not just the Message's content, so the
+        # truncated text is also what this call returns to the caller —
+        # the immediate response and what a later resume/history fetch
+        # shows must always match.
+        answer = _fit_to_message_content_limit(answer)
 
         assistant_message = Message.create(
             conversation_id=conversation.id,
@@ -212,6 +268,9 @@ class AskQuestion:
         Raises:
             ConversationNotFoundError: If `conversation_id` was given
                 but doesn't resolve to a real Conversation.
+            ConversationAccessDeniedError: Batch 11 — if `conversation_id`
+                resolves to a real Conversation, but one that belongs to
+                a different learner than `request.learner_id`.
         """
         if request.conversation_id is None:
             new_conversation = Conversation.create(learner_id=request.learner_id)
@@ -225,6 +284,12 @@ class AskQuestion:
         if found_conversation is None:
             raise ConversationNotFoundError(
                 f"No Conversation found with id '{request.conversation_id}'."
+            )
+
+        if found_conversation.learner_id != request.learner_id:
+            raise ConversationAccessDeniedError(
+                f"Conversation '{request.conversation_id}' does not "
+                f"belong to this caller."
             )
 
         return found_conversation

@@ -30,7 +30,7 @@ from infrastructure.persistence import (
     SqlAlchemyMessageRepository,
 )
 
-from .use_cases import AskQuestion
+from .use_cases import AskQuestion, GetConversationHistory
 
 
 def build_ask_question(session: Session) -> AskQuestion:
@@ -53,4 +53,19 @@ def build_ask_question(session: Session) -> AskQuestion:
         vector_store=build_vector_store(),
         llm_client=build_llm_client(),
         confidence_threshold=get_settings().conversation.confidence_threshold,
+    )
+
+
+def build_get_conversation_history(session: Session) -> GetConversationHistory:
+    """Wire a fully real GetConversationHistory use case for one unit of
+    work.
+
+    Batch 11 ("Resume conversation"). Only needs the two Conversation-
+    domain repositories — no embedding/vector-search/LLM ports, unlike
+    `build_ask_question`, since this is a plain read with no answer to
+    generate.
+    """
+    return GetConversationHistory(
+        conversation_repository=SqlAlchemyConversationRepository(session),
+        message_repository=SqlAlchemyMessageRepository(session),
     )

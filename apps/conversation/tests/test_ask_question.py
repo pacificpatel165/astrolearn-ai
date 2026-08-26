@@ -8,6 +8,7 @@ import pytest
 
 from apps.conversation.use_cases import AskQuestion, AskQuestionRequest
 from apps.conversation.use_cases.ask_question import _MAX_HISTORY_MESSAGES
+from domains.conversation.src.value_objects import MessageContent
 from domains.ai_intelligence.src.ports.vector_store import SearchResult
 from domains.ai_intelligence.tests.fakes.fake_embedding_client import (
     FakeEmbeddingClient,
@@ -15,7 +16,10 @@ from domains.ai_intelligence.tests.fakes.fake_embedding_client import (
 from domains.ai_intelligence.tests.fakes.fake_llm_client import FakeLLMClient
 from domains.ai_intelligence.tests.fakes.fake_vector_store import FakeVectorStore
 from domains.conversation.src.aggregates import Conversation
-from domains.conversation.src.exceptions import ConversationNotFoundError
+from domains.conversation.src.exceptions import (
+    ConversationAccessDeniedError,
+    ConversationNotFoundError,
+)
 from domains.conversation.src.value_objects import (
     AnswerSource,
     ConversationId,
@@ -217,6 +221,42 @@ class TestExistingConversation:
                     question="What is Mars?",
                     learner_id="learner-1",
                     conversation_id=ConversationId.new(),
+                )
+            )
+
+    def test_raises_when_conversation_belongs_to_a_different_learner(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        """Batch 11 (AskUserQuestion): a real conversation_id that
+        belongs to someone else must not resolve — it's a different
+        failure than 'doesn't exist' (ConversationAccessDeniedError,
+        not ConversationNotFoundError), since the caller shouldn't
+        learn anything about it either way."""
+        existing = Conversation.create(learner_id="learner-1")
+        conversation_repository.save(existing)
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(responses=["unused"])
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        with pytest.raises(ConversationAccessDeniedError):
+            use_case.execute(
+                AskQuestionRequest(
+                    question="What about its moons?",
+                    learner_id="learner-2",
+                    conversation_id=existing.id,
                 )
             )
 
@@ -548,3 +588,96 @@ class TestConversationHistory:
         last_prompt = llm_client.prompts_received[-1]
         assert "Question 0?" not in last_prompt
         assert f"Question {turn_count - 2}?" in last_prompt
+
+
+class TestAnswerLengthSafetyNet:
+    """Batch 11 bug fix: a real Groq answer for "Tell me about black
+    hole" exceeded MessageContent.MAX_LENGTH (5000), crashing the whole
+    turn with a 422 even though the learner's own question had already
+    been saved. Confirmed via AskUserQuestion: a concise-answer prompt
+    instruction (soft) plus truncation-with-a-marker as a hard safety
+    net before MessageContent.from_string is ever called.
+    """
+
+    def test_prompts_ask_the_llm_for_a_concise_answer(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(responses=["A short answer."])
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        use_case.execute(AskQuestionRequest(question="What is Mars?", learner_id="l1"))
+
+        assert "concise" in llm_client.prompts_received[0].lower()
+
+    def test_an_answer_over_the_limit_is_truncated_with_a_marker_not_rejected(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        overly_long_answer = "x" * (MessageContent.MAX_LENGTH + 500)
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(responses=[overly_long_answer])
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        # Must not raise InvalidMessageContentError — that's the actual
+        # bug this test guards against.
+        result = use_case.execute(
+            AskQuestionRequest(question="Tell me about black holes.", learner_id="l1")
+        )
+
+        assert len(result.answer) <= MessageContent.MAX_LENGTH
+        assert result.answer.endswith("(answer truncated)")
+
+        messages = message_repository.find_by_conversation_id(result.conversation_id)
+        assert messages[1].content.value == result.answer
+
+    def test_an_answer_within_the_limit_is_returned_unchanged(
+        self,
+        conversation_repository: InMemoryConversationRepository,
+        message_repository: InMemoryMessageRepository,
+        fact_repository: InMemoryFactRepository,
+        chunk_repository: InMemoryChunkRepository,
+        embedding_client: FakeEmbeddingClient,
+    ) -> None:
+        vector_store = FakeVectorStore(search_results=[])
+        llm_client = FakeLLMClient(responses=["A perfectly ordinary answer."])
+        use_case = _make_ask_question(
+            conversation_repository=conversation_repository,
+            message_repository=message_repository,
+            fact_repository=fact_repository,
+            chunk_repository=chunk_repository,
+            embedding_client=embedding_client,
+            vector_store=vector_store,
+            llm_client=llm_client,
+        )
+
+        result = use_case.execute(
+            AskQuestionRequest(question="What is Mars?", learner_id="l1")
+        )
+
+        assert result.answer == "A perfectly ordinary answer."

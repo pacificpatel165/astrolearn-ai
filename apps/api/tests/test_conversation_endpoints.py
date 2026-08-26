@@ -1,10 +1,13 @@
-"""Integration tests for POST /conversations/ask against a real FastAPI
-app (Conversation Batch 07, ADR-013 point 7). Same non-hermetic,
-skip-if-Postgres-unreachable pattern as the other apps/api integration
-tests; fixtures live in conftest.py.
+"""Integration tests for POST /conversations/ask and (Batch 11) GET
+/conversations/{id}/messages against a real FastAPI app (Conversation
+Batch 07, ADR-013 point 7). Same non-hermetic, skip-if-Postgres-
+unreachable pattern as the other apps/api integration tests; fixtures
+live in conftest.py.
 
-Access: any authenticated identity (routers/conversation.py's own
-docstring) — not Admin-only.
+Access: any authenticated identity may start a conversation (not
+Admin-only), but Batch 11 restricts resuming one or reading its
+history to that same learner (routers/conversation.py's own docstring)
+— a different identity gets 403, not a successful continuation.
 
 This endpoint also calls through to AI Intelligence's real
 `EmbeddingClient`/`VectorStore` (`.env.test` only stubs the LLM client,
@@ -173,3 +176,128 @@ class TestAskQuestionEndpoint:
         )
 
         assert response.status_code == 422
+
+    def test_a_different_identity_cannot_resume_someone_elses_conversation(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        """Batch 11 (AskUserQuestion): resuming a conversation_id that
+        belongs to a different learner must 403, not silently continue
+        it."""
+        first = client.post(
+            "/conversations/ask",
+            json={"question": "What is Mars?"},
+            headers=_admin_headers(admin_token),
+        )
+        assert first.status_code == 200, first.text
+        conversation_id = first.json()["conversation_id"]
+
+        other_student_token = _login_a_fresh_student(
+            client, admin_token, email="resume.intruder@example.com"
+        )
+
+        response = client.post(
+            "/conversations/ask",
+            json={
+                "question": "What about its moons?",
+                "conversation_id": conversation_id,
+            },
+            headers={"Authorization": f"Bearer {other_student_token}"},
+        )
+
+        assert response.status_code == 403
+
+
+class TestGetConversationHistoryEndpoint:
+    """Batch 11 ("Resume conversation")."""
+
+    def test_owner_can_fetch_the_full_history(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        first = client.post(
+            "/conversations/ask",
+            json={"question": "What is Mars?"},
+            headers=_admin_headers(admin_token),
+        )
+        assert first.status_code == 200, first.text
+        conversation_id = first.json()["conversation_id"]
+
+        second = client.post(
+            "/conversations/ask",
+            json={
+                "question": "What about its moons?",
+                "conversation_id": conversation_id,
+            },
+            headers=_admin_headers(admin_token),
+        )
+        assert second.status_code == 200, second.text
+
+        response = client.get(
+            f"/conversations/{conversation_id}/messages",
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["conversation_id"] == conversation_id
+        assert [message["role"] for message in body["messages"]] == [
+            "learner",
+            "assistant",
+            "learner",
+            "assistant",
+        ]
+        assert body["messages"][0]["content"] == "What is Mars?"
+        assert body["messages"][0]["answer_source"] is None
+        assert body["messages"][1]["answer_source"] in (
+            "fact",
+            "chunk",
+            "general_knowledge",
+        )
+
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get(
+            "/conversations/11111111-1111-1111-1111-111111111111/messages"
+        )
+
+        assert response.status_code == 401
+
+    def test_unknown_conversation_id_returns_404(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/conversations/11111111-1111-1111-1111-111111111111/messages",
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 404
+
+    def test_malformed_conversation_id_returns_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/conversations/not-a-uuid/messages",
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_a_different_identity_cannot_read_someone_elses_history(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        first = client.post(
+            "/conversations/ask",
+            json={"question": "What is Mars?"},
+            headers=_admin_headers(admin_token),
+        )
+        assert first.status_code == 200, first.text
+        conversation_id = first.json()["conversation_id"]
+
+        other_student_token = _login_a_fresh_student(
+            client, admin_token, email="history.intruder@example.com"
+        )
+
+        response = client.get(
+            f"/conversations/{conversation_id}/messages",
+            headers={"Authorization": f"Bearer {other_student_token}"},
+        )
+
+        assert response.status_code == 403

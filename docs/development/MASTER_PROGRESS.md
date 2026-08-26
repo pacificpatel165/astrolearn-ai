@@ -845,7 +845,105 @@ from the list, unknown id → 404, missing token → 401, non-Admin →
 403) — gained its own module-scoped Qdrant-reachability guard,
 mirroring `test_conversation_endpoints.py`'s.
 
-Next real step: Batch 11 (Resume conversation), per the plan above.
+**Batch 11 — ✅ done 2026-08-26 (Resume conversation).** The second of
+the three confirmed next steps from Batch 09. Closes the gap named in
+Batch 08's own comment: `/ask`'s `messages`/`conversationId` were
+plain client-side `$state`, reset on every reload, with no way to
+fetch what Postgres already had stored for a Conversation.
+
+Three real forks confirmed via AskUserQuestion:
+
+1. **Ownership check on resume/history — restrict to the owning
+   learner.** Surfaced while designing the new GET endpoint: `POST
+   /conversations/ask` had *never* checked that a caller-supplied
+   `conversation_id` actually belonged to them, only that it existed
+   (`ConversationNotFoundError`). Adding a new way to *read* a
+   Conversation's full history made that gap a more real exposure than
+   it was when the only option was resuming it for one more turn, so
+   both endpoints were closed together rather than just the new one.
+   New `ConversationAccessDeniedError` (`ConversationDomainError`
+   subclass) — the first domain exception in this codebase mapped to
+   403 in `apps/api/errors.py`; every prior 403 came from
+   `require_admin`'s dependency-level role check, not a use-case-level
+   ownership rule. `AskQuestion._resolve_conversation` and the new
+   `GetConversationHistory` use case both raise it when
+   `conversation.learner_id != request.learner_id`.
+2. **Storage: localStorage, not sessionStorage.** The gap Prashant hit
+   was "closing and relaunching the browser loses history" — sessionStorage's
+   tab-lifetime scope wouldn't have fixed that, only a reload within
+   the same tab. New `apps/web/src/lib/conversation-storage.ts`
+   (`loadStoredConversationId`/`storeConversationId`/
+   `clearStoredConversationId`), every call wrapped in try/catch —
+   private browsing or storage-disabled contexts degrade to "can't
+   resume," not a thrown error.
+3. **Close doesn't end the session.** Clicking the existing Close
+   button still just navigates to `/topics` (Batch 09's own call) —
+   confirmed it should *not* also clear the stored `conversationId`.
+   Returning to `/ask` later resumes the same conversation regardless
+   of whether Close was used to leave it. A deliberate "start a new
+   conversation" action has no affordance yet — a real, separate
+   follow-up if actually wanted, not bundled into what Close means
+   today.
+
+New `GetConversationHistory` use case (`apps/conversation/use_cases/`)
+— loads *every* Message for a Conversation, not the
+`_MAX_HISTORY_MESSAGES`-capped window `AskQuestion` feeds into a
+prompt; that cap is a prompt-construction/cost concern, not a display
+one — resuming means showing the learner everything they said. Wired
+via `build_get_conversation_history` in `apps/conversation/
+composition.py`. New `GET /conversations/{conversation_id}/messages`
+endpoint in `routers/conversation.py`, returning `MessageSchema`
+entries (`role`/`answer_source` lowercased to match the GUI's own
+`ChatMessage` type and CSS class naming, same convention
+`AskQuestionResponseSchema.answer_source` already set).
+
+GUI (`apps/web/src/routes/ask/+page.svelte`): `onMount` now calls a new
+`loadHistory()` — if a `conversationId` is stored, it fetches that
+Conversation's real history and repopulates the transcript; a fetch
+failure (unknown/foreign/deleted conversation) clears the stored id
+and silently falls back to a fresh transcript rather than surfacing an
+error for a stale id the learner never directly acted on. A successful
+`askQuestion()` now also persists the returned `conversation_id`. The
+Ask input is disabled while history is loading (`loadingHistory`), to
+close off a real race: without it, typing fast enough on page load
+could push an optimistic learner message that `loadHistory()`'s own
+full-replace `messages = ...` would then silently clobber.
+
+Tests: `TestExistingConversation.test_raises_when_conversation_belongs_to_a_different_learner`
+(`test_ask_question.py`) and the new `TestGetConversationHistory` (4
+cases: ordered messages, empty list, unknown id, wrong owner) in
+`apps/conversation/tests/test_get_conversation_history.py`. Integration:
+`test_a_different_identity_cannot_resume_someone_elses_conversation`
+added to `TestAskQuestionEndpoint`, and a new
+`TestGetConversationHistoryEndpoint` (owner fetches full history,
+missing token → 401, unknown id → 404, malformed id → 422, non-owner →
+403) in `test_conversation_endpoints.py`. Frontend: new
+`conversation-storage.spec.ts` (round-trip, clear, and the
+try/catch-degrades-to-no-op path for a `localStorage` that throws).
+
+**Real bug found and fixed live, not a Batch 11 feature of its own:**
+Prashant hit this immediately while testing resume — a real Groq
+(`gpt-oss-20b`) answer to "Tell me about black hole" came back long
+enough to exceed `MessageContent.MAX_LENGTH` (5000). `AskQuestion`
+tried to save it as the assistant's Message, `MessageContent.
+from_string` raised `InvalidMessageContentError`, and the *entire* turn
+failed with a 422 — even though the learner's own question had already
+been saved with no reply. Two fixes, both confirmed via
+AskUserQuestion: `_build_grounded_prompt`/`_build_general_knowledge_prompt`
+both now ask the LLM for a concise answer (a soft ask, reduces
+frequency but doesn't guarantee it), and a new
+`_fit_to_message_content_limit` truncates any answer that's still over
+the limit, appending a visible `" (answer truncated)"` marker, *before*
+`MessageContent.from_string` is ever called — applied to the `answer`
+variable itself (not just the saved Message), so what's returned
+immediately and what a later resume/history fetch shows always match.
+New `TestAnswerLengthSafetyNet` (3 cases: prompts contain "concise",
+an over-limit answer is truncated-not-rejected, a normal-length answer
+is returned unchanged) in `test_ask_question.py`.
+
+Next real step: Batch 12 (Promote-to-Fact workflow, ADR-011 point 5) —
+still entirely unplanned in code, real design discussion needed before
+implementation, same as every batch so far.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -3046,8 +3144,18 @@ underway, but the scope itself is decided, not provisional:
 | 06 | Conversation domain (ADR-012) — `Conversation`/`Message` aggregates + persistence | ✅ Done 2026-08-25 |
 | 07 | AskQuestion orchestration use case + `POST /conversations/ask` (ADR-013 point 7) | ✅ Done 2026-08-25 |
 | 08 | GUI — learner multi-turn chat interface (`/ask`), surfacing `answer_source` (Fact / Chunk / general knowledge) per message | ✅ Done 2026-08-25 (Admin document-upload GUI still not built — split out below) |
-| 09 | GUI — Admin document-upload screen | ✅ Done 2026-08-26 |
-| 08 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
+| 09 | Close button + real conversation memory (`/ask` live-testing feedback) | ✅ Done 2026-08-25 |
+| 10 | GUI — Admin document-upload screen | ✅ Done 2026-08-26 |
+| 10b | Admin document-delete action (Batch 10 live-testing feedback, not pre-planned) | ✅ Done 2026-08-26 |
+| 11 | Resume conversation — `GET /conversations/{id}/messages` + `/ask` fetches history on mount, `conversationId` persisted in `localStorage` | ✅ Done 2026-08-26 |
+| 12 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
+
+*(Numbering note: this table originally planned only through Batch 08,
+labeling Promote-to-Fact as "08" too. Batches 09 onward were real
+live-testing follow-ups, not pre-planned in this table — row numbers
+above were corrected to match the actual batch numbers used in this
+doc's own prose (search "Batch 09" / "Batch 10" / "Batch 11" below)
+rather than left silently mismatched.)*
 
 ## ADR-009 + ADR-010 — Facts for Quiz/Flashcard, Documents/Chunks for open query
 

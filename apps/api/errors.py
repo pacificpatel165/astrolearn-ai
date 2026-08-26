@@ -64,6 +64,7 @@ from domains.identity.src.exceptions import (
     RoleNotFoundError,
 )
 from domains.conversation.src.exceptions import (
+    ConversationAccessDeniedError,
     ConversationNotFoundError,
     InvalidConversationIdError,
     InvalidMessageContentError,
@@ -277,12 +278,18 @@ async def analytics_domain_error_handler(
 #   MessageContent inside the use case, after the 1-char schema-level
 #   check already rejects empty), included so this doesn't fall through
 #   to the generic 400 fallback without a real mapping decision made.
+# - ConversationAccessDeniedError (Batch 11) -> 403 Forbidden: the
+#   conversation_id is real (otherwise ConversationNotFoundError would
+#   fire first), it just isn't this caller's own — the first domain
+#   exception in this codebase mapped to 403, every prior 403 having
+#   come from require_admin's dependency-level role check instead.
 # - Anything else under ConversationDomainError -> 400 Bad Request:
 #   same safe-fallback reasoning as the other four handlers.
 _CONVERSATION_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
     InvalidConversationIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidMessageContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    ConversationAccessDeniedError: status.HTTP_403_FORBIDDEN,
 }
 
 

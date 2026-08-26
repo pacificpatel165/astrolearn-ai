@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from apps.conversation.use_cases import AskQuestionResult
+    from apps.conversation.use_cases import (
+        AskQuestionResult,
+        GetConversationHistoryResult,
+    )
+    from domains.conversation.src.aggregates import Message
 
 
 class AskQuestionRequestSchema(BaseModel):
@@ -45,4 +50,60 @@ class AskQuestionResponseSchema(BaseModel):
             conversation_id=str(result.conversation_id),
             answer=result.answer,
             answer_source=result.answer_source.value.lower(),
+        )
+
+
+class MessageSchema(BaseModel):
+    """One turn within a Conversation's history — Batch 11.
+
+    `role`/`answer_source` are lowercased for the same reason
+    `AskQuestionResponseSchema.answer_source` already is: the GUI's own
+    `ChatMessage` type and CSS class names (`chat-turn--learner`/
+    `chat-turn--assistant`, `answer-source.ts`'s lookup) are lowercase,
+    so this schema hands back exactly the casing the frontend consumes,
+    no re-mapping needed there. `answer_source` is `None` for a
+    LEARNER message — mirrors `Message.answer_source`'s own docstring.
+    """
+
+    role: str
+    content: str
+    answer_source: str | None
+    created_at: datetime
+
+    @classmethod
+    def from_message(cls, message: Message) -> MessageSchema:
+        """Build the response projection from a domain Message."""
+        return cls(
+            role=message.role.value.lower(),
+            content=message.content.value,
+            answer_source=(
+                message.answer_source.value.lower()
+                if message.answer_source is not None
+                else None
+            ),
+            created_at=message.created_at,
+        )
+
+
+class ConversationHistoryResponseSchema(BaseModel):
+    """HTTP response body for GET /conversations/{conversation_id}/messages
+    (Batch 11) — every Message belonging to the Conversation, oldest
+    first (same ordering `MessageRepository.find_by_conversation_id`'s
+    own docstring guarantees).
+    """
+
+    conversation_id: str
+    messages: list[MessageSchema]
+
+    @classmethod
+    def from_result(
+        cls, result: GetConversationHistoryResult
+    ) -> ConversationHistoryResponseSchema:
+        """Build the response projection from a use-case-level
+        GetConversationHistoryResult."""
+        return cls(
+            conversation_id=str(result.conversation_id),
+            messages=[
+                MessageSchema.from_message(message) for message in result.messages
+            ],
         )

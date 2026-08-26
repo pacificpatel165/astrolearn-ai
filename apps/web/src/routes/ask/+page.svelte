@@ -12,22 +12,39 @@
 	// into each next request so the backend resumes the same
 	// Conversation (ADR-012's "multi-turn with stored history").
 	//
-	// Client-side only: there's no GET-conversation-history endpoint
-	// yet, so a reload starts a fresh transcript and a fresh
-	// Conversation (conversationId resets to null) — a real
-	// simplification, not hidden, worth revisiting once a "resume my
-	// last conversation" batch is actually needed.
-	import { tick } from 'svelte';
+	// Batch 11 ("Resume conversation", AskUserQuestion): a reload used to
+	// start a fresh transcript and a fresh Conversation every time — no
+	// GET-conversation-history endpoint existed yet (Batch 08's own
+	// comment named this as a known, deferred gap). Now the
+	// conversationId persists in localStorage (conversation-storage.ts)
+	// and onMount fetches that Conversation's real history back from
+	// GET /conversations/{id}/messages, so a reload (or relaunching the
+	// browser entirely) picks up where the learner left off.
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
 	import { answerSourceBadgeClass, answerSourceLabel } from '$lib/answer-source';
+	import {
+		clearStoredConversationId,
+		loadStoredConversationId,
+		storeConversationId
+	} from '$lib/conversation-storage';
 
 	type AskQuestionResponse = {
 		conversation_id: string;
 		answer: string;
 		answer_source: string;
+	};
+
+	type ConversationHistoryResponse = {
+		conversation_id: string;
+		messages: Array<{
+			role: 'learner' | 'assistant';
+			content: string;
+			answer_source: string | null;
+		}>;
 	};
 
 	type ChatMessage = {
@@ -42,6 +59,7 @@
 	let questionInput = $state('');
 	let sending = $state(false);
 	let errorMessage = $state<string | null>(null);
+	let loadingHistory = $state(false);
 
 	let transcriptEl: HTMLDivElement | undefined;
 
@@ -54,9 +72,52 @@
 		transcriptEl?.scrollTo({ top: transcriptEl.scrollHeight, behavior: 'smooth' });
 	}
 
+	// Batch 11: fetch a previously-stored conversation's history back
+	// from the API on mount. A stored id that no longer resolves — the
+	// Conversation row was somehow removed, or (less likely day-to-day)
+	// belongs to an identity that's since logged out and a different
+	// one logged in on the same browser — is treated as "nothing to
+	// resume," not an error: the id is cleared and the transcript just
+	// starts empty, same as a learner who never had one. Surfacing a
+	// visible error for a stale id the learner never directly acted on
+	// would be a worse experience than silently falling back to fresh.
+	async function loadHistory() {
+		const storedConversationId = loadStoredConversationId();
+		if (storedConversationId === null) return;
+
+		loadingHistory = true;
+
+		try {
+			const history = await authedFetch<ConversationHistoryResponse>(
+				`/conversations/${storedConversationId}/messages`
+			);
+
+			conversationId = history.conversation_id;
+			messages = history.messages.map((message) => ({
+				id: crypto.randomUUID(),
+				role: message.role,
+				content: message.content,
+				answerSource: message.answer_source ?? undefined
+			}));
+			scrollToBottom();
+		} catch {
+			clearStoredConversationId();
+		} finally {
+			loadingHistory = false;
+		}
+	}
+
+	onMount(() => {
+		loadHistory();
+	});
+
 	async function askQuestion() {
 		const question = questionInput.trim();
-		if (question === '' || sending) return;
+		// Also guards against loadHistory()'s own in-flight fetch: without
+		// this, a learner typing fast enough on page load could push an
+		// optimistic message that loadHistory()'s later `messages = ...`
+		// (a full replace, not an append) would then silently clobber.
+		if (question === '' || sending || loadingHistory) return;
 
 		messages.push({ id: crypto.randomUUID(), role: 'learner', content: question });
 		questionInput = '';
@@ -71,6 +132,7 @@
 			});
 
 			conversationId = result.conversation_id;
+			storeConversationId(result.conversation_id);
 			messages.push({
 				id: crypto.randomUUID(),
 				role: 'assistant',
@@ -104,6 +166,13 @@
 	// own established default landing page (Nav.svelte's brand link and
 	// the post-login redirect both already treat it that way), so this
 	// reuses that same destination rather than inventing a new one.
+	//
+	// Batch 11 re-confirmed the same call now that there's real
+	// persisted state to consider: Close does NOT clear the stored
+	// conversationId either, so navigating back to /ask later still
+	// resumes this same conversation. Starting a deliberately fresh one
+	// has no affordance yet — a "New conversation" action, if wanted,
+	// is its own follow-up, not bundled into what Close already means.
 	function closeAsk() {
 		goto(resolve('/topics'));
 	}
@@ -120,7 +189,9 @@
 	</p>
 
 	<div class="transcript" bind:this={transcriptEl}>
-		{#if messages.length === 0}
+		{#if loadingHistory}
+			<p class="muted transcript__empty">Loading your previous conversation…</p>
+		{:else if messages.length === 0}
 			<p class="muted transcript__empty">No questions yet — ask your first one below.</p>
 		{:else}
 			{#each messages as message (message.id)}
@@ -151,8 +222,12 @@
 			rows="2"
 			bind:value={questionInput}
 			onkeydown={handleKeydown}
-			disabled={sending}></textarea>
-		<button class="btn" disabled={questionInput.trim() === '' || sending} onclick={askQuestion}>
+			disabled={sending || loadingHistory}></textarea>
+		<button
+			class="btn"
+			disabled={questionInput.trim() === '' || sending || loadingHistory}
+			onclick={askQuestion}
+		>
 			{sending ? 'Sending…' : 'Ask'}
 		</button>
 	</div>
