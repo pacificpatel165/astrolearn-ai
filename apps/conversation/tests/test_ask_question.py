@@ -158,6 +158,9 @@ class TestNewConversation:
         assert messages[0].answer_source is None
         assert messages[1].content.value == "Mars is the fourth planet."
         assert messages[1].answer_source == AnswerSource.GENERAL_KNOWLEDGE
+        # Batch 12: the result must expose the real assistant Message id
+        # so the GUI can promote it without a separate history fetch.
+        assert result.assistant_message_id == messages[1].id
 
 
 class TestExistingConversation:

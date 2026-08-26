@@ -30,3 +30,8 @@ class InMemoryMessageRepository:
             if message.conversation_id == conversation_id
         ]
         return sorted(matches, key=lambda message: message.created_at)
+
+    def find_by_id(self, message_id: MessageId) -> Message | None:
+        """Return the Message with the given id, or None if it doesn't
+        exist."""
+        return self._messages.get(message_id)

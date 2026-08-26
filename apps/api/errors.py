@@ -68,6 +68,9 @@ from domains.conversation.src.exceptions import (
     ConversationNotFoundError,
     InvalidConversationIdError,
     InvalidMessageContentError,
+    InvalidMessageIdError,
+    MessageNotFoundError,
+    MessageNotPromotableError,
 )
 from domains.knowledge.src.exceptions import (
     DocumentNotFoundError,
@@ -278,18 +281,34 @@ async def analytics_domain_error_handler(
 #   MessageContent inside the use case, after the 1-char schema-level
 #   check already rejects empty), included so this doesn't fall through
 #   to the generic 400 fallback without a real mapping decision made.
+# - InvalidMessageIdError (Batch 12) -> 422: `POST
+#   /messages/{message_id}/promote` is the first endpoint to take a
+#   message_id from a caller — a malformed UUID in the path is a
+#   well-formed request with an invalid value, same family as
+#   InvalidConversationIdError above.
 # - ConversationAccessDeniedError (Batch 11) -> 403 Forbidden: the
 #   conversation_id is real (otherwise ConversationNotFoundError would
 #   fire first), it just isn't this caller's own — the first domain
 #   exception in this codebase mapped to 403, every prior 403 having
 #   come from require_admin's dependency-level role check instead.
+# - MessageNotFoundError (Batch 12) -> 404 Not Found: same reasoning
+#   ConversationNotFoundError -> 404 gives, just for a message_id
+#   instead of a conversation_id.
+# - MessageNotPromotableError (Batch 12) -> 409 Conflict: the Message
+#   is real (otherwise MessageNotFoundError fires first), promoting a
+#   Message to a Fact is valid in general, just not for *this*
+#   Message's current role/answer_source — same family as
+#   InvalidIdentityStateError -> 409 above.
 # - Anything else under ConversationDomainError -> 400 Bad Request:
 #   same safe-fallback reasoning as the other four handlers.
 _CONVERSATION_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
     InvalidConversationIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidMessageContentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidMessageIdError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConversationAccessDeniedError: status.HTTP_403_FORBIDDEN,
+    MessageNotFoundError: status.HTTP_404_NOT_FOUND,
+    MessageNotPromotableError: status.HTTP_409_CONFLICT,
 }
 
 

@@ -23,6 +23,7 @@ from domains.conversation.src.value_objects import (
     AnswerSource,
     ConversationId,
     MessageContent,
+    MessageId,
     MessageRole,
 )
 from infrastructure.config import get_settings
@@ -166,6 +167,27 @@ class TestSaveAndFindByConversationId:
         repository = SqlAlchemyMessageRepository(session)
 
         assert repository.find_by_conversation_id(conversation_id) == []
+
+
+class TestFindById:
+    """Batch 12 ("Promote-to-Fact workflow")."""
+
+    def test_returns_the_saved_message(self, session: Session) -> None:
+        conversation_id = _save_conversation(session)
+        repository = SqlAlchemyMessageRepository(session)
+        message = _make_assistant_message(conversation_id)
+
+        repository.save(message)
+
+        found = repository.find_by_id(message.id)
+        assert found is not None
+        assert found.id == message.id
+        assert found.content.value == message.content.value
+
+    def test_returns_none_for_an_unknown_id(self, session: Session) -> None:
+        repository = SqlAlchemyMessageRepository(session)
+
+        assert repository.find_by_id(MessageId.new()) is None
 
 
 class TestSaveDoesNotDuplicate:

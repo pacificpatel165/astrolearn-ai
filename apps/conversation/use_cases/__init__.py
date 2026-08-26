@@ -8,6 +8,7 @@ from .get_conversation_history import (
     GetConversationHistoryRequest,
     GetConversationHistoryResult,
 )
+from .promote_message_to_fact import PromoteMessageToFact, PromoteMessageToFactRequest
 
 __all__ = [
     "AskQuestion",
@@ -16,4 +17,6 @@ __all__ = [
     "GetConversationHistory",
     "GetConversationHistoryRequest",
     "GetConversationHistoryResult",
+    "PromoteMessageToFact",
+    "PromoteMessageToFactRequest",
 ]

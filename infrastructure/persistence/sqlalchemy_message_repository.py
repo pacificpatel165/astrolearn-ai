@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from domains.conversation.src.aggregates.message import Message
 from domains.conversation.src.value_objects.conversation_id import ConversationId
+from domains.conversation.src.value_objects.message_id import MessageId
 from infrastructure.exceptions.translation import translate_sqlalchemy_exception
 
 from .message_mapper import to_domain, to_model
@@ -54,3 +55,13 @@ class SqlAlchemyMessageRepository:
             translate_sqlalchemy_exception(exc)
 
         return [to_domain(model) for model in models]
+
+    def find_by_id(self, message_id: MessageId) -> Message | None:
+        """Return the Message with the given id, or None if it doesn't
+        exist."""
+        try:
+            model = self._session.get(MessageModel, message_id.value)
+        except SQLAlchemyError as exc:
+            translate_sqlalchemy_exception(exc)
+
+        return to_domain(model) if model is not None else None

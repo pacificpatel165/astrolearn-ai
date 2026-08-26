@@ -36,11 +36,18 @@ class AskQuestionResponseSchema(BaseModel):
     (`"fact"`/`"chunk"`/`"general_knowledge"`) — the caller-visibility
     signal ADR-011's confidence guard exists to produce, per
     `Message.answer_source`'s own docstring.
+
+    `message_id` (Batch 12, "Promote-to-Fact workflow"): the assistant
+    Message's own id, so the GUI can call
+    `POST /messages/{message_id}/promote` against the answer it just
+    received, without needing a separate history fetch first just to
+    learn its id.
     """
 
     conversation_id: str
     answer: str
     answer_source: str
+    message_id: str
 
     @classmethod
     def from_result(cls, result: AskQuestionResult) -> AskQuestionResponseSchema:
@@ -50,6 +57,7 @@ class AskQuestionResponseSchema(BaseModel):
             conversation_id=str(result.conversation_id),
             answer=result.answer,
             answer_source=result.answer_source.value.lower(),
+            message_id=str(result.assistant_message_id),
         )
 
 
@@ -63,8 +71,14 @@ class MessageSchema(BaseModel):
     so this schema hands back exactly the casing the frontend consumes,
     no re-mapping needed there. `answer_source` is `None` for a
     LEARNER message — mirrors `Message.answer_source`'s own docstring.
+
+    `id` (Batch 12, "Promote-to-Fact workflow"): needed so the GUI can
+    call `POST /messages/{id}/promote` for a message loaded from
+    history, same reason `AskQuestionResponseSchema` gained its own
+    `message_id` for a message that just came back live.
     """
 
+    id: str
     role: str
     content: str
     answer_source: str | None
@@ -74,6 +88,7 @@ class MessageSchema(BaseModel):
     def from_message(cls, message: Message) -> MessageSchema:
         """Build the response projection from a domain Message."""
         return cls(
+            id=str(message.id),
             role=message.role.value.lower(),
             content=message.content.value,
             answer_source=(

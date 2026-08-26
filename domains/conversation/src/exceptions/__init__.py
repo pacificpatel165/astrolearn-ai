@@ -9,6 +9,8 @@ from .invalid_conversation_id import InvalidConversationIdError
 from .invalid_message_content import InvalidMessageContentError
 from .invalid_message_id import InvalidMessageIdError
 from .invalid_message_provenance import InvalidMessageProvenanceError
+from .message_not_found import MessageNotFoundError
+from .message_not_promotable import MessageNotPromotableError
 
 __all__ = [
     "ConversationAccessDeniedError",
@@ -18,4 +20,6 @@ __all__ = [
     "InvalidMessageContentError",
     "InvalidMessageIdError",
     "InvalidMessageProvenanceError",
+    "MessageNotFoundError",
+    "MessageNotPromotableError",
 ]

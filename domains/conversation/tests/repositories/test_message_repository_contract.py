@@ -14,6 +14,7 @@ from domains.conversation.src.repositories import MessageRepository
 from domains.conversation.src.value_objects import (
     ConversationId,
     MessageContent,
+    MessageId,
     MessageRole,
 )
 
@@ -70,3 +71,22 @@ class TestSaveAndFindByConversationId:
         repository = InMemoryMessageRepository()
 
         assert repository.find_by_conversation_id(ConversationId.new()) == []
+
+
+class TestFindById:
+    """Batch 12 ("Promote-to-Fact workflow") — looking up one Message
+    directly by id, not the whole Conversation it belongs to."""
+
+    def test_returns_the_saved_message(self) -> None:
+        repository = InMemoryMessageRepository()
+        message = _make_message(ConversationId.new())
+
+        repository.save(message)
+
+        found = repository.find_by_id(message.id)
+        assert found == message
+
+    def test_returns_none_for_an_unknown_id(self) -> None:
+        repository = InMemoryMessageRepository()
+
+        assert repository.find_by_id(MessageId.new()) is None

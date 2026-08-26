@@ -20,12 +20,29 @@
 	// and onMount fetches that Conversation's real history back from
 	// GET /conversations/{id}/messages, so a reload (or relaunching the
 	// browser entirely) picks up where the learner left off.
+	//
+	// Batch 12 ("Promote-to-Fact workflow", ADR-011 point 5, AskUserQuestion):
+	// an Admin (and only an Admin — `getCurrentIdentity()`'s own roles,
+	// same check Nav.svelte's Admin-only group already uses) sees a
+	// "Promote to Fact" button on any eligible assistant answer —
+	// eligible meaning not already sourced from a Fact, since that
+	// content is already curated. Clicking it opens an inline,
+	// pre-filled editable form rather than promoting the raw text
+	// as-is: FactContent's 500-character cap is tighter than
+	// MessageContent's 5000-character one, so a conversational chat
+	// answer frequently needs trimming to fit. `promotedMessageIds` is
+	// client-side-only, cleared on reload — confirmed via
+	// AskUserQuestion: no backend tracking for this first slice, so
+	// this only prevents an accidental double-click in the same
+	// viewing session, not a genuine re-promotion after a reload.
 	import { onMount, tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
 	import { answerSourceBadgeClass, answerSourceLabel } from '$lib/answer-source';
+	import { getCurrentIdentity } from '$lib/auth/current-identity.svelte';
 	import {
 		clearStoredConversationId,
 		loadStoredConversationId,
@@ -36,11 +53,13 @@
 		conversation_id: string;
 		answer: string;
 		answer_source: string;
+		message_id: string;
 	};
 
 	type ConversationHistoryResponse = {
 		conversation_id: string;
 		messages: Array<{
+			id: string;
 			role: 'learner' | 'assistant';
 			content: string;
 			answer_source: string | null;
@@ -52,7 +71,19 @@
 		role: 'learner' | 'assistant';
 		content: string;
 		answerSource?: string;
+		// The real backend Message id — always present for a message
+		// loaded from history, only present for an assistant message
+		// returned live from askQuestion() (AskQuestionResponseSchema
+		// doesn't carry the learner message's own id — see that
+		// schema's own docstring). `id` above stays a purely
+		// client-side Svelte keying value, unrelated to this.
+		messageId?: string;
 	};
+
+	// Same `$derived(getCurrentIdentity())` pattern Nav.svelte's own
+	// Admin-only group already uses, rather than calling
+	// `getCurrentIdentity()` directly inside the `{#each}` block below.
+	const currentIdentity = $derived(getCurrentIdentity());
 
 	let messages = $state<ChatMessage[]>([]);
 	let conversationId = $state<string | null>(null);
@@ -60,6 +91,13 @@
 	let sending = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let loadingHistory = $state(false);
+
+	let promotingMessageId = $state<string | null>(null);
+	let promoteTopic = $state('');
+	let promoteContent = $state('');
+	let promoting = $state(false);
+	let promoteError = $state<string | null>(null);
+	let promotedMessageIds = new SvelteSet<string>();
 
 	let transcriptEl: HTMLDivElement | undefined;
 
@@ -97,7 +135,8 @@
 				id: crypto.randomUUID(),
 				role: message.role,
 				content: message.content,
-				answerSource: message.answer_source ?? undefined
+				answerSource: message.answer_source ?? undefined,
+				messageId: message.id
 			}));
 			scrollToBottom();
 		} catch {
@@ -137,7 +176,8 @@
 				id: crypto.randomUUID(),
 				role: 'assistant',
 				content: result.answer,
-				answerSource: result.answer_source
+				answerSource: result.answer_source,
+				messageId: result.message_id
 			});
 			scrollToBottom();
 		} catch (error) {
@@ -158,6 +198,57 @@
 		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			askQuestion();
+		}
+	}
+
+	// Batch 12: an assistant answer is eligible to promote when it isn't
+	// already sourced from an existing Fact (promoting it again would
+	// just create a duplicate — same rule the backend's own
+	// PromoteMessageToFact enforces authoritatively; this is only a
+	// client-side hint for whether to show the button at all) and
+	// hasn't already been promoted in this viewing session.
+	function isPromotable(message: ChatMessage): boolean {
+		return (
+			message.role === 'assistant' &&
+			message.messageId !== undefined &&
+			message.answerSource !== 'fact' &&
+			!promotedMessageIds.has(message.messageId)
+		);
+	}
+
+	function openPromoteForm(message: ChatMessage) {
+		if (message.messageId === undefined) return;
+		promotingMessageId = message.messageId;
+		promoteContent = message.content;
+		promoteTopic = '';
+		promoteError = null;
+	}
+
+	function cancelPromoteForm() {
+		promotingMessageId = null;
+	}
+
+	async function submitPromote() {
+		const messageId = promotingMessageId;
+		const content = promoteContent.trim();
+		const topic = promoteTopic.trim();
+		if (messageId === null || content === '' || topic === '' || promoting) return;
+
+		promoting = true;
+		promoteError = null;
+
+		try {
+			await authedFetch(`/messages/${messageId}/promote`, {
+				method: 'POST',
+				body: JSON.stringify({ content, topic })
+			});
+
+			promotedMessageIds.add(messageId);
+			promotingMessageId = null;
+		} catch (error) {
+			promoteError = error instanceof ApiError ? error.message : 'Could not promote this answer.';
+		} finally {
+			promoting = false;
 		}
 	}
 
@@ -202,6 +293,52 @@
 						</span>
 					{/if}
 					<p class="chat-turn__content">{message.content}</p>
+
+					{#if currentIdentity?.roles.includes('Admin') && message.messageId !== undefined}
+						{#if message.messageId !== undefined && promotedMessageIds.has(message.messageId)}
+							<p class="muted promote-status">Promoted to Fact ✓</p>
+						{:else if isPromotable(message)}
+							<button class="btn-link" onclick={() => openPromoteForm(message)}>
+								Promote to Fact
+							</button>
+						{/if}
+
+						{#if promotingMessageId === message.messageId}
+							<div class="promote-form">
+								<label>
+									Topic
+									<input type="text" bind:value={promoteTopic} placeholder="e.g. Mars" />
+								</label>
+								<label>
+									Fact content
+									<textarea rows="3" bind:value={promoteContent}></textarea>
+								</label>
+
+								{#if promoteError}
+									<p class="alert alert-error" role="alert">{promoteError}</p>
+								{/if}
+
+								<div class="row promote-form__actions">
+									<button
+										class="btn btn-sm"
+										disabled={promoteTopic.trim() === '' ||
+											promoteContent.trim() === '' ||
+											promoting}
+										onclick={submitPromote}
+									>
+										{promoting ? 'Saving…' : 'Save as Fact'}
+									</button>
+									<button
+										class="btn btn-secondary btn-sm"
+										disabled={promoting}
+										onclick={cancelPromoteForm}
+									>
+										Cancel
+									</button>
+								</div>
+							</div>
+						{/if}
+					{/if}
 				</div>
 			{/each}
 		{/if}
@@ -302,6 +439,59 @@
 	.chat-turn__content {
 		margin: 0;
 		white-space: pre-wrap;
+	}
+
+	/* Batch 12: this page's own first text-link-styled button — no
+	   existing shared `.btn-link` class in app.css to reuse, so scoped
+	   here rather than adding a new global class for a single caller. */
+	.btn-link {
+		align-self: flex-start;
+		font: inherit;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--color-primary);
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.promote-status {
+		margin: 0;
+		font-size: 0.8125rem;
+	}
+
+	.promote-form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		width: 100%;
+		padding: var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-bg);
+	}
+
+	.promote-form label {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		font-size: 0.8125rem;
+		color: var(--color-text-muted);
+	}
+
+	.promote-form input,
+	.promote-form textarea {
+		font: inherit;
+		padding: var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		resize: vertical;
+	}
+
+	.promote-form__actions {
+		justify-content: flex-start;
 	}
 
 	.ask-input {

@@ -22,6 +22,7 @@ from apps.ai_intelligence.composition import (
     build_llm_client,
     build_vector_store,
 )
+from apps.knowledge.composition import build_add_fact
 from infrastructure.config import get_settings
 from infrastructure.persistence import (
     SqlAlchemyChunkRepository,
@@ -30,7 +31,7 @@ from infrastructure.persistence import (
     SqlAlchemyMessageRepository,
 )
 
-from .use_cases import AskQuestion, GetConversationHistory
+from .use_cases import AskQuestion, GetConversationHistory, PromoteMessageToFact
 
 
 def build_ask_question(session: Session) -> AskQuestion:
@@ -68,4 +69,22 @@ def build_get_conversation_history(session: Session) -> GetConversationHistory:
     return GetConversationHistory(
         conversation_repository=SqlAlchemyConversationRepository(session),
         message_repository=SqlAlchemyMessageRepository(session),
+    )
+
+
+def build_promote_message_to_fact(session: Session) -> PromoteMessageToFact:
+    """Wire a fully real PromoteMessageToFact use case for one unit of
+    work.
+
+    Batch 12 (ADR-011 point 5). Reuses Knowledge's own
+    `build_add_fact` rather than reconstructing a `FactRepository`/
+    `FactIndexingQueue` pair here a second time — this is the same
+    "reach into another domain's own composition root instead of
+    duplicating its wiring" pattern `apps/assessment/composition.py`
+    already established, just crossing the boundary in the direction
+    Conversation -> Knowledge instead.
+    """
+    return PromoteMessageToFact(
+        message_repository=SqlAlchemyMessageRepository(session),
+        add_fact=build_add_fact(session),
     )

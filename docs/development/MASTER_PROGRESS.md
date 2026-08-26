@@ -941,9 +941,103 @@ New `TestAnswerLengthSafetyNet` (3 cases: prompts contain "concise",
 an over-limit answer is truncated-not-rejected, a normal-length answer
 is returned unchanged) in `test_ask_question.py`.
 
-Next real step: Batch 12 (Promote-to-Fact workflow, ADR-011 point 5) —
-still entirely unplanned in code, real design discussion needed before
-implementation, same as every batch so far.
+**Batch 12 — ✅ done 2026-08-26 (Promote-to-Fact workflow, ADR-011
+point 5).** "The one batch that touches both verticals" — an Admin
+reviews a good `/ask` answer and promotes it into a permanent, curated
+Fact. Four real forks confirmed via AskUserQuestion before any code:
+
+1. **Scope: promote from within `/ask` itself, not a new Admin
+   conversation browser.** There's no admin-facing conversation-browsing
+   screen today — building one just for this would be a much bigger
+   batch than the workflow itself needs. An Admin using `/ask`
+   personally is the fastest real path to "a healthy flow of real chat
+   answers to promote from."
+2. **Eligibility: exclude FACT-sourced answers.** An answer already
+   grounded in an existing Fact would just create a duplicate if
+   promoted again — CHUNK (Document-derived) and GENERAL_KNOWLEDGE
+   answers are the real candidates, which is the actual point of this
+   workflow.
+3. **Content handling: an editable form, pre-filled with the answer —
+   not promote-as-is.** A real constraint drove this, not just UX
+   taste: `FactContent` caps at 500 characters, but a chat answer can
+   run up to 5000 (`MessageContent`'s own cap, Batch 11's own
+   truncation-marker ceiling). Promoting as-is would 422 on most real
+   conversational answers over 500 chars.
+4. **No promoted-state tracking on `Message`.** Kept the Message
+   aggregate unchanged for this first slice — "add it when something
+   asks for it." Risk (a message promoted twice) is real but minor and
+   self-correcting; the GUI does track "promoted this viewing session"
+   client-side-only (a `SvelteSet`, cleared on reload) to prevent an
+   accidental double-click, without any backend state change.
+
+New `MessageRepository.find_by_id()` — the exact "look up one Message,
+not its whole Conversation" trigger the port's own docstring didn't
+have a reason to exist for until now — added across port,
+`InMemoryMessageRepository` + contract tests, `SqlAlchemyMessageRepository`
++ integration tests. New `MessageNotFoundError`/`MessageNotPromotableError`
+exceptions (`ConversationDomainError` subclasses) — the latter mapped
+to 409 Conflict (same family as `InvalidIdentityStateError`: valid
+operation, wrong state for *this* resource), the former to 404.
+
+New `PromoteMessageToFact` use case (`apps/conversation/use_cases/`) —
+deliberately thin: it only enforces the two eligibility rules above,
+then delegates the actual Fact creation + indexing enqueue to
+Knowledge's own `AddFact` (Batch-05), reused as-is rather than
+duplicated. `content`/`topic` come from the caller (the Admin's edited
+form text), not read off the Message directly — this use case's job is
+verifying `message_id` is real and eligible, not reformatting text.
+Wired via `build_promote_message_to_fact` in
+`apps/conversation/composition.py`, which itself calls Knowledge's own
+`build_add_fact` — same cross-domain-composition-root pattern
+`apps/assessment/composition.py` already established, just crossing
+the boundary in the Conversation -> Knowledge direction instead.
+
+New `POST /messages/{message_id}/promote` endpoint
+(`routers/conversation.py`), Admin-only, reusing `AddFactRequestSchema`/
+`FactResponseSchema` as-is (identical shape to `POST /facts`) rather
+than inventing new schemas for what's structurally the same request/
+response. Deliberately **no** per-learner ownership check, unlike
+Batch 11's resume/history endpoints — Admin already has systemic
+curation authority elsewhere (any Document, any Fact), so this lets an
+Admin promote any eligible message system-wide, not just one from a
+conversation they personally started.
+
+Two supporting API changes, both real ripples from exposing a
+promotable message id, not scope creep: `AskQuestionResult` gained
+`assistant_message_id` (and `AskQuestionResponseSchema` a matching
+`message_id`) — without it, a just-received live answer would have no
+id to promote until a reload/re-fetch happened; `MessageSchema`
+(Batch 11's own history schema) gained `id` for the same reason,
+covering a message loaded from history instead.
+
+GUI (`apps/web/src/routes/ask/+page.svelte`): a "Promote to Fact" text
+button appears under any eligible assistant answer, but only when
+`getCurrentIdentity()?.roles.includes('Admin')` (same check Nav.svelte's
+own Admin-only group uses) — clicking it opens an inline form
+(topic + editable, pre-filled content textarea) rather than navigating
+away. New page-scoped `.btn-link` class — no existing shared
+link-styled button in `app.css` to reuse for a single caller.
+
+Tests: `TestFindById` (contract + SQLAlchemy integration);
+`TestPromoteMessageToFact` (7 cases: chunk-sourced promotes,
+general-knowledge promotes, indexing enqueued, Admin-edited content is
+what's actually saved — not the Message's own content, unknown id,
+learner message rejected, Fact-sourced answer rejected) in
+`apps/conversation/tests/test_promote_message_to_fact.py`;
+`TestPromoteMessageToFactEndpoint` (6 cases, including a Redis
+reachability guard mirroring `test_facts_endpoints.py`'s own, since a
+successful promote enqueues real Celery indexing) in
+`test_conversation_endpoints.py` — the FACT-sourced-answer 409 case is
+covered only at the use-case level (a fake makes it trivial to
+construct; reproducing it through the real integration stack would
+need a Qdrant match confident enough to be flaky for no added
+coverage).
+
+Next real step: Session 3 (Final Analytics + Integration + Deployment)
+— see below. No further batches currently planned for Vertical B; the
+three-item "Pending / Next Steps" list from Batch 09 (Admin
+document-upload GUI, Resume conversation, Promote-to-Fact) is now
+fully done.
 
 ### Session 3 — Final Analytics + Integration + Deployment
 
@@ -3148,7 +3242,7 @@ underway, but the scope itself is decided, not provisional:
 | 10 | GUI — Admin document-upload screen | ✅ Done 2026-08-26 |
 | 10b | Admin document-delete action (Batch 10 live-testing feedback, not pre-planned) | ✅ Done 2026-08-26 |
 | 11 | Resume conversation — `GET /conversations/{id}/messages` + `/ask` fetches history on mount, `conversationId` persisted in `localStorage` | ✅ Done 2026-08-26 |
-| 12 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ⬜ Planned — the one batch that touches both verticals |
+| 12 | Promote-to-Fact workflow (ADR-011 point 5) — Admin reviews a good chat answer and promotes it into a permanent Fact (writes into Vertical A's `FactRepository`) | ✅ Done 2026-08-26 — the one batch that touches both verticals |
 
 *(Numbering note: this table originally planned only through Batch 08,
 labeling Promote-to-Fact as "08" too. Batches 09 onward were real

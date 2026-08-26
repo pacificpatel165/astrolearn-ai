@@ -47,6 +47,7 @@ from domains.conversation.src.value_objects import (
     AnswerSource,
     ConversationId,
     MessageContent,
+    MessageId,
     MessageRole,
 )
 from domains.knowledge.src.repositories import ChunkRepository, FactRepository
@@ -86,11 +87,20 @@ class AskQuestionRequest:
 
 @dataclass(frozen=True, slots=True)
 class AskQuestionResult:
-    """Output for the Ask Question use case."""
+    """Output for the Ask Question use case.
+
+    `assistant_message_id` (Batch 12, "Promote-to-Fact workflow"): the
+    GUI needs a real Message id to call `POST /messages/{id}/promote`
+    against, and without exposing it here, a caller could only promote
+    an answer already fetched back through `GetConversationHistory` —
+    the just-received answer from this very call would have no id to
+    promote until a reload/re-fetch happened.
+    """
 
     conversation_id: ConversationId
     answer: str
     answer_source: AnswerSource
+    assistant_message_id: MessageId
 
 
 _HISTORY_SPEAKER_LABELS: Final = {
@@ -260,6 +270,7 @@ class AskQuestion:
             conversation_id=conversation.id,
             answer=answer,
             answer_source=answer_source,
+            assistant_message_id=assistant_message.id,
         )
 
     def _resolve_conversation(self, request: AskQuestionRequest) -> Conversation:
