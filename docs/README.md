@@ -13,6 +13,10 @@ This repository documents the architecture, engineering decisions, and developme
 
 Rather than describing only how the system works, these documents explain why it was designed this way.
 
+> **Looking for the project overview, setup instructions, or a diagram of how the app actually works?** See the [root README](../README.md) — this page is the documentation *portal* (architecture library, ADRs, engineering standards), not the project's front door.
+>
+> **Looking for what's actually been built, and when?** See [`development/MASTER_PROGRESS.md`](development/MASTER_PROGRESS.md) — the single source of truth for implementation status, updated after every batch of work. The "Repository Evolution" table below predates that file and is kept only for the phase names it introduced.
+
 ---
 
 # Documentation Philosophy
@@ -170,11 +174,11 @@ The project evolves through clearly defined engineering phases.
 | Architecture Foundation | ✅ Complete |
 | Development Foundation | ✅ Complete |
 | Infrastructure Foundation | ✅ Complete |
-| Application Foundation | 📅 Planned |
-| Domain Development | 📅 Planned |
-| AI Platform | 📅 Planned |
+| Application Foundation | ✅ Complete |
+| Domain Development | ✅ Complete — Identity, Knowledge, AI Intelligence, Conversation, Assessment, and Analytics domains are all implemented and wired end-to-end |
+| AI Platform | ✅ Complete — retrieval-augmented chat (`/ask`), background Document processing, shared Fact/Chunk vector index, Promote-to-Fact curation workflow |
 
-The Engineering Journey documents each phase as it is completed.
+This table stopped being updated after the "Infrastructure Foundation" phase, well before most of the work described in [`development/MASTER_PROGRESS.md`](development/MASTER_PROGRESS.md) — corrected here rather than left silently wrong, since a phase table that undersells finished work is as misleading as one that oversells unfinished work. The Engineering Journey (below) documents each phase's own narrative, but for line-by-line implementation status, `MASTER_PROGRESS.md` is authoritative, not this table.
 
 ---
 

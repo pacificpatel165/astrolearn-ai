@@ -1,244 +1,206 @@
-# 🚀 AstroLearn AI
+# AstroLearn AI
 
-> **Scalable AI Learning Platform built using Domain-Driven Design (DDD), Clean Architecture and Modern AI Engineering.**
+An astronomy learning platform built as a hands-on Domain-Driven Design + Clean Architecture teaching project — a FastAPI backend and a SvelteKit frontend, built one small, discussed-before-coded batch at a time.
 
-| Item | Value |
-|------|-------|
-| **Status** | 🚧 Active Development |
-| **Architecture** | Domain-Driven Design + Clean Architecture |
-| **Python** | 3.13+ |
-| **Package Manager** | uv |
+Learners can browse curated astronomy content, ask open-ended questions answered by a retrieval-augmented chatbot, generate quizzes and flashcards, and track their own progress. Admins curate the knowledge base (Facts and uploaded Documents), moderate accounts, and promote good chatbot answers into permanent, curated Facts.
+
+> For the detailed, batch-by-batch history of *why* things are built the way they are, see [`docs/development/MASTER_PROGRESS.md`](docs/development/MASTER_PROGRESS.md) — the single source of truth for what's done, in progress, and next. For the full architecture library (vision, ADRs, domain model, principles), start at [`docs/README.md`](docs/README.md).
 
 ---
 
-## 📖 Vision
+## How it works
 
-AstroLearn AI is a modular and scalable AI-powered learning platform designed to provide an intelligent learning experience through modern software architecture and AI technologies.
+Two diagrams below walk through the same platform from two different seats — what an Admin can do that a Student can't, and how a Student's question actually gets answered.
 
-The project is being developed as a long-term learning initiative to explore:
+### Admin flow
 
-- Enterprise Software Engineering
-- Domain-Driven Design (DDD)
-- Clean Architecture
-- AI System Development
+Curating content (direct Facts and uploaded Documents), moderating accounts, and reviewing learning activity.
 
----
+![Admin flow diagram](docs/diagrams/admin-flow.svg)
 
-## 🎯 Release 1.0 Goals
+### Student flow
 
-- 📚 Knowledge Management
-- 🤖 AI-powered Question Answering
-- 📝 Personalized Learning Plans
-- 📊 Assessments & Analytics
-- 🌍 External Knowledge Integrations (NASA, ESA, NCERT)
+Asking questions against a retrieval-augmented chatbot with a confidence guard, resuming conversations, and studying with generated quizzes/flashcards.
+
+![Student flow diagram](docs/diagrams/student-flow.svg)
+
+Both diagrams are plain SVG files under [`docs/diagrams/`](docs/diagrams/) — open them directly in a browser, or view them inline wherever this README renders (GitHub, GitLab, and most Markdown viewers render a referenced `.svg` as an image, the same as a `.png`).
 
 ---
 
-## 🏗 Technology Stack
+## Architecture at a glance
 
-| Category | Technology |
-|----------|------------|
-| Language | Python 3.13+ |
-| Package Manager | uv |
-| Web Framework | FastAPI |
+- **Domain-Driven Design + Clean Architecture**: each bounded context (`domains/<name>/src/`) holds its own aggregates, value objects, ports (repository/service interfaces), and domain exceptions, with zero dependency on any framework or infrastructure detail.
+- **Application layer** (`apps/<name>/use_cases/`): orchestrates one domain's aggregates/ports per use case — no business rules of their own, no direct database/HTTP/Celery knowledge. `apps/<name>/composition.py` is the one place per domain allowed to wire real infrastructure adapters to those ports.
+- **Infrastructure** (`infrastructure/`): the concrete adapters — SQLAlchemy repositories, the Qdrant vector store client, the MinIO object storage client, the Celery task queue, the Groq/Gemini LLM clients.
+- **API** (`apps/api/`): one FastAPI app composing every domain's routers, with a per-domain exception-to-HTTP-status translation layer (`apps/api/errors.py`) rather than routers handling their own errors.
+- **Web** (`apps/web/`): a SvelteKit 5 (runes) frontend — server-rendered pages, a thin `authedFetch` wrapper around the API, no client-side route guards (every Admin-only action is enforced by the API itself; the GUI only hides links a caller's role wouldn't pass anyway).
+
+Five bounded contexts exist today: **Identity** (accounts, roles, auth), **Knowledge** (Facts, Documents, Chunks), **AI Intelligence** (embedding, vector search, LLM generation), **Conversation** (multi-turn chat with stored history), **Assessment** (generated quizzes/flashcards), and **Analytics** (quiz-attempt tracking and progress rollups).
+
+Full rationale for every non-trivial architectural choice lives in [`docs/architecture/adr/`](docs/architecture/adr/) (ADR-001 through ADR-013 so far).
+
+---
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Python 3.13+, FastAPI, SQLAlchemy, Alembic |
 | Database | PostgreSQL |
-| Cache / Broker | Redis |
-| Object Storage | MinIO |
-| Vector Database | Qdrant |
-| Background Processing | Celery |
-| AI Provider | Gemini |
-| Containerization | Docker Compose |
+| Background processing | Celery + Redis |
+| Object storage | MinIO (raw uploaded Documents) |
+| Vector search | Qdrant (Facts + Document Chunks, shared index) |
+| Embeddings | `sentence-transformers`, local/CPU, no hosted-API cost |
+| LLM generation | Groq (default) / Gemini, both pluggable via a single `LLMClient` port |
+| Frontend | SvelteKit 5 (runes), TypeScript, Vite, Vitest |
+| Package management | `uv` (Python), `npm` (frontend) |
 
 ---
 
-## 🚧 Current Progress
-
-| Epic | Status |
-|------|:------:|
-| Architecture Blueprint | ✅ |
-| Implementation Foundation | ✅ |
-| Platform Foundation | ✅ |
-| Business Domains | 🚧 In Progress |
-| AI Intelligence | 🚧 In Progress |
-| Release 1.0 | ⏳ |
-
-For the real, batch-by-batch breakdown behind this table, see
-`docs/development/MASTER_PROGRESS.md`.
-
----
-
-## 🛠 Getting Started
+## Getting started
 
 ### Prerequisites
 
-| Tool | Purpose |
-|------|---------|
-| Python 3.13+ | Application runtime |
-| [uv](https://docs.astral.sh/uv/) | Python package/environment management |
-| Docker Desktop (with Compose) | Postgres, and optionally the API/web containers |
-| Node.js 20+ / npm | `apps/web` (SvelteKit frontend) |
+- Docker + Docker Compose
+- `uv` (for running Python tooling — tests, mypy, ruff — outside the containers)
+- Node.js + `npm` (for frontend tooling outside the container)
 
-### 1. Clone and configure environment variables
+### 1. Configure environment
 
 ```bash
-git clone <repository-url>
-cd AstroLearn-AI
-
 cp .env.example .env
 cp apps/web/.env.example apps/web/.env
 ```
 
-Edit `.env` at minimum: set a real `AUTH__SECRET_KEY` (generate one with
-`python -c "import secrets; print(secrets.token_urlsafe(32))"`), and a
-`PERSISTENCE__PASSWORD` of your choice. Everything else has a working
-default for local development. `AI_PROVIDER__SKIP_LLM_CALLS=true` is on
-by default — leave it as-is unless you have a real Groq/Gemini API key
-and want actual generated quiz/flashcard content instead of a stub
-response (see `.env.example`'s own comments for where to get free-tier
-keys).
+Fill in the values `.env` asks for (database credentials, JWT secret, LLM provider API key, etc.). See `docs/architecture/infrastructure/Configuration.md` for what each setting controls.
 
-### 2. Start Postgres (and optionally the API/web containers) via Docker Compose
+### 2. Start the stack
 
 ```bash
 docker compose up -d --build
 ```
 
-This starts Postgres, the FastAPI backend, and the SvelteKit web app.
-`docker-compose.override.yml` is auto-merged in, so the `api`/`web`
-containers run in live-reload dev mode by default (edits on your host
-take effect without a rebuild). The web app is served at
-**http://localhost:5173** in this mode (Vite's dev server).
+This starts Postgres, the FastAPI API, the Celery worker, Redis, MinIO, Qdrant, and the SvelteKit web app together. `docker-compose.override.yml` is auto-merged in by default, giving you live-reload dev mode (bind-mounted source, no rebuild needed for an ordinary code edit) — the web app is then served at `http://localhost:5173`. For the plain built image instead (`http://localhost:3000`), run `docker compose -f docker-compose.yml up -d --build` explicitly.
 
-If you'd rather run the API/web natively on your host (e.g. for
-debugging) and only use Docker for Postgres:
+### 3. Run database migrations
 
 ```bash
-docker compose up -d postgres
+docker compose exec api uv run alembic upgrade head
 ```
 
-Either way, Postgres alone is enough to keep going — `uv run uvicorn`
-(below) works against it regardless of whether the containerized `api`
-service is also running.
-
-### 3. Apply database migrations
-
-Migrations are **never** run automatically — not on container start,
-not on `docker compose up`. Run this yourself any time the schema
-changes (a new Alembic revision was added under `alembic/versions/`):
+### 4. Seed an Admin account
 
 ```bash
-uv sync
-uv run alembic upgrade head
+docker compose exec -e SEED_ADMIN_EMAIL=admin@example.com -e SEED_ADMIN_PASSWORD=change-me \
+  api uv run python -m scripts.seed_admin
 ```
 
-Forgetting this step is the most common way to see a working page
-suddenly throw "Could not save/load..." errors — the API and GUI code
-can be perfectly correct while the underlying table simply doesn't
-exist yet.
+Idempotent — safe to re-run. Every other account registers as a Student and needs that seeded Admin's approval (`Pending approvals` in the sidebar) before it can log in.
 
-### 4. Seed the first Admin identity
+### 5. Open the app
 
-There is no HTTP endpoint that can create an Admin (self-registration
-is deliberately restricted to Student/Parent/Teacher) — this script is
-the only way one gets created:
-
-```bash
-SEED_ADMIN_EMAIL=admin@example.com SEED_ADMIN_PASSWORD=admin-123 \
-  uv run python -m scripts.seed_admin
-```
-
-Idempotent — safe to re-run; it's a no-op if that email already has an
-Admin identity.
-
-### 5. Run the backend (if not already running via Docker)
-
-```bash
-uv run uvicorn apps.api.main:app --reload
-```
-
-Serves at **http://localhost:8000** (interactive API docs at
-`/docs`). Skip this if you started the containerized `api` service in
-step 2.
-
-### 6. Run the frontend (if not already running via Docker)
-
-```bash
-cd apps/web
-npm install
-npm run dev
-cd -
-```
-
-Serves at **http://localhost:5173**. Skip this if you started the
-containerized `web` service in step 2.
+Visit `http://localhost:5173` (dev mode) or `http://localhost:3000` (built image), log in as the seeded Admin, and start uploading content or asking questions.
 
 ---
 
-## ✅ Verifying a Change
+## Developer workflow
 
-Run these before committing — same checklist every batch in this
-project has been closed against (see
-`docs/development/DEVELOPER_WORKFLOW.md` for the full daily workflow).
+Day-to-day commands, grouped by what you're actually doing. The backend ones lean on this project's own `scripts/` package rather than raw tool invocations — one command instead of remembering four.
 
-### Backend
+### Docker (the stack itself)
+
+```bash
+docker compose up -d --build     # start/rebuild everything (Postgres, api, worker, redis, minio, qdrant, web)
+docker compose up -d postgres    # start just one service
+docker compose logs -f api       # tail a service's logs (also: worker, web, postgres)
+docker compose exec api bash     # shell into a running container
+docker compose down              # stop everything (named volumes survive)
+docker compose down -v           # stop everything AND wipe the volumes (full reset)
+```
+
+### Alembic (database migrations)
+
+```bash
+docker compose exec api uv run alembic upgrade head              # apply all pending migrations
+docker compose exec api uv run alembic revision --autogenerate -m "describe the change"  # generate a new migration from model changes
+docker compose exec api uv run alembic downgrade -1              # roll back one migration
+docker compose exec api uv run alembic history                   # list migrations
+```
+
+Migrations are never run automatically on container start (see `Dockerfile.api`) — always an explicit step, so a bad migration never blocks the container from coming up at all.
+
+### Backend: format, verify, clean
+
+These are the project's own consolidated scripts (`scripts/`), run with `uv` — either against a locally-running Python (matching `pyproject.toml`'s `>=3.13`) or with `docker compose exec api` in front if you'd rather run them inside the container.
+
+```bash
+uv run python -m scripts.format          # Ruff auto-fix + Ruff format — run before every commit
+uv run python -m scripts.verify          # the full quality gate: ruff, mypy, pytest, plus infra verifiers
+uv run python -m scripts.verify all      # same as above, explicit
+uv run python -m scripts.clean           # remove __pycache__, .pytest_cache, .mypy_cache, .ruff_cache, htmlcov, build, dist, .coverage
+```
+
+`scripts.verify` is a registry of checks, not just a pytest wrapper — `all` runs every one of them: Ruff Check, MyPy, Pytest, and infra verifiers for Configuration, Logging, Persistence, Object Storage, Vector Store, Celery Broker, Application Bootstrap, and Infrastructure Exceptions. Any single check can be run on its own:
+
+```bash
+uv run python -m scripts.verify ruff            # lint only
+uv run python -m scripts.verify mypy            # type-check only
+uv run python -m scripts.verify pytest          # unit + integration tests only
+uv run python -m scripts.verify persistence     # confirms the DB is actually reachable and migrated
+uv run python -m scripts.verify vector-store    # confirms Qdrant is reachable
+uv run python -m scripts.verify object-storage  # confirms MinIO is reachable
+uv run python -m scripts.verify celery          # confirms the Redis broker is reachable
+uv run python -m scripts.verify config          # confirms required env vars are set
+uv run python -m scripts.verify logging         # confirms logging is configured
+uv run python -m scripts.verify application     # confirms the app bootstraps end-to-end
+uv run python -m scripts.verify exceptions      # confirms domain exceptions map to the right HTTP statuses
+```
+
+Most integration tests (`pytest`, plus the `persistence`/`vector-store`/`object-storage`/`celery` verifiers) skip themselves — rather than fail — when their real dependency isn't reachable, so running `scripts.verify all` against a partial local setup (e.g. Docker not running) still gives a useful signal instead of a wall of failures.
+
+Two scripts are deliberately **not** part of `scripts.verify` because they don't fit "one-shot check":
+
+```bash
+uv run python -m scripts.run_uvicorn_and_web   # runs the API (uvicorn --reload) and the web app (npm run dev) together, foreground — Ctrl+C stops both
+uv run python -m scripts.verify_ai_provider    # makes a real Groq/Gemini API call — run by hand only, it spends real quota
+```
+
+`run_uvicorn_and_web` is the local (non-Docker) way to manually exercise the full GUI against live-reloading backend and frontend at once — useful when Docker's rebuild cycle is too slow for the change you're making.
+
+### Frontend (`apps/web`)
+
+```bash
+cd apps/web
+npm run check    # svelte-kit sync + svelte-check (type errors)
+npm run lint     # prettier --check + eslint
+npm run format   # prettier --write
+npm test         # vitest --run (one-shot)
+npm run test:unit  # vitest (watch mode)
+```
+
+### Before opening a PR / calling a batch done
 
 ```bash
 uv run python -m scripts.format
 uv run python -m scripts.verify all
-uv run pytest -v
-
-# Optional, deeper smoke tests:
-uv run python -m scripts.verify_identity_vertical
+cd apps/web && npm run check && npm run lint && npm test && cd -
 ```
-
-Integration tests under `tests/infrastructure/persistence/` and
-`apps/api/tests/` are non-hermetic — they skip themselves automatically
-if Postgres isn't reachable at the `PERSISTENCE__*` settings in `.env`,
-rather than failing the whole `pytest` run.
-
-### Frontend (apps/web)
-
-```bash
-cd apps/web
-npm run format
-npm run check
-npm run lint
-npm run test
-cd -
-```
-
-### Docker sanity check (whenever `Dockerfile.api`,
-`Dockerfile.web`, or `docker-compose*.yml` changed)
-
-```bash
-docker compose down
-docker compose up -d --build
-```
-
-`--build` is required — `docker compose up -d` alone reuses whatever
-image was already built and won't pick up Dockerfile/Compose changes.
 
 ---
 
-## 📚 Documentation
+## Documentation map
 
-Project documentation lives in this repository under `docs/`, not
-Confluence:
-
-- `docs/architecture/` — Architecture Handbook, ADRs, domain model,
-  business capability map, principles, and reference material.
-- `docs/development/MASTER_PROGRESS.md` — the single source of truth
-  for what's actually been built, batch by batch, including pending/
-  next-step tracking. Read this first for current project state.
-- `docs/development/DEVELOPER_WORKFLOW.md` — day-to-day developer
-  workflow (formatting, verification, git flow, troubleshooting).
-- `docs/development/LEARNING_LOG.md` — the narrative behind decisions:
-  what was learned, why a given approach was chosen.
-- `docs/engineering/journey/` — a chronological write-up of the build,
-  foundation through current milestones.
+| Looking for… | Go to |
+|---|---|
+| What's been built, session by session, and why | [`docs/development/MASTER_PROGRESS.md`](docs/development/MASTER_PROGRESS.md) |
+| The full documentation portal (Vision, ADRs, Principles, Engineering Journey) | [`docs/README.md`](docs/README.md) |
+| A specific architectural decision | [`docs/architecture/adr/`](docs/architecture/adr/) |
+| The domain model / bounded-context map | [`docs/architecture/domains/`](docs/architecture/domains/) |
+| Coding/engineering standards | [`docs/engineering/`](docs/engineering/) |
 
 ---
 
-## 📄 License
+## License
 
-License will be added before the first public release.
+Personal learning project — no license has been chosen yet.
