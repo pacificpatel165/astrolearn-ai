@@ -4,6 +4,7 @@ Identity Domain Value Objects.
 
 from .actor_type import ActorType
 from .description import Description
+from .display_name import DisplayName
 from .email import Email
 from .identity_id import IdentityId
 from .identity_status import IdentityStatus
@@ -19,6 +20,7 @@ from .role_name import RoleName
 __all__ = [
     "ActorType",
     "Description",
+    "DisplayName",
     "Email",
     "IdentityId",
     "IdentityStatus",

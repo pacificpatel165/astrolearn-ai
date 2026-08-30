@@ -26,6 +26,7 @@ from domains.identity.src.entities.role import Role
 from domains.identity.src.value_objects import (
     ActorType,
     Description,
+    DisplayName,
     Email,
     IdentityId,
     IdentityStatus,
@@ -50,6 +51,7 @@ def to_model(identity: Identity) -> IdentityModel:
         actor_type=identity.actor_type.value,
         password_hash=identity.password_hash.value,
         status=identity.status.value,
+        display_name=identity.display_name.value,
         roles=_roles_to_json(identity.roles),
         lock_reason=lock_metadata.reason.value if lock_metadata else None,
         locked_at=lock_metadata.locked_at if lock_metadata else None,
@@ -75,6 +77,7 @@ def apply_to_model(identity: Identity, model: IdentityModel) -> None:
     model.actor_type = identity.actor_type.value
     model.password_hash = identity.password_hash.value
     model.status = identity.status.value
+    model.display_name = identity.display_name.value
     model.roles = _roles_to_json(identity.roles)
     model.lock_reason = lock_metadata.reason.value if lock_metadata else None
     model.locked_at = lock_metadata.locked_at if lock_metadata else None
@@ -113,6 +116,7 @@ def to_domain(model: IdentityModel) -> Identity:
         actor_type=ActorType(model.actor_type),
         password_hash=PasswordHash(model.password_hash),
         status=IdentityStatus(model.status),
+        display_name=DisplayName(model.display_name),
         roles=_roles_from_json(model.roles),
         lock_metadata=lock_metadata,
         created_at=model.created_at,

@@ -30,6 +30,7 @@ class TestGetIdentityDetailsEndpoint:
                 "email": "details.lookup@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201
@@ -77,6 +78,7 @@ class TestGetIdentityDetailsEndpoint:
                 "email": "non.admin.lookup@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201

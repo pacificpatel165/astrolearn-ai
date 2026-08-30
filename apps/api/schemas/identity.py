@@ -33,12 +33,34 @@ class SelfServeRole(StrEnum):
 
 
 class RegisterIdentityRequestSchema(BaseModel):
-    """HTTP request body for POST /identities."""
+    """HTTP request body for POST /identities.
+
+    `display_name` (Session 3, Batch 16) is required, matching the
+    "Required at registration" design decision — `min_length=1` rejects
+    an empty string at the schema boundary with a 422 before the request
+    even reaches `RegisterIdentity`, which re-validates it for real via
+    `DisplayName.from_string()` (whitespace-only strings, for instance,
+    pass Pydantic's `min_length` check but not that one).
+    """
 
     email: EmailStr
     password: str = Field(min_length=1)
     actor_type: ActorType = ActorType.USER
+    display_name: str = Field(min_length=1, max_length=100)
     requested_role: SelfServeRole = SelfServeRole.STUDENT
+
+
+class ChangeDisplayNameRequestSchema(BaseModel):
+    """HTTP request body for both change-display-name endpoints
+    (POST /identities/me/change-display-name and
+    POST /identities/{identity_id}/change-display-name) — Session 3,
+    Batch 16. One shared schema, same reasoning as
+    `RoleActionRequestSchema`: both endpoints take the same input shape,
+    only the target identity (self vs. path id) and the authorization
+    gate differ.
+    """
+
+    display_name: str = Field(min_length=1, max_length=100)
 
 
 class AuthenticateIdentityRequestSchema(BaseModel):
@@ -138,6 +160,7 @@ class IdentityResponseSchema(BaseModel):
     status: str
     roles: list[str]
     created_at: datetime
+    display_name: str
 
     @classmethod
     def from_identity(cls, identity: Identity) -> IdentityResponseSchema:
@@ -149,6 +172,7 @@ class IdentityResponseSchema(BaseModel):
             status=identity.status.value,
             roles=sorted(role.name.value for role in identity.roles),
             created_at=identity.created_at,
+            display_name=str(identity.display_name),
         )
 
 
@@ -178,6 +202,7 @@ class PendingIdentityResponseSchema(BaseModel):
     status: str
     roles: list[str]
     created_at: datetime
+    display_name: str
 
     @classmethod
     def from_identity(cls, identity: Identity) -> PendingIdentityResponseSchema:
@@ -189,6 +214,7 @@ class PendingIdentityResponseSchema(BaseModel):
             status=identity.status.value,
             roles=sorted(role.name.value for role in identity.roles),
             created_at=identity.created_at,
+            display_name=str(identity.display_name),
         )
 
 
@@ -216,6 +242,7 @@ class AdminIdentityResponseSchema(BaseModel):
     status: str
     roles: list[str]
     created_at: datetime
+    display_name: str
 
     @classmethod
     def from_identity(cls, identity: Identity) -> AdminIdentityResponseSchema:
@@ -227,6 +254,7 @@ class AdminIdentityResponseSchema(BaseModel):
             status=identity.status.value,
             roles=sorted(role.name.value for role in identity.roles),
             created_at=identity.created_at,
+            display_name=str(identity.display_name),
         )
 
 

@@ -40,6 +40,11 @@ class IdentityModel(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     actor_type: Mapped[str] = mapped_column(String(20))
+    # Session 3, Batch 16. Not nullable: every row from this point on has
+    # a real display name — either supplied at registration or backfilled
+    # for pre-existing rows by migration 0013 (from the email's local
+    # part). `DisplayName.MAX_LENGTH` is 100, matching the value object.
+    display_name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(30))
     roles: Mapped[list[dict[str, Any]]] = mapped_column(JSON)

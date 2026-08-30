@@ -1203,17 +1203,137 @@ computation, one-row-per-topic, 100%/0% edge cases, empty). New
 assertion isn't polluted by other tests' attempts against shared
 topics like "Mars").
 
-With this, 3 of the 4 Analytics items confirmed at Session 3's kickoff
-are done (raw attempt list, pagination/sorting/filtering, chart). The
-Identity `name` field remains — the biggest of the four (touches
-Identity, not just Analytics: migration, registration form, `/me`
-page) — before moving on to Integration Domain or Deployment.
+With Batch 15, 3 of the 4 Analytics items confirmed at Session 3's
+kickoff were done (raw attempt list, pagination/sorting/filtering,
+chart). Batch 16 (below) closes the fourth and last.
 
-- **Identity has no `name` field.** Batch D's Admin Analytics table
-  identifies students by email only — there is no first/last name
-  anywhere on the `Identity` aggregate to show instead. Adding one is a
-  real, separate piece of work (migration, registration form, `/me`
-  page) — not scoped or started.
+**Batch 16 — ✅ done 2026-08-30.** Identity gains a `display_name`
+field — the last of the four Session 3 kickoff items, and the biggest:
+it touches the domain aggregate, persistence, three use-case-layer
+entry points, and three GUI surfaces, not just Analytics. Confirmed via
+two rounds of AskUserQuestion: required at registration (not optional),
+a single `display_name` field (not separate first/last name fields),
+editable from all three of the registration form, `/me` self-edit, and
+Admin-edit-any-identity.
+
+New `DisplayName` value object
+(`domains/identity/src/value_objects/display_name.py`) — a frozen
+dataclass with a validating `from_string` (non-empty after strip,
+`MAX_LENGTH = 100`) plus a deliberate non-validating `empty()` factory
+used *only* as `Identity.__init__`'s/`Identity.create()`'s constructor
+default. That default is the key design decision this batch made
+before writing any code: making `display_name` a true required
+constructor argument (matching "Required at registration" literally)
+would have broken every one of the ~20+ unrelated test fixtures across
+the codebase (Analytics, Assessment, `domains/identity` and
+`apps/identity` tests) that construct an `Identity` without one.
+Surfaced as a follow-up AskUserQuestion rather than either silently
+picking an approach or grinding through a 20-file diff; the resolution
+— default at the aggregate, enforce at the use-case/HTTP boundary — is
+the same shape `IdentityMustHaveAtLeastOneRoleError` uses elsewhere in
+this aggregate (an invariant checked at the door, not baked into every
+possible construction path). New `DisplayNameChanged` event and
+`Identity.change_display_name()` mirror `EmailChanged`/`change_email()`
+exactly — no domain service needed, unlike `change_password`, since
+there's no "must differ"/"must verify" rule for a display name.
+
+`RegisterIdentityRequest.display_name` is a required field (no
+default) — this is the one real place "display name is required" is
+actually enforced, via `DisplayName.from_string()` in
+`RegisterIdentity.execute()`. New `ChangeDisplayName` use case
+(`apps/identity/use_cases/change_display_name.py`), shaped like
+`ChangePassword` minus the domain service, shared by both new HTTP
+endpoints — access control lives at the HTTP layer, not the use case,
+matching this codebase's established convention for other dual-access
+use cases.
+
+Persistence: `IdentityModel.display_name` (`String(100)`, not
+nullable) plus `identity_mapper.py`'s three functions
+(`to_model`/`apply_to_model`/`to_domain`) updated the same way every
+other scalar field on this model already is. New migration
+`0013_add_display_name_to_identities.py`: add nullable, backfill every
+existing row from `split_part(email, '@', 1)` (so pre-existing
+identities get *some* real name instead of an empty string), then
+tighten to NOT NULL — three steps because, unlike a brand-new column
+with a fixed default, there was no single literal value that made sense
+for every existing row. `scripts/seed_admin.py` (a real production
+entry point, not a test fixture) now also requires `SEED_ADMIN_NAME`
+and passes a real `DisplayName.from_string(...)` — it deliberately
+does *not* rely on `Identity.create()`'s `DisplayName.empty()` default,
+since the seeded Admin is a real identity, not a throwaway.
+
+Two new endpoints in `apps/api/routers/identity.py`, sharing one
+`ChangeDisplayNameRequestSchema` body: `POST
+/identities/me/change-display-name` (self-service, resolves the target
+from the caller's own bearer token via `get_current_identity`, same
+pattern as `GET /me`) and `POST
+/identities/{identity_id}/change-display-name` (Admin-only,
+`require_admin`-gated). `RegisterIdentityRequestSchema`,
+`IdentityResponseSchema`, `PendingIdentityResponseSchema`, and
+`AdminIdentityResponseSchema` all gained a `display_name` field.
+
+**Disclosed fix, not folded in silently:** requiring `display_name` on
+`RegisterIdentityRequestSchema` broke every `apps/api/tests/*.py` file
+that registers a throwaway identity as a fixture for an unrelated
+endpoint test (analytics, conversation, documents, facts, assessment,
+roles, lock/unlock, list-all/list-pending, activate/deactivate, delete,
+authenticate, `/me`, change-password, register itself — 18 files, 48
+call sites) with a 422 it didn't have before. This is the HTTP-layer
+counterpart to the blast-radius question already asked and answered for
+the aggregate layer — expected fallout from the "required at the
+use-case/HTTP boundary" decision, not a new design fork — so it was
+fixed directly (a `"display_name"` key added to every affected
+registration payload) rather than re-litigated.
+
+GUI: `/register` gained a required "Display name" text field
+(alongside email/password/role). `/me` gained an inline edit (a
+"Display name: … [Edit]" row that swaps to an input + Save/Cancel,
+calling the new self-service endpoint and then refreshing the shared
+`current-identity` store so Nav and the page itself both pick up the
+new name without a full reload); the welcome heading now reads
+`display_name` (falling back to email only if empty, e.g. for
+pre-Batch-16 test fixtures). `/admin`'s identity table gained a
+"Display name" column with the same inline edit pattern per row, wired
+to the Admin-only endpoint.
+
+Tests: `test_change_display_name.py` (use-case level: changes the
+name, returns the event, no-op when unchanged, 404 for an unknown id,
+`InvalidDisplayNameError` for a blank name) and
+`test_change_display_name_endpoint.py` (self-service success, missing
+token 401, empty-name 422, Admin-changes-another success, non-admin
+403, unknown id 404). `test_register_identity.py` and every affected
+`apps/api/tests/*.py` file updated for the new required field.
+
+**Real gap this batch exposed in `apps/api/tests/conftest.py`'s
+`engine` fixture, not caused by this batch's own code:** that fixture
+calls `Base.metadata.create_all(db_engine)` against a persistent
+`astrolearn_test` database rather than running Alembic migrations (see
+the fixture's own Batch-18 docstring for why — speed, and not wanting a
+hermetic test suite to depend on migration state). `create_all()` only
+creates tables that don't exist yet; it never alters an existing
+table's columns. Every batch before this one only ever added *new*
+tables, so the gap never mattered. Batch 16 is the first to add a
+column to a table (`identities`) that already existed in the test
+database from prior runs, so `create_all()` silently kept the stale
+schema and every Postgres-backed `apps/api` test failed with
+`UndefinedColumn: identities.display_name`. Fixed by dropping the
+stale `astrolearn_test` database once (`docker compose exec db psql -U
+postgres -c "DROP DATABASE astrolearn_test;"`) so `create_all()` builds
+it fresh; not a code change, since the fixture's create-all approach is
+still the right call for speed. Worth remembering for the *next* batch
+that adds a column to an existing table — the fix will be the same
+drop-and-recreate, not a code change to the fixture itself, unless this
+keeps recurring, at which point migrating the fixture to run Alembic
+becomes worth reconsidering.
+
+- **Identity has a `display_name` field**, as of Batch 16
+  (2026-08-30) — required at registration, editable at `/me` and by an
+  Admin. Was: "Batch D's Admin Analytics table identifies students by
+  email only — there is no first/last name anywhere on the `Identity`
+  aggregate to show instead." Analytics itself still resolves and
+  displays `student_email`, not `display_name` — revisit whether the
+  Admin Analytics table should show the new field too, as a smaller
+  follow-up, not part of this batch's scope.
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;

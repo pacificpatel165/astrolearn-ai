@@ -84,7 +84,12 @@ def _login_a_fresh_student(client: TestClient, admin_token: str, *, email: str) 
     """
     register_response = client.post(
         "/identities",
-        json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+        json={
+            "email": email,
+            "password": _PASSWORD,
+            "actor_type": "USER",
+            "display_name": "Test User",
+        },
     )
     assert register_response.status_code == 201, register_response.text
     identity_id = register_response.json()["id"]

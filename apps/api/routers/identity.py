@@ -82,6 +82,7 @@ from apps.identity.composition import (
     build_activate_identity,
     build_assign_role,
     build_authenticate_identity,
+    build_change_display_name,
     build_change_password,
     build_deactivate_identity,
     build_delete_identity,
@@ -97,6 +98,7 @@ from apps.identity.use_cases import (
     ActivateIdentityRequest,
     AssignRoleRequest,
     AuthenticateIdentityRequest,
+    ChangeDisplayNameRequest,
     ChangePasswordRequest,
     DeactivateIdentityRequest,
     DeleteIdentityRequest,
@@ -117,6 +119,7 @@ from ..dependencies import (
 from ..schemas.identity import (
     AdminIdentityResponseSchema,
     AuthenticateIdentityRequestSchema,
+    ChangeDisplayNameRequestSchema,
     ChangePasswordRequestSchema,
     IdentityResponseSchema,
     LockIdentityRequestSchema,
@@ -156,6 +159,7 @@ def register_identity(
             email=body.email,
             password=body.password,
             actor_type=body.actor_type,
+            display_name=body.display_name,
             requested_role=body.requested_role,
         )
     )
@@ -257,6 +261,39 @@ def get_my_identity(
     endpoint to check.
     """
     return IdentityResponseSchema.from_identity(current_identity)
+
+
+@router.post(
+    "/me/change-display-name",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+def change_my_display_name(
+    body: ChangeDisplayNameRequestSchema,
+    current_identity: Identity = Depends(get_current_identity),
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Change the caller's own display name (Session 3, Batch 16).
+
+    Same self-resolution pattern as GET /me: no id in the path or body,
+    who's being changed comes entirely from the caller's own bearer
+    token via `get_current_identity`. Registered before
+    POST /identities/{identity_id}/change-display-name (below) for the
+    same static-before-dynamic reason GET /me precedes
+    GET /{identity_id} — "me" would never match the `UUID`-typed path
+    param anyway, but this keeps route ordering unambiguous by
+    convention.
+    """
+    use_case = build_change_display_name(session)
+
+    result = use_case.execute(
+        ChangeDisplayNameRequest(
+            identity_id=str(current_identity.id),
+            display_name=body.display_name,
+        )
+    )
+
+    return IdentityResponseSchema.from_identity(result.identity)
 
 
 @router.get(
@@ -561,6 +598,42 @@ def change_password(
             identity_id=str(identity_id),
             current_password=body.current_password,
             new_password=body.new_password,
+        )
+    )
+
+    return IdentityResponseSchema.from_identity(result.identity)
+
+
+@router.post(
+    "/{identity_id}/change-display-name",
+    response_model=IdentityResponseSchema,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+def change_identity_display_name(
+    identity_id: UUID,
+    body: ChangeDisplayNameRequestSchema,
+    session: Session = Depends(get_db_session),
+) -> IdentityResponseSchema:
+    """Change any Identity's display name by id (Session 3, Batch 16).
+
+    Admin-only counterpart to POST /identities/me/change-display-name
+    above — same `ChangeDisplayName` use case, same
+    `ChangeDisplayNameRequestSchema` body, the only difference is where
+    the target identity_id comes from (the path, not the caller's own
+    token) and that `require_admin` gates it. This is a stricter access
+    model than change-password's (deliberately left open to any caller
+    who knows the current password, see this module's own docstring) —
+    there's no equivalent "proof of ownership" a display-name change can
+    require, so an Admin doing it on someone else's behalf is gated
+    instead of left open.
+    """
+    use_case = build_change_display_name(session)
+
+    result = use_case.execute(
+        ChangeDisplayNameRequest(
+            identity_id=str(identity_id),
+            display_name=body.display_name,
         )
     )
 

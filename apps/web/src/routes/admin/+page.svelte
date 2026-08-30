@@ -32,6 +32,7 @@
 		status: string;
 		roles: string[];
 		created_at: string;
+		display_name: string;
 	};
 
 	type CatalogRole = {
@@ -52,6 +53,15 @@
 	// dropdown — keyed by identity id, since every row has its own
 	// independent selection.
 	let selectedRoleByIdentity = $state<Record<string, string>>({});
+
+	// Session 3, Batch 16: which row (if any) has its display-name field
+	// open for editing, plus that row's in-progress input value — same
+	// "at most one thing happening at a time" shape `busyId` already
+	// uses for row actions, kept separate since editing a name and
+	// running a role/reactivate/delete action aren't mutually exclusive
+	// states worth conflating.
+	let editingNameId = $state<string | null>(null);
+	let displayNameInput = $state('');
 
 	async function loadIdentities() {
 		errorMessage = null;
@@ -152,6 +162,33 @@
 		}
 	}
 
+	function startEditingName(identity: AdminIdentity) {
+		editingNameId = identity.id;
+		displayNameInput = identity.display_name;
+	}
+
+	function cancelEditingName() {
+		editingNameId = null;
+	}
+
+	async function handleSaveDisplayName(id: string) {
+		busyId = id;
+
+		try {
+			const updated = await authedFetch<AdminIdentity>(`/identities/${id}/change-display-name`, {
+				method: 'POST',
+				body: JSON.stringify({ display_name: displayNameInput })
+			});
+			updateRow(updated);
+			editingNameId = null;
+		} catch (error) {
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Could not change that display name.';
+		} finally {
+			busyId = null;
+		}
+	}
+
 	async function handleRevokeRole(id: string, roleName: string) {
 		busyId = id;
 
@@ -198,6 +235,7 @@
 			<table class="table">
 				<thead>
 					<tr>
+						<th>Display name</th>
 						<th>Email</th>
 						<th>Actor type</th>
 						<th>Status</th>
@@ -209,6 +247,45 @@
 				<tbody>
 					{#each identities as identity (identity.id)}
 						<tr>
+							<td>
+								{#if editingNameId === identity.id}
+									<span class="row">
+										<input
+											type="text"
+											bind:value={displayNameInput}
+											maxlength="100"
+											disabled={busyId === identity.id}
+										/>
+										<button
+											type="button"
+											class="btn btn-sm"
+											onclick={() => handleSaveDisplayName(identity.id)}
+											disabled={busyId === identity.id || !displayNameInput}
+										>
+											{busyId === identity.id ? 'Working…' : 'Save'}
+										</button>
+										<button
+											type="button"
+											class="btn btn-secondary btn-sm"
+											onclick={cancelEditingName}
+											disabled={busyId === identity.id}
+										>
+											Cancel
+										</button>
+									</span>
+								{:else}
+									<span class="row">
+										{identity.display_name}
+										<button
+											type="button"
+											class="btn btn-secondary btn-sm"
+											onclick={() => startEditingName(identity)}
+										>
+											Edit
+										</button>
+									</span>
+								{/if}
+							</td>
 							<td>{identity.email}</td>
 							<td>{identity.actor_type}</td>
 							<td>

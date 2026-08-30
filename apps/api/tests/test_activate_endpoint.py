@@ -31,6 +31,7 @@ class TestActivateEndpoint:
                 "email": "to.activate@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201
@@ -82,6 +83,7 @@ class TestActivateEndpointAuthorization:
                 "email": "non.admin.activator@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201

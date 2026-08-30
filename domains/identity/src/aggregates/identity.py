@@ -7,6 +7,7 @@ from typing import Final
 
 from domains.identity.src.entities.role import Role
 from domains.identity.src.events import (
+    DisplayNameChanged,
     DomainEvent,
     EmailChanged,
     IdentityActivated,
@@ -24,12 +25,22 @@ from domains.identity.src.exceptions import (
 )
 from domains.identity.src.value_objects import (
     ActorType,
+    DisplayName,
     Email,
     IdentityId,
     IdentityStatus,
     LockMetadata,
     PasswordHash,
 )
+
+# Ruff B008: a default-argument expression can't call a function directly
+# (a fresh call on every invocation would be surprising for a *mutable*
+# default; here `DisplayName` is frozen, so it's actually harmless, but
+# the lint doesn't know that). Computed once, at import time, and reused
+# as the shared default for both `__init__` and `create()` below —
+# `DisplayName.empty()`'s own docstring explains what this value means
+# and why it's safe to share across every caller that doesn't pass one.
+_DEFAULT_DISPLAY_NAME: Final = DisplayName.empty()
 
 
 class Identity:
@@ -38,6 +49,7 @@ class Identity:
     __slots__: Final = (
         "_actor_type",
         "_created_at",
+        "_display_name",
         "_domain_events",
         "_email",
         "_id",
@@ -64,8 +76,17 @@ class Identity:
         updated_at: datetime | None,
         last_login_at: datetime | None,
         version: int,
+        display_name: DisplayName = _DEFAULT_DISPLAY_NAME,
     ) -> None:
-        """Initialize an existing Identity."""
+        """Initialize an existing Identity.
+
+        `display_name` defaults to `DisplayName.empty()` — see that
+        factory's own docstring (Session 3, Batch 16) for why: the real
+        "must be non-empty" rule is enforced by `RegisterIdentity`/
+        `RegisterIdentityRequestSchema` for actual registrations, not
+        here, so every pre-existing test fixture across the codebase
+        that constructs an `Identity` keeps working unchanged.
+        """
 
         if not roles:
             raise IdentityMustHaveAtLeastOneRoleError(
@@ -85,6 +106,7 @@ class Identity:
         self._updated_at = updated_at
         self._last_login_at = last_login_at
         self._version = version
+        self._display_name = display_name
         self._domain_events: list[DomainEvent] = []
 
     @classmethod
@@ -95,6 +117,7 @@ class Identity:
         actor_type: ActorType,
         password_hash: PasswordHash,
         roles: set[Role],
+        display_name: DisplayName = _DEFAULT_DISPLAY_NAME,
     ) -> Identity:
         """Create a new Identity."""
 
@@ -110,6 +133,7 @@ class Identity:
             updated_at=None,
             last_login_at=None,
             version=1,
+            display_name=display_name,
         )
 
         identity._record_event(
@@ -135,6 +159,14 @@ class Identity:
     def email(self) -> Email:
         """Return email."""
         return self._email
+
+    @property
+    def display_name(self) -> DisplayName:
+        """Return display name — may be `DisplayName.empty()` for an
+        Identity constructed without one (test fixtures, mainly; every
+        real registration since Batch 16 supplies a real one).
+        """
+        return self._display_name
 
     @property
     def actor_type(self) -> ActorType:
@@ -356,6 +388,27 @@ class Identity:
         self._email = email
         self._touch()
         self._record_event(EmailChanged(identity_id=self._id, new_email=email))
+
+    def change_display_name(
+        self,
+        display_name: DisplayName,
+    ) -> None:
+        """Change the identity's display name.
+
+        Session 3, Batch 16. Same shape as `change_email` — a plain
+        attribute swap plus an event, no domain service needed (unlike
+        `change_password`, there's no "must differ from current" or
+        "must verify current" rule for a display name).
+        """
+
+        if self._display_name == display_name:
+            return
+
+        self._display_name = display_name
+        self._touch()
+        self._record_event(
+            DisplayNameChanged(identity_id=self._id, new_display_name=display_name)
+        )
 
     def change_password(
         self,

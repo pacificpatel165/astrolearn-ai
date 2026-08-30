@@ -26,6 +26,7 @@ from domains.identity.src.services import EmailUniquenessChecker
 from domains.identity.src.value_objects import (
     ActorType,
     Description,
+    DisplayName,
     Email,
     PlainPassword,
     RoleName,
@@ -54,11 +55,20 @@ class RegisterIdentityRequest:
     got before this field existed — so no existing call site breaks by
     omitting it. Must be one of SELF_SERVE_ROLES; anything else
     (including "Admin") raises RoleNotEligibleForSelfRegistrationError.
+
+    `display_name` (Session 3, Batch 16) has no default and is always
+    validated via `DisplayName.from_string` in `execute()` — this is
+    the one real entry point (alongside `scripts/seed_admin.py`) where
+    "display name is required" is actually enforced; `Identity.create()`
+    itself still tolerates a missing one (`DisplayName.empty()`) so
+    every unrelated test fixture in the codebase keeps working. See
+    `DisplayName.empty()`'s own docstring for the full reasoning.
     """
 
     email: str
     password: str
     actor_type: ActorType
+    display_name: str
     requested_role: str = "Student"
 
 
@@ -152,11 +162,14 @@ class RegisterIdentity:
             )
             self._role_repository.save(requested_role)
 
+        display_name = DisplayName.from_string(request.display_name)
+
         identity = Identity.create(
             email=email,
             actor_type=request.actor_type,
             password_hash=password_hash,
             roles={requested_role},
+            display_name=display_name,
         )
 
         self._repository.save(identity)

@@ -25,6 +25,7 @@ class TestRegisterEndpoint:
                 "email": "api.learner@example.com",
                 "password": "a-strong-password",
                 "actor_type": "USER",
+                "display_name": "Api Learner",
             },
         )
 
@@ -42,6 +43,7 @@ class TestRegisterEndpoint:
             "email": "duplicate.learner@example.com",
             "password": "a-strong-password",
             "actor_type": "USER",
+            "display_name": "Duplicate Learner",
         }
 
         first = client.post("/identities", json=payload)
@@ -59,6 +61,7 @@ class TestRegisterEndpoint:
                 "email": "weak.password@example.com",
                 "password": "short",
                 "actor_type": "USER",
+                "display_name": "Weak Password",
             },
         )
 
@@ -90,6 +93,7 @@ class TestRequestedRole:
                 "email": "default.role@example.com",
                 "password": "a-strong-password",
                 "actor_type": "USER",
+                "display_name": "Default Role",
             },
         )
 
@@ -106,6 +110,7 @@ class TestRequestedRole:
                     "email": email,
                     "password": "a-strong-password",
                     "actor_type": "USER",
+                    "display_name": "Role Tester",
                     "requested_role": role,
                 },
             )
@@ -120,6 +125,7 @@ class TestRequestedRole:
                 "email": "aspiring.admin@example.com",
                 "password": "a-strong-password",
                 "actor_type": "USER",
+                "display_name": "Aspiring Admin",
                 "requested_role": "Admin",
             },
         )
@@ -133,6 +139,7 @@ class TestRequestedRole:
                 "email": "nonsense.role@example.com",
                 "password": "a-strong-password",
                 "actor_type": "USER",
+                "display_name": "Nonsense Role",
                 "requested_role": "Astronaut",
             },
         )

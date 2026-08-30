@@ -22,9 +22,16 @@
 #
 # Requires a reachable Postgres with the schema already migrated:
 #   uv run alembic upgrade head
+#
+# Session 3, Batch 16: also reads SEED_ADMIN_NAME. This script is a real
+# production entry point, not a test fixture, so it supplies a genuine
+# DisplayName via DisplayName.from_string() rather than relying on
+# Identity.create()'s DisplayName.empty() default (that default exists
+# only so unrelated test fixtures keep working — see DisplayName.empty()'s
+# own docstring).
 # -----------------------------------------------------------------------
 # SEED_ADMIN_EMAIL=admin@example.com SEED_ADMIN_PASSWORD=... \
-#   uv run python -m scripts.seed_admin
+#   SEED_ADMIN_NAME="Admin" uv run python -m scripts.seed_admin
 # -----------------------------------------------------------------------
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ from domains.identity.src.entities.role import Role
 from domains.identity.src.value_objects import (
     ActorType,
     Description,
+    DisplayName,
     Email,
     RoleName,
 )
@@ -52,11 +60,12 @@ def seed_admin() -> None:
 
     admin_email = os.environ.get("SEED_ADMIN_EMAIL")
     admin_password = os.environ.get("SEED_ADMIN_PASSWORD")
+    admin_name = os.environ.get("SEED_ADMIN_NAME")
 
-    if not admin_email or not admin_password:
+    if not admin_email or not admin_password or not admin_name:
         print(
-            "SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must both be set "
-            "in the environment. Nothing was created.",
+            "SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, and SEED_ADMIN_NAME "
+            "must all be set in the environment. Nothing was created.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -87,6 +96,7 @@ def seed_admin() -> None:
             actor_type=ActorType.USER,
             password_hash=password_hasher.hash(admin_password),
             roles={admin_role},
+            display_name=DisplayName.from_string(admin_name),
         )
         identity.activate()
 

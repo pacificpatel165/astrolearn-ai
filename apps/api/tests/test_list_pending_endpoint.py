@@ -27,6 +27,7 @@ class TestListPendingEndpoint:
                 "email": "waiting.for.review@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
                 "requested_role": "Teacher",
             },
         )
@@ -39,6 +40,7 @@ class TestListPendingEndpoint:
                 "email": "already.active@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert active_response.status_code == 201
@@ -67,6 +69,7 @@ class TestListPendingEndpoint:
                 "email": "role.visibility@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
                 "requested_role": "Parent",
             },
         )
@@ -95,6 +98,7 @@ class TestListPendingEndpoint:
                 "email": "non.admin.viewer@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201

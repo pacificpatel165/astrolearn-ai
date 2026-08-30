@@ -22,7 +22,12 @@ _PASSWORD = "a-strong-password"
 def _register_and_activate(client: TestClient, email: str, admin_token: str) -> None:
     register_response = client.post(
         "/identities",
-        json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+        json={
+            "email": email,
+            "password": _PASSWORD,
+            "actor_type": "USER",
+            "display_name": "Test User",
+        },
     )
     assert register_response.status_code == 201
     identity_id = register_response.json()["id"]
@@ -103,7 +108,12 @@ class TestAuthenticateEndpoint:
         email = "pending.learner@example.com"
         register_response = client.post(
             "/identities",
-            json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+            json={
+                "email": email,
+                "password": _PASSWORD,
+                "actor_type": "USER",
+                "display_name": "Test User",
+            },
         )
         assert register_response.status_code == 201
         assert register_response.json()["status"] == "PENDING_VERIFICATION"

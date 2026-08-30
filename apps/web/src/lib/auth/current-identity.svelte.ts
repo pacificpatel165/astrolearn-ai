@@ -25,6 +25,7 @@ export type CurrentIdentity = {
 	status: string;
 	roles: string[];
 	created_at: string;
+	display_name: string;
 };
 
 let identity = $state<CurrentIdentity | null>(null);

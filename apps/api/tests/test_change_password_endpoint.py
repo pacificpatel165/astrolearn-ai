@@ -21,7 +21,12 @@ _PASSWORD = "a-strong-password"
 def _register(client: TestClient, email: str) -> str:
     response = client.post(
         "/identities",
-        json={"email": email, "password": _PASSWORD, "actor_type": "USER"},
+        json={
+            "email": email,
+            "password": _PASSWORD,
+            "actor_type": "USER",
+            "display_name": "Test User",
+        },
     )
     assert response.status_code == 201
     identity_id: str = response.json()["id"]

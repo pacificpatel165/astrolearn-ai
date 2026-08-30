@@ -33,6 +33,7 @@ from .use_cases import (
     ActivateIdentity,
     AssignRole,
     AuthenticateIdentity,
+    ChangeDisplayName,
     ChangePassword,
     DeactivateIdentity,
     DeleteIdentity,
@@ -115,6 +116,19 @@ def build_change_password(session: Session) -> ChangePassword:
         repository=repository,
         password_change_service=password_change_service,
     )
+
+
+def build_change_display_name(session: Session) -> ChangeDisplayName:
+    """Wire a fully real ChangeDisplayName use case for one unit of work.
+
+    Session 3, Batch 16. Simplest shape again (just the repository) —
+    unlike `build_change_password`, there's no domain service to wire in,
+    since `Identity.change_display_name()` needs no policy check beyond
+    what `DisplayName.from_string()` already enforces.
+    """
+    repository = SqlAlchemyIdentityRepository(session)
+
+    return ChangeDisplayName(repository=repository)
 
 
 def build_lock_identity(session: Session) -> LockIdentity:

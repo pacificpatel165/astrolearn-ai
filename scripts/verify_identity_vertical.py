@@ -77,7 +77,10 @@ def verify() -> None:
         register = build_register_identity(session)
         registered = register.execute(
             RegisterIdentityRequest(
-                email=email, password=_PASSWORD, actor_type=ActorType.USER
+                email=email,
+                password=_PASSWORD,
+                actor_type=ActorType.USER,
+                display_name="Verify Script",
             )
         )
         print(f"1. Registered:   {registered.identity!r}")

@@ -26,6 +26,7 @@ class TestListAllIdentitiesEndpoint:
                 "email": "still.waiting.overall@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
                 "requested_role": "Teacher",
             },
         )
@@ -38,6 +39,7 @@ class TestListAllIdentitiesEndpoint:
                 "email": "already.active.overall@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert active_response.status_code == 201
@@ -53,6 +55,7 @@ class TestListAllIdentitiesEndpoint:
                 "email": "rejected.overall@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert rejected_response.status_code == 201
@@ -84,6 +87,7 @@ class TestListAllIdentitiesEndpoint:
                 "email": "role.and.status.visibility@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
                 "requested_role": "Parent",
             },
         )
@@ -111,6 +115,7 @@ class TestListAllIdentitiesEndpoint:
                 "email": "non.admin.overall.viewer@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201

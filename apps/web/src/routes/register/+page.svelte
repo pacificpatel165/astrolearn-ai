@@ -25,6 +25,7 @@
 
 	let email = $state('');
 	let password = $state('');
+	let displayName = $state('');
 	let requestedRole = $state<(typeof SELF_SERVE_ROLES)[number]>('Student');
 	let errorMessage = $state<string | null>(null);
 	let submitting = $state(false);
@@ -40,7 +41,12 @@
 			// redirecting; nothing here needs to render the result.
 			await apiFetch<unknown>('/identities', {
 				method: 'POST',
-				body: JSON.stringify({ email, password, requested_role: requestedRole })
+				body: JSON.stringify({
+					email,
+					password,
+					display_name: displayName,
+					requested_role: requestedRole
+				})
 			});
 
 			// Not auto-logged-in: every self-registered identity lands in
@@ -87,6 +93,18 @@
 					bind:value={password}
 					required
 					autocomplete="new-password"
+				/>
+			</div>
+
+			<div class="field">
+				<label for="display-name">Display name</label>
+				<input
+					id="display-name"
+					type="text"
+					bind:value={displayName}
+					required
+					maxlength="100"
+					autocomplete="name"
 				/>
 			</div>
 

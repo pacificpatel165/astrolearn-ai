@@ -18,6 +18,7 @@ from .identity_exceptions import (
     RoleNotFoundError,
 )
 from .invalid_description_error import InvalidDescriptionError
+from .invalid_display_name import InvalidDisplayNameError
 from .invalid_email import InvalidEmailError
 from .invalid_identity_id import InvalidIdentityIdError
 from .invalid_password_hash import InvalidPasswordHashError
@@ -34,6 +35,7 @@ __all__ = [
     "IdentityNotFoundError",
     "InvalidCredentialsError",
     "InvalidDescriptionError",
+    "InvalidDisplayNameError",
     "InvalidEmailError",
     "InvalidIdentityIdError",
     "InvalidIdentityStateError",

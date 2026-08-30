@@ -28,6 +28,7 @@ class TestDeactivateEndpoint:
                 "email": "to.deactivate@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201
@@ -53,6 +54,7 @@ class TestDeactivateEndpoint:
                 "email": "pending.to.deactivate@example.com",
                 "password": _PASSWORD,
                 "actor_type": "USER",
+                "display_name": "Test User",
             },
         )
         assert register_response.status_code == 201

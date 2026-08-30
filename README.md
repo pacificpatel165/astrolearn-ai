@@ -93,6 +93,7 @@ docker compose exec api uv run alembic upgrade head
 
 ```bash
 docker compose exec -e SEED_ADMIN_EMAIL=admin@example.com -e SEED_ADMIN_PASSWORD=change-me \
+  -e SEED_ADMIN_NAME=Admin \
   api uv run python -m scripts.seed_admin
 ```
 

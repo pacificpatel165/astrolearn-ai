@@ -66,6 +66,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -79,6 +80,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -93,6 +95,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -104,6 +107,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -117,6 +121,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -132,6 +137,7 @@ class TestRegisterIdentity:
                 email=f"{requested_role.lower()}@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
                 requested_role=requested_role,
             )
         )
@@ -148,6 +154,7 @@ class TestRegisterIdentity:
                     email="aspiring.admin@example.com",
                     password="correct horse battery staple",
                     actor_type=ActorType.USER,
+                    display_name="Test Student",
                     requested_role="Admin",
                 )
             )
@@ -161,6 +168,7 @@ class TestRegisterIdentity:
                     email="nonsense.role@example.com",
                     password="correct horse battery staple",
                     actor_type=ActorType.USER,
+                    display_name="Test Student",
                     requested_role="Astronaut",
                 )
             )
@@ -171,6 +179,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -185,6 +194,7 @@ class TestRegisterIdentity:
                 email="student@example.com",
                 password="first-password",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -194,6 +204,7 @@ class TestRegisterIdentity:
                     email="student@example.com",
                     password="second-password",
                     actor_type=ActorType.USER,
+                    display_name="Test Student",
                 )
             )
 
@@ -204,6 +215,7 @@ class TestRegisterIdentity:
                     email="student@example.com",
                     password="short",
                     actor_type=ActorType.USER,
+                    display_name="Test Student",
                 )
             )
 
@@ -220,6 +232,7 @@ class TestRegisterIdentity:
                 email="first.student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
                 requested_role="Student",
             )
         )
@@ -228,6 +241,7 @@ class TestRegisterIdentity:
                 email="second.student@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
                 requested_role="Student",
             )
         )
@@ -247,6 +261,7 @@ class TestRegisterIdentity:
                 email="seeds.the.catalog@example.com",
                 password="correct horse battery staple",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
                 requested_role="Teacher",
             )
         )
@@ -261,6 +276,7 @@ class TestRegisterIdentity:
                 email="student-one@example.com",
                 password="first-password",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 
@@ -270,6 +286,7 @@ class TestRegisterIdentity:
                 email="student-two@example.com",
                 password="second-password",
                 actor_type=ActorType.USER,
+                display_name="Test Student",
             )
         )
 

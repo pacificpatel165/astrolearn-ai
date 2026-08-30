@@ -17,6 +17,11 @@ from .authenticate_identity import (
     AuthenticateIdentityRequest,
     AuthenticateIdentityResult,
 )
+from .change_display_name import (
+    ChangeDisplayName,
+    ChangeDisplayNameRequest,
+    ChangeDisplayNameResult,
+)
 from .change_password import (
     ChangePassword,
     ChangePasswordRequest,
@@ -76,6 +81,9 @@ __all__ = [
     "AuthenticateIdentity",
     "AuthenticateIdentityRequest",
     "AuthenticateIdentityResult",
+    "ChangeDisplayName",
+    "ChangeDisplayNameRequest",
+    "ChangeDisplayNameResult",
     "ChangePassword",
     "ChangePasswordRequest",
     "ChangePasswordResult",
