@@ -13,29 +13,65 @@ composition-root level only (see `apps/analytics/composition.py`'s own
 docstring), with no HTTP path reaching it. Confirmed via AskUserQuestion
 (2026-08-26) that the raw list should resolve each `learner_id` to a
 display email, the same way Batch D's `GetAllStudentsProgress` already
-does for its grouped rollup — an Admin-facing attempt table is more
-useful with an email than an opaque id, and it keeps the two Admin
-Analytics reads consistent with each other. This is the one behavior
-change in this batch: the use case now takes `ListAllIdentities` as a
-second dependency, and returns a flattened `QuizAttemptRecord` (attempt
-fields + `student_email`) instead of the raw `QuizAttempt` aggregate.
+does for its grouped rollup. The use case takes `ListAllIdentities` as
+a second dependency, and returns a flattened `QuizAttemptRecord`
+(attempt fields + `student_email`) instead of the raw `QuizAttempt`
+aggregate.
+
+Session 3, Batch 14: pagination/sorting/filtering, confirmed via
+AskUserQuestion (2026-08-26) — same query-shape decisions as
+`GetAllStudentsProgress`, but simpler here since each row already *is*
+one paging unit (no grouping to worry about splitting across pages).
+Default sort is `completed_at` descending — most-recent-first is the
+natural default for a raw attempt log, unlike the students-progress
+rollup's alphabetical-by-email default.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import ceil
+from typing import Literal
 
 from apps.identity.use_cases import ListAllIdentities
 from domains.analytics.src.repositories import QuizAttemptRepository
+
+_SortField = Literal["completed_at", "student_email", "topic", "score_percentage"]
+_SortDirection = Literal["asc", "desc"]
+
+
+@dataclass(frozen=True, slots=True)
+class ListAllQuizAttemptsRequest:
+    """Input for the List All Quiz Attempts use case.
+
+    Attributes:
+        topic: If given, only attempts for this exact topic are included.
+        student_email: If given, a case-insensitive substring match
+            against each attempt's resolved student email.
+        passed: If given, only attempts whose `passed` flag matches.
+        sort_by: Which field orders the attempts.
+        sort_dir: "asc" or "desc".
+        page: 1-indexed. A page past the end returns an empty
+            `attempts` list, not an error.
+        page_size: How many attempts per page.
+    """
+
+    topic: str | None = None
+    student_email: str | None = None
+    passed: bool | None = None
+    sort_by: _SortField = "completed_at"
+    sort_dir: _SortDirection = "desc"
+    page: int = 1
+    page_size: int = 20
 
 
 @dataclass(frozen=True, slots=True)
 class QuizAttemptRecord:
     """One recorded QuizAttempt, flattened for display, with the
     learner's display email attached — same "attach an email, don't
-    make the caller resolve it" shape `StudentTopicProgress` already
-    established for the grouped rollup.
+    make the caller resolve it" shape `StudentTopicRollup`'s enclosing
+    `StudentProgressGroup` already establishes for the grouped rollup.
     """
 
     id: str
@@ -55,6 +91,10 @@ class ListAllQuizAttemptsResult:
     """Output for the List All Quiz Attempts use case."""
 
     attempts: list[QuizAttemptRecord]
+    page: int
+    page_size: int
+    total_items: int
+    total_pages: int
 
 
 class ListAllQuizAttempts:
@@ -72,9 +112,11 @@ class ListAllQuizAttempts:
         self._repository = repository
         self._list_all_identities = list_all_identities
 
-    def execute(self) -> ListAllQuizAttemptsResult:
+    def execute(
+        self, request: ListAllQuizAttemptsRequest | None = None
+    ) -> ListAllQuizAttemptsResult:
         """Return every QuizAttempt across every learner, each with its
-        learner's display email attached.
+        learner's display email attached, filtered/sorted/paged.
 
         Same fallback `GetAllStudentsProgress` uses for a `learner_id`
         with no matching Identity (e.g. deleted after the attempt was
@@ -82,6 +124,7 @@ class ListAllQuizAttempts:
         raising — a stale email is still useful to an Admin, an
         unhandled exception isn't.
         """
+        request = request or ListAllQuizAttemptsRequest()
         attempts = self._repository.find_all()
 
         identities = self._list_all_identities.execute().identities
@@ -107,4 +150,34 @@ class ListAllQuizAttempts:
             for attempt in attempts
         ]
 
-        return ListAllQuizAttemptsResult(attempts=records)
+        if request.topic is not None:
+            records = [record for record in records if record.topic == request.topic]
+        if request.passed is not None:
+            records = [record for record in records if record.passed == request.passed]
+        if request.student_email is not None:
+            needle = request.student_email.lower()
+            records = [
+                record for record in records if needle in record.student_email.lower()
+            ]
+
+        def _sort_key(record: QuizAttemptRecord) -> str | float | datetime:
+            if request.sort_by == "student_email":
+                return record.student_email.lower()
+            if request.sort_by == "topic":
+                return record.topic.lower()
+            return getattr(record, request.sort_by)
+
+        records.sort(key=_sort_key, reverse=(request.sort_dir == "desc"))
+
+        total_items = len(records)
+        total_pages = ceil(total_items / request.page_size) if total_items else 0
+        start = (request.page - 1) * request.page_size
+        page_records = records[start : start + request.page_size]
+
+        return ListAllQuizAttemptsResult(
+            attempts=page_records,
+            page=request.page,
+            page_size=request.page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+        )

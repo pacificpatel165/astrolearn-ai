@@ -4,8 +4,10 @@ ListAllQuizAttempts, GetMyProgressByTopic, GetAllStudentsProgress.
 
 from .get_all_students_progress import (
     GetAllStudentsProgress,
+    GetAllStudentsProgressRequest,
     GetAllStudentsProgressResult,
-    StudentTopicProgress,
+    StudentProgressGroup,
+    StudentTopicRollup,
 )
 from .get_my_progress_by_topic import (
     GetMyProgressByTopic,
@@ -15,6 +17,7 @@ from .get_my_progress_by_topic import (
 )
 from .list_all_quiz_attempts import (
     ListAllQuizAttempts,
+    ListAllQuizAttemptsRequest,
     ListAllQuizAttemptsResult,
     QuizAttemptRecord,
 )
@@ -31,11 +34,13 @@ from .record_quiz_attempt import (
 
 __all__ = [
     "GetAllStudentsProgress",
+    "GetAllStudentsProgressRequest",
     "GetAllStudentsProgressResult",
     "GetMyProgressByTopic",
     "GetMyProgressByTopicRequest",
     "GetMyProgressByTopicResult",
     "ListAllQuizAttempts",
+    "ListAllQuizAttemptsRequest",
     "ListAllQuizAttemptsResult",
     "ListMyQuizAttempts",
     "ListMyQuizAttemptsRequest",
@@ -44,6 +49,7 @@ __all__ = [
     "RecordQuizAttempt",
     "RecordQuizAttemptRequest",
     "RecordQuizAttemptResult",
-    "StudentTopicProgress",
+    "StudentProgressGroup",
+    "StudentTopicRollup",
     "TopicProgress",
 ]

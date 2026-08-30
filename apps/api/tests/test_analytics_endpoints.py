@@ -182,6 +182,180 @@ class TestGetMyProgressEndpoint:
         assert response.json()["topics"] == []
 
 
+class TestGetAllStudentsProgressPagingFilterSort:
+    """Session 3, Batch 14: pagination/filtering/sorting on
+    GET /analytics/students-progress, which pages by student.
+    """
+
+    def test_topic_filter_narrows_the_result(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="progress.filter.topic@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Jupiter", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/students-progress",
+            params={"topic": "Mars", "student_email": "progress.filter.topic"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        groups = response.json()["students"]
+        assert len(groups) == 1
+        assert [topic["topic"] for topic in groups[0]["topics"]] == ["Mars"]
+
+    def test_student_email_filter_narrows_the_result(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="progress.filter.email@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/students-progress",
+            params={"student_email": "progress.filter.email"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        emails = {group["student_email"] for group in response.json()["students"]}
+        assert emails == {"progress.filter.email@example.com"}
+
+    def test_page_size_limits_results_and_reports_totals(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        first_student = _login_a_fresh_student(
+            client, admin_token, email="progress.page.first@example.com"
+        )
+        second_student = _login_a_fresh_student(
+            client, admin_token, email="progress.page.second@example.com"
+        )
+        _record_attempt(
+            client, first_student, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, second_student, topic="Mars", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/students-progress",
+            params={
+                "student_email": "progress.page.",
+                "page": 1,
+                "page_size": 1,
+            },
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["students"]) == 1
+        assert body["page"] == 1
+        assert body["page_size"] == 1
+        assert body["total_items"] == 2
+        assert body["total_pages"] == 2
+
+    def test_invalid_sort_by_returns_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/analytics/students-progress",
+            params={"sort_by": "not-a-real-field"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+    def test_page_size_above_the_maximum_returns_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/analytics/students-progress",
+            params={"page_size": 1000},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+
+class TestListAllQuizAttemptsPagingFilterSort:
+    """Session 3, Batch 14: pagination/filtering/sorting on
+    GET /analytics/quiz-attempts, which pages by row.
+    """
+
+    def test_passed_filter_narrows_the_result(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="attempts.filter.passed@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=1
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts",
+            params={"student_email": "attempts.filter.passed", "passed": "false"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        rows = response.json()["attempts"]
+        assert len(rows) == 1
+        assert rows[0]["passed"] is False
+
+    def test_page_size_limits_results_and_reports_totals(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="attempts.page@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, student_token, topic="Jupiter", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts",
+            params={"student_email": "attempts.page", "page": 1, "page_size": 1},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["attempts"]) == 1
+        assert body["page"] == 1
+        assert body["page_size"] == 1
+        assert body["total_items"] == 2
+        assert body["total_pages"] == 2
+
+    def test_invalid_sort_by_returns_422(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        response = client.get(
+            "/analytics/quiz-attempts",
+            params={"sort_by": "not-a-real-field"},
+            headers=_admin_headers(admin_token),
+        )
+
+        assert response.status_code == 422
+
+
 class TestListAllQuizAttemptsEndpoint:
     def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
         response = client.get("/analytics/quiz-attempts")
@@ -269,16 +443,18 @@ class TestGetAllStudentsProgressEndpoint:
         )
 
         assert response.status_code == 200, response.text
-        rows = [
-            row
-            for row in response.json()["students"]
-            if row["student_email"] == "students.progress.admin_view@example.com"
+        groups = [
+            group
+            for group in response.json()["students"]
+            if group["student_email"] == "students.progress.admin_view@example.com"
         ]
-        assert len(rows) == 1
-        assert rows[0]["topic"] == "Mars"
-        assert rows[0]["attempted"] == 2
-        assert rows[0]["passed"] == 1
-        assert rows[0]["failed"] == 1
+        assert len(groups) == 1
+        group = groups[0]
+        assert group["total_attempted"] == 2
+        assert group["total_passed"] == 1
+        assert group["total_failed"] == 1
+        assert [topic["topic"] for topic in group["topics"]] == ["Mars"]
+        assert group["topics"][0]["attempted"] == 2
 
     def test_groups_recorded_attempts_by_topic(
         self, client: TestClient, admin_token: str

@@ -16,7 +16,8 @@ if TYPE_CHECKING:
         GetMyProgressByTopicResult,
         ListAllQuizAttemptsResult,
         QuizAttemptRecord,
-        StudentTopicProgress,
+        StudentProgressGroup,
+        StudentTopicRollup,
         TopicProgress,
     )
     from domains.analytics.src.aggregates import QuizAttempt
@@ -110,9 +111,19 @@ class QuizAttemptRecordResponseSchema(BaseModel):
 
 
 class AllQuizAttemptsResponseSchema(BaseModel):
-    """HTTP response body for `GET /analytics/quiz-attempts`."""
+    """HTTP response body for `GET /analytics/quiz-attempts`.
+
+    `page`/`page_size`/`total_items`/`total_pages` added in Session 3
+    Batch 14 — `total_items` counts attempts (rows), matching this
+    endpoint's paging unit (unlike `students-progress`, which pages by
+    student).
+    """
 
     attempts: list[QuizAttemptRecordResponseSchema]
+    page: int
+    page_size: int
+    total_items: int
+    total_pages: int
 
     @classmethod
     def from_result(
@@ -125,7 +136,11 @@ class AllQuizAttemptsResponseSchema(BaseModel):
             attempts=[
                 QuizAttemptRecordResponseSchema.from_record(record)
                 for record in result.attempts
-            ]
+            ],
+            page=result.page,
+            page_size=result.page_size,
+            total_items=result.total_items,
+            total_pages=result.total_pages,
         )
 
 
@@ -170,35 +185,75 @@ class MyProgressResponseSchema(BaseModel):
         )
 
 
-class StudentTopicProgressResponseSchema(BaseModel):
-    """HTTP response body representing one (student, topic) progress row."""
+class StudentTopicRollupResponseSchema(BaseModel):
+    """HTTP response body representing one topic's rollup, nested under
+    its student — see `StudentTopicRollup`'s own docstring for why
+    `learner_id`/`student_email` don't repeat here.
+    """
 
-    learner_id: str
-    student_email: str
     topic: str
     attempted: int
     passed: int
     failed: int
 
     @classmethod
-    def from_student_topic_progress(
-        cls, row: StudentTopicProgress
-    ) -> StudentTopicProgressResponseSchema:
-        """Build the response projection from a use-case-level StudentTopicProgress."""
+    def from_topic_rollup(
+        cls, rollup: StudentTopicRollup
+    ) -> StudentTopicRollupResponseSchema:
+        """Build the response projection from a use-case-level StudentTopicRollup."""
         return cls(
-            learner_id=row.learner_id,
-            student_email=row.student_email,
-            topic=row.topic,
-            attempted=row.attempted,
-            passed=row.passed,
-            failed=row.failed,
+            topic=rollup.topic,
+            attempted=rollup.attempted,
+            passed=rollup.passed,
+            failed=rollup.failed,
+        )
+
+
+class StudentProgressGroupResponseSchema(BaseModel):
+    """HTTP response body representing one student's progress across
+    every topic they've attempted — the paging unit for
+    `GET /analytics/students-progress` since Session 3 Batch 14 (see
+    `StudentProgressGroup`'s own docstring for why paging happens by
+    student, not by row).
+    """
+
+    learner_id: str
+    student_email: str
+    topics: list[StudentTopicRollupResponseSchema]
+    total_attempted: int
+    total_passed: int
+    total_failed: int
+
+    @classmethod
+    def from_group(
+        cls, group: StudentProgressGroup
+    ) -> StudentProgressGroupResponseSchema:
+        """Build the response projection from a use-case-level StudentProgressGroup."""
+        return cls(
+            learner_id=group.learner_id,
+            student_email=group.student_email,
+            topics=[
+                StudentTopicRollupResponseSchema.from_topic_rollup(topic)
+                for topic in group.topics
+            ],
+            total_attempted=group.total_attempted,
+            total_passed=group.total_passed,
+            total_failed=group.total_failed,
         )
 
 
 class AllStudentsProgressResponseSchema(BaseModel):
-    """HTTP response body for `GET /analytics/students-progress`."""
+    """HTTP response body for `GET /analytics/students-progress`.
 
-    students: list[StudentTopicProgressResponseSchema]
+    `total_items`/`total_pages` count students, not (student, topic)
+    rows — matching this endpoint's paging unit since Batch 14.
+    """
+
+    students: list[StudentProgressGroupResponseSchema]
+    page: int
+    page_size: int
+    total_items: int
+    total_pages: int
 
     @classmethod
     def from_result(
@@ -209,7 +264,11 @@ class AllStudentsProgressResponseSchema(BaseModel):
         """
         return cls(
             students=[
-                StudentTopicProgressResponseSchema.from_student_topic_progress(row)
-                for row in result.students
-            ]
+                StudentProgressGroupResponseSchema.from_group(group)
+                for group in result.students
+            ],
+            page=result.page,
+            page_size=result.page_size,
+            total_items=result.total_items,
+            total_pages=result.total_pages,
         )

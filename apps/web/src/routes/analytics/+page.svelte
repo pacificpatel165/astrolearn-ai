@@ -6,74 +6,59 @@
 	// (`require_admin`) is the only place this is actually enforced, so
 	// this page just makes the call and reacts to a 403 with an in-page
 	// message, rather than guessing at the caller's roles beforehand.
+	//
+	// Session 3, Batch 14: the API now does the (student, topic) grouping
+	// and pages by student — this page's own client-side `SvelteMap`
+	// regrouping (Prashant's earlier follow-up) is gone, since the server
+	// response already arrives grouped. Filter/sort/page state lives here
+	// and is sent as query params on every (re)load; expand/collapse is
+	// still purely client-side (`expandedStudents`), since that's about
+	// how a page's own rows are *displayed*, not which rows are fetched.
 	import { onMount } from 'svelte';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
 
-	type StudentTopicProgress = {
-		learner_id: string;
-		student_email: string;
+	type StudentTopicRollup = {
 		topic: string;
 		attempted: number;
 		passed: number;
 		failed: number;
 	};
 
-	type AllStudentsProgressResponse = { students: StudentTopicProgress[] };
-
-	type StudentGroup = {
-		learnerId: string;
-		email: string;
-		topics: StudentTopicProgress[];
-		totalAttempted: number;
-		totalPassed: number;
-		totalFailed: number;
+	type StudentProgressGroup = {
+		learner_id: string;
+		student_email: string;
+		topics: StudentTopicRollup[];
+		total_attempted: number;
+		total_passed: number;
+		total_failed: number;
 	};
 
-	let rows = $state<StudentTopicProgress[] | null>(null);
+	type AllStudentsProgressResponse = {
+		students: StudentProgressGroup[];
+		page: number;
+		page_size: number;
+		total_items: number;
+		total_pages: number;
+	};
+
+	type SortField = 'student_email' | 'total_attempted' | 'total_passed' | 'total_failed';
+
+	const PAGE_SIZE = 20;
+
+	let groups = $state<StudentProgressGroup[] | null>(null);
+	let page = $state(1);
+	let totalPages = $state(0);
+	let totalItems = $state(0);
+	let topicFilter = $state('');
+	let studentEmailFilter = $state('');
+	let sortBy = $state<SortField>('student_email');
+	let sortDir = $state<'asc' | 'desc'>('asc');
 	let errorMessage = $state<string | null>(null);
 	let forbidden = $state(false);
 
-	// Prashant's follow-up: group the flat (student, topic) rows by
-	// student, collapsed by default, with a +/- toggle per student —
-	// the API's own response shape didn't need to change for this, it's
-	// a pure client-side regrouping of the same rows the table already
-	// rendered flat.
 	let expandedStudents = new SvelteSet<string>();
-
-	const groups = $derived.by((): StudentGroup[] => {
-		if (rows === null) return [];
-
-		// SvelteSet/SvelteMap, not the built-ins — eslint-plugin-svelte's
-		// svelte/prefer-svelte-reactivity rule flags any mutable Map/Set
-		// regardless of whether it's actually reactive state (this one is
-		// rebuilt fresh inside $derived.by on every recompute, never
-		// mutated across renders, so the rule is being conservative here)
-		// — cheapest fix is the drop-in swap rather than a suppression.
-		const byLearnerId = new SvelteMap<string, StudentGroup>();
-
-		for (const row of rows) {
-			let group = byLearnerId.get(row.learner_id);
-			if (!group) {
-				group = {
-					learnerId: row.learner_id,
-					email: row.student_email,
-					topics: [],
-					totalAttempted: 0,
-					totalPassed: 0,
-					totalFailed: 0
-				};
-				byLearnerId.set(row.learner_id, group);
-			}
-			group.topics.push(row);
-			group.totalAttempted += row.attempted;
-			group.totalPassed += row.passed;
-			group.totalFailed += row.failed;
-		}
-
-		return [...byLearnerId.values()];
-	});
 
 	function toggleStudent(learnerId: string) {
 		if (expandedStudents.has(learnerId)) {
@@ -87,9 +72,30 @@
 		errorMessage = null;
 		forbidden = false;
 
+		// SvelteURLSearchParams, not the built-in URLSearchParams —
+		// eslint-plugin-svelte's svelte/prefer-svelte-reactivity rule flags
+		// any mutable URLSearchParams regardless of whether it's actually
+		// reactive state (this one is rebuilt fresh inside loadProgress on
+		// every call, never mutated across renders, so the rule is being
+		// conservative here) — cheapest fix is the drop-in swap, same
+		// reasoning the old SvelteMap/SvelteSet swap in this file's own
+		// Batch D history already used.
+		const params = new SvelteURLSearchParams({
+			page: String(page),
+			page_size: String(PAGE_SIZE),
+			sort_by: sortBy,
+			sort_dir: sortDir
+		});
+		if (topicFilter.trim() !== '') params.set('topic', topicFilter.trim());
+		if (studentEmailFilter.trim() !== '') params.set('student_email', studentEmailFilter.trim());
+
 		try {
-			const result = await authedFetch<AllStudentsProgressResponse>('/analytics/students-progress');
-			rows = result.students;
+			const result = await authedFetch<AllStudentsProgressResponse>(
+				`/analytics/students-progress?${params.toString()}`
+			);
+			groups = result.students;
+			totalPages = result.total_pages;
+			totalItems = result.total_items;
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 403) {
 				forbidden = true;
@@ -97,6 +103,28 @@
 				errorMessage = error.message;
 			}
 		}
+	}
+
+	function applyFilters() {
+		page = 1;
+		loadProgress();
+	}
+
+	function changeSort(field: SortField) {
+		if (sortBy === field) {
+			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+		} else {
+			sortBy = field;
+			sortDir = 'asc';
+		}
+		page = 1;
+		loadProgress();
+	}
+
+	function goToPage(nextPage: number) {
+		if (nextPage < 1 || nextPage > totalPages) return;
+		page = nextPage;
+		loadProgress();
 	}
 
 	onMount(loadProgress);
@@ -109,49 +137,89 @@
 		recorded.
 	</p>
 
+	<div class="analytics-filters">
+		<div class="field">
+			<label for="topic-filter">Topic</label>
+			<input
+				id="topic-filter"
+				type="text"
+				bind:value={topicFilter}
+				placeholder="e.g. Mars"
+				onkeydown={(event) => event.key === 'Enter' && applyFilters()}
+			/>
+		</div>
+		<div class="field">
+			<label for="student-email-filter">Student email contains</label>
+			<input
+				id="student-email-filter"
+				type="text"
+				bind:value={studentEmailFilter}
+				placeholder="e.g. prashant"
+				onkeydown={(event) => event.key === 'Enter' && applyFilters()}
+			/>
+		</div>
+		<button class="btn btn-secondary btn-sm" onclick={applyFilters}>Apply filters</button>
+	</div>
+
 	{#if forbidden}
 		<p class="alert alert-error" role="alert">You don't have access to this page.</p>
 	{:else if errorMessage}
 		<p class="alert alert-error" role="alert">{errorMessage}</p>
-	{:else if rows === null}
+	{:else if groups === null}
 		<p>Loading…</p>
-	{:else if rows.length === 0}
-		<p class="muted">No quiz attempts recorded by any student yet.</p>
+	{:else if groups.length === 0}
+		<p class="muted">No students match the current filters.</p>
 	{:else}
 		<div class="table-scroll">
 			<table class="table">
 				<thead>
 					<tr>
 						<th aria-hidden="true"></th>
-						<th>Student</th>
+						<th>
+							<button class="analytics-sort" onclick={() => changeSort('student_email')}>
+								Student {sortBy === 'student_email' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+							</button>
+						</th>
 						<th>Topic</th>
-						<th>Attempted</th>
-						<th>Passed</th>
-						<th>Failed</th>
+						<th>
+							<button class="analytics-sort" onclick={() => changeSort('total_attempted')}>
+								Attempted {sortBy === 'total_attempted' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+							</button>
+						</th>
+						<th>
+							<button class="analytics-sort" onclick={() => changeSort('total_passed')}>
+								Passed {sortBy === 'total_passed' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+							</button>
+						</th>
+						<th>
+							<button class="analytics-sort" onclick={() => changeSort('total_failed')}>
+								Failed {sortBy === 'total_failed' ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+							</button>
+						</th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each groups as group (group.learnerId)}
-						{@const isExpanded = expandedStudents.has(group.learnerId)}
+					{#each groups as group (group.learner_id)}
+						{@const isExpanded = expandedStudents.has(group.learner_id)}
 						<tr class="analytics-group-row">
 							<td>
 								<button
 									class="analytics-toggle"
-									onclick={() => toggleStudent(group.learnerId)}
+									onclick={() => toggleStudent(group.learner_id)}
 									aria-expanded={isExpanded}
-									aria-label="{isExpanded ? 'Collapse' : 'Expand'} {group.email}"
+									aria-label="{isExpanded ? 'Collapse' : 'Expand'} {group.student_email}"
 								>
 									{isExpanded ? '−' : '+'}
 								</button>
 							</td>
-							<td>{group.email}</td>
+							<td>{group.student_email}</td>
 							<td class="muted">
 								{group.topics.length}
 								{group.topics.length === 1 ? 'topic' : 'topics'}
 							</td>
-							<td>{group.totalAttempted}</td>
-							<td>{group.totalPassed}</td>
-							<td>{group.totalFailed}</td>
+							<td>{group.total_attempted}</td>
+							<td>{group.total_passed}</td>
+							<td>{group.total_failed}</td>
 						</tr>
 						{#if isExpanded}
 							{#each group.topics as row (row.topic)}
@@ -169,10 +237,63 @@
 				</tbody>
 			</table>
 		</div>
+
+		<div class="analytics-pagination">
+			<button
+				class="btn btn-secondary btn-sm"
+				disabled={page <= 1}
+				onclick={() => goToPage(page - 1)}
+			>
+				Previous
+			</button>
+			<span class="muted">
+				Page {page} of {totalPages} ({totalItems}
+				{totalItems === 1 ? 'student' : 'students'})
+			</span>
+			<button
+				class="btn btn-secondary btn-sm"
+				disabled={page >= totalPages}
+				onclick={() => goToPage(page + 1)}
+			>
+				Next
+			</button>
+		</div>
 	{/if}
 </div>
 
 <style>
+	.analytics-filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-4);
+	}
+
+	.analytics-filters .field {
+		min-width: 12rem;
+	}
+
+	.analytics-sort {
+		font: inherit;
+		font-weight: 600;
+		background: none;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+		color: inherit;
+	}
+
+	.analytics-sort:hover {
+		color: var(--color-primary);
+	}
+
+	.analytics-pagination {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-4);
+	}
+
 	/* One toggle button per student row — square, monospace +/- glyph so
 	   it doesn't jump width when the label flips between the two. */
 	.analytics-toggle {

@@ -33,9 +33,25 @@ a display email attached the same way `students-progress` already
 does. Also `require_admin`-gated: an individual attempt row (quiz_id,
 exact timestamp, exact score) is more granular than the rollup, so the
 access rule can only be at least as strict, never looser.
+
+Session 3, Batch 14 adds pagination/sorting/filtering query params to
+both Admin-facing reads, confirmed via AskUserQuestion (2026-08-26):
+`page`/`page_size` (`page + page_size` style, not `offset + limit` —
+more natural for a GUI table with page-number controls), `topic`/
+`student_email` filters on both, `passed` additionally on the raw
+attempt list. `sort_by` is a `Literal` per endpoint (FastAPI/Pydantic
+reject an unlisted value with a 422 automatically, no manual
+validation needed) — see each use case's own `Request` dataclass for
+the allowed fields and each endpoint's default. `students-progress`
+pages by *student*, not by row — a student's topics never split
+across two pages — while `quiz-attempts` pages by row, since each row
+already is its own paging unit; see `GetAllStudentsProgress`'s own
+docstring for why the two differ.
 """
 
 from __future__ import annotations
+
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
@@ -47,7 +63,9 @@ from apps.analytics.composition import (
     build_record_quiz_attempt,
 )
 from apps.analytics.use_cases import (
+    GetAllStudentsProgressRequest,
     GetMyProgressByTopicRequest,
+    ListAllQuizAttemptsRequest,
     RecordQuizAttemptRequest,
 )
 from domains.identity.src.aggregates import Identity
@@ -131,10 +149,20 @@ def get_my_progress(
     dependencies=[Depends(require_admin)],
 )
 def get_all_students_progress(
+    topic: str | None = Query(default=None),
+    student_email: str | None = Query(default=None),
+    sort_by: Literal[
+        "student_email", "total_attempted", "total_passed", "total_failed"
+    ] = Query(default="student_email"),
+    sort_dir: Literal["asc", "desc"] = Query(default="asc"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_db_session),
 ) -> AllStudentsProgressResponseSchema:
     """Return every student's attempted/passed/failed rollup, grouped by
-    (student, topic), accumulated across every attempt ever recorded.
+    (student, topic), accumulated across every attempt ever recorded,
+    filtered/sorted/paged **by student** — a page never splits one
+    student's topics across two pages.
 
     Admin-only. Computed live, same no-caching reasoning `get_my_progress`
     already gives — an Admin re-opening this page always sees whatever's
@@ -142,7 +170,16 @@ def get_all_students_progress(
     """
     use_case = build_get_all_students_progress(session)
 
-    result = use_case.execute()
+    result = use_case.execute(
+        GetAllStudentsProgressRequest(
+            topic=topic,
+            student_email=student_email,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            page=page,
+            page_size=page_size,
+        )
+    )
 
     return AllStudentsProgressResponseSchema.from_result(result)
 
@@ -153,10 +190,20 @@ def get_all_students_progress(
     dependencies=[Depends(require_admin)],
 )
 def list_all_quiz_attempts(
+    topic: str | None = Query(default=None),
+    student_email: str | None = Query(default=None),
+    passed: bool | None = Query(default=None),
+    sort_by: Literal[
+        "completed_at", "student_email", "topic", "score_percentage"
+    ] = Query(default="completed_at"),
+    sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_db_session),
 ) -> AllQuizAttemptsResponseSchema:
-    """Return every recorded QuizAttempt across every learner, unsorted
-    and unpaginated — the raw list `students-progress` groups away.
+    """Return every recorded QuizAttempt across every learner, filtered/
+    sorted/paged by row (the raw list `students-progress` groups away),
+    most recently completed first by default.
 
     Admin-only, same reasoning as `get_all_students_progress`. Computed
     live off the repository, same no-caching convention every other
@@ -164,6 +211,16 @@ def list_all_quiz_attempts(
     """
     use_case = build_list_all_quiz_attempts(session)
 
-    result = use_case.execute()
+    result = use_case.execute(
+        ListAllQuizAttemptsRequest(
+            topic=topic,
+            student_email=student_email,
+            passed=passed,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            page=page,
+            page_size=page_size,
+        )
+    )
 
     return AllQuizAttemptsResponseSchema.from_result(result)

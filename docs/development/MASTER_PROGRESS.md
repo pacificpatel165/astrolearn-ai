@@ -1083,6 +1083,78 @@ shape (email-resolution + fallback cases added, mirroring
 (3 cases: 401 missing token, 403 non-admin, 200 happy path with email
 + attempt fields asserted) added to `test_analytics_endpoints.py`.
 
+**Batch 14 — ✅ done 2026-08-26.** Pagination/sorting/filtering on both
+Admin Analytics reads — the second and third Analytics standing items
+(Batch D's own deferred sub-scope, plus extending the same treatment to
+Batch 13's new endpoint), confirmed via two rounds of AskUserQuestion.
+
+Scope: both `GET /analytics/students-progress` and
+`GET /analytics/quiz-attempts` got the treatment, not just
+students-progress — settling the pattern once rather than redoing this
+design next batch. Query style: `page`/`page_size` (not `offset`/
+`limit`) — more natural for a GUI table with page-number controls.
+Filters: `topic` (exact match) and `student_email` (case-insensitive
+substring) on both; `passed` (exact match) additionally on the raw
+attempt list, since students-progress is already a rollup with no
+single pass/fail per row.
+
+The real design wrinkle, surfaced before writing any code: the
+students-progress GUI already grouped its flat (student, topic) rows
+by student client-side, with expand/collapse. Paginating by raw row
+risked splitting one student's topics across two pages. Confirmed via
+AskUserQuestion: **paginate by student**, not by row — `page_size`
+counts students, and a page always carries every topic for each
+student on it. This turned into more than a query-param change:
+`GetAllStudentsProgress`'s result shape changed from a flat list of
+(student, topic) rows to a list of `StudentProgressGroup` (one entry
+per student, nested `topics: list[StudentTopicRollup]`, plus
+pre-summed `total_attempted`/`total_passed`/`total_failed`) — which
+also meant the GUI's own client-side grouping (`analytics/+page.svelte`'s
+`SvelteMap` regrouping, added as an earlier follow-up) could be deleted
+entirely; the API now does that work. `ListAllQuizAttempts` needed no
+such reshaping — each row already is its own paging unit, so it just
+gained the same request/pagination-metadata shape.
+
+Both use cases now take an optional `*Request` dataclass (defaulting to
+"page 1, no filters, default sort") instead of a bare `execute()`,
+matching `GetMyProgressByTopic`'s existing request-dataclass
+convention. `sort_by` is a `Literal` per endpoint (`student_email`/
+`total_attempted`/`total_passed`/`total_failed` for students-progress;
+`completed_at`/`student_email`/`topic`/`score_percentage` for the raw
+list, defaulting to `completed_at` descending — most-recent-first is
+the natural default for an attempt log, unlike the rollup's
+alphabetical-by-email default) — FastAPI/Pydantic reject an unlisted
+value with a 422 automatically. `page_size` is capped at 100
+(`Query(le=100)`) to keep an Admin from accidentally requesting an
+unbounded response.
+
+Response schemas: new `StudentTopicRollupResponseSchema`/
+`StudentProgressGroupResponseSchema` replace the old flat
+`StudentTopicProgressResponseSchema` for students-progress;
+`AllQuizAttemptsResponseSchema` gained `page`/`page_size`/
+`total_items`/`total_pages`. Both `total_items`/`total_pages` count
+the endpoint's own paging unit — students for one, rows for the other
+— not a shared definition.
+
+GUI (`apps/web/src/routes/analytics/+page.svelte`): topic/student-email
+filter inputs, clickable sortable column headers (▲/▼ indicator,
+click again to flip direction), Previous/Next pagination with a
+"Page X of Y (N students)" label. The old client-side `SvelteMap`
+grouping is gone — the page renders exactly the `StudentProgressGroup`
+list the API returns. No GUI was added for the raw
+`GET /analytics/quiz-attempts` list itself — no page currently renders
+it (Batch 13 wired the endpoint without a GUI consumer), so there was
+nothing existing to retrofit; it's ready for a future page the same
+way `build_list_all_quiz_attempts` sat ready for Batch 13 itself.
+
+Tests: both use-case test files gained filter/sort/page cases
+(topic-narrows, student_email-substring-match, default-sort-order,
+sort_dir reversal, and — for students-progress specifically — a
+"paging never splits one student's topics" case). Endpoint tests
+gained two new classes, `TestGetAllStudentsProgressPagingFilterSort`
+and `TestListAllQuizAttemptsPagingFilterSort` (filter narrowing, page
+totals, invalid `sort_by` / oversized `page_size` both returning 422).
+
 - **Identity has no `name` field.** Batch D's Admin Analytics table
   identifies students by email only — there is no first/last name
   anywhere on the `Identity` aggregate to show instead. Adding one is a
@@ -1095,10 +1167,10 @@ shape (email-resolution + fallback cases added, mirroring
   Analytics Batch-01's own docstring for that call). Revisit whether
   Learning is still needed, and if so, what's left for it once it
   exists.
-- **Batch D (Admin Analytics), deferred sub-scope** — no
-  pagination/sorting/filtering on the students-progress table, no
-  chart/visualization (table only). Not asked for yet, just noting
-  they were consciously left out, not missed.
+- **Batch D (Admin Analytics), deferred sub-scope** — pagination/
+  sorting/filtering shipped in Batch 14 (2026-08-26); no
+  chart/visualization yet (table only). Not asked for yet, just noting
+  it was consciously left out, not missed.
 - **Docs sync (2026-08-14)** — root `README.md` and
   `docs/development/DEVELOPER_WORKFLOW.md` were both out of date
   (README had no run instructions at all; DEVELOPER_WORKFLOW.md's own
