@@ -21,6 +21,11 @@ from .list_all_quiz_attempts import (
     ListAllQuizAttemptsResult,
     QuizAttemptRecord,
 )
+from .get_topic_pass_rates import (
+    GetTopicPassRates,
+    GetTopicPassRatesResult,
+    TopicPassRate,
+)
 from .list_my_quiz_attempts import (
     ListMyQuizAttempts,
     ListMyQuizAttemptsRequest,
@@ -39,6 +44,8 @@ __all__ = [
     "GetMyProgressByTopic",
     "GetMyProgressByTopicRequest",
     "GetMyProgressByTopicResult",
+    "GetTopicPassRates",
+    "GetTopicPassRatesResult",
     "ListAllQuizAttempts",
     "ListAllQuizAttemptsRequest",
     "ListAllQuizAttemptsResult",
@@ -51,5 +58,6 @@ __all__ = [
     "RecordQuizAttemptResult",
     "StudentProgressGroup",
     "StudentTopicRollup",
+    "TopicPassRate",
     "TopicProgress",
 ]

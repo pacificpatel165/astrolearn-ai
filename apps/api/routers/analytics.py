@@ -47,6 +47,15 @@ pages by *student*, not by row — a student's topics never split
 across two pages — while `quiz-attempts` pages by row, since each row
 already is its own paging unit; see `GetAllStudentsProgress`'s own
 docstring for why the two differ.
+
+Session 3, Batch 15 adds `GET /analytics/topic-pass-rates` — the data
+behind the Admin Analytics page's chart, confirmed via AskUserQuestion
+(2026-08-26) as "pass rate per topic, across all students" over
+per-student attempt counts or a single overall pass/fail split.
+`require_admin`-gated for consistency with the rest of this page, even
+though the payload itself (topic-level aggregates only, no learner
+identity) isn't personal data the way the other two reads are.
+Unpaginated — see `GetTopicPassRates`'s own docstring for why.
 """
 
 from __future__ import annotations
@@ -59,6 +68,7 @@ from sqlalchemy.orm import Session
 from apps.analytics.composition import (
     build_get_all_students_progress,
     build_get_my_progress_by_topic,
+    build_get_topic_pass_rates,
     build_list_all_quiz_attempts,
     build_record_quiz_attempt,
 )
@@ -77,6 +87,7 @@ from ..schemas.analytics import (
     MyProgressResponseSchema,
     QuizAttemptResponseSchema,
     RecordQuizAttemptRequestSchema,
+    TopicPassRatesResponseSchema,
 )
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -224,3 +235,25 @@ def list_all_quiz_attempts(
     )
 
     return AllQuizAttemptsResponseSchema.from_result(result)
+
+
+@router.get(
+    "/topic-pass-rates",
+    response_model=TopicPassRatesResponseSchema,
+    dependencies=[Depends(require_admin)],
+)
+def get_topic_pass_rates(
+    session: Session = Depends(get_db_session),
+) -> TopicPassRatesResponseSchema:
+    """Return every topic's pass rate, accumulated across every
+    student's recorded attempts — the data behind the Admin Analytics
+    page's chart.
+
+    Admin-only, unpaginated. Computed live, same no-caching convention
+    every other Analytics read in this router already follows.
+    """
+    use_case = build_get_topic_pass_rates(session)
+
+    result = use_case.execute()
+
+    return TopicPassRatesResponseSchema.from_result(result)

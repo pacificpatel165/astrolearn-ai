@@ -23,8 +23,12 @@ Session 3, Batch 13: `build_list_all_quiz_attempts` joins
 `build_get_all_students_progress` in taking that same
 `ListAllIdentities` dependency — the raw attempt list now resolves
 emails too (confirmed via AskUserQuestion, 2026-08-26), so both Admin
-Analytics reads are consistent. Every other `build_*` function here is
-still self-contained.
+Analytics reads are consistent.
+
+Session 3, Batch 15: `build_get_topic_pass_rates` does **not** join
+them — the chart it backs aggregates by topic only, no learner
+identity involved, so there's nothing to resolve. Every `build_*`
+function other than the two Batch 13/D ones above is self-contained.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from infrastructure.persistence import SqlAlchemyQuizAttemptRepository
 from .use_cases import (
     GetAllStudentsProgress,
     GetMyProgressByTopic,
+    GetTopicPassRates,
     ListAllQuizAttempts,
     ListMyQuizAttempts,
     RecordQuizAttempt,
@@ -82,3 +87,12 @@ def build_get_all_students_progress(session: Session) -> GetAllStudentsProgress:
         repository=SqlAlchemyQuizAttemptRepository(session),
         list_all_identities=build_list_all_identities(session),
     )
+
+
+def build_get_topic_pass_rates(session: Session) -> GetTopicPassRates:
+    """Wire a fully real GetTopicPassRates use case for one unit of work.
+
+    Session 3, Batch 15: no cross-domain dependency — see this use
+    case's own docstring for why it never needed one.
+    """
+    return GetTopicPassRates(repository=SqlAlchemyQuizAttemptRepository(session))

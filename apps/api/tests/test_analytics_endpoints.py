@@ -1,12 +1,15 @@
 """Integration tests for the Analytics endpoints against a real FastAPI
 app: `POST /analytics/quiz-attempts` (Batch B), the progress rollups
-(Batch C/D), and Session 3 Batch 13's raw `GET /analytics/quiz-attempts`
-list. Same non-hermetic, skip-if-Postgres-unreachable pattern as the
-other apps/api integration tests; fixtures live in conftest.py.
+(Batch C/D), Session 3 Batch 13's raw `GET /analytics/quiz-attempts`
+list, Batch 14's pagination/filtering/sorting, and Batch 15's
+`GET /analytics/topic-pass-rates`. Same non-hermetic,
+skip-if-Postgres-unreachable pattern as the other apps/api integration
+tests; fixtures live in conftest.py.
 
 Access: recording an attempt is open to any authenticated identity
 (learner-facing, not curation); every Admin-facing read
-(`students-progress`, the Batch 13 raw list) is `require_admin`-gated.
+(`students-progress`, the raw list, `topic-pass-rates`) is
+`require_admin`-gated.
 """
 
 from __future__ import annotations
@@ -525,3 +528,55 @@ class TestGetAllStudentsProgressEndpoint:
 
         assert response.status_code == 200, response.text
         assert response.json()["topics"] == []
+
+
+class TestGetTopicPassRatesEndpoint:
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/analytics/topic-pass-rates")
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="topic.pass_rates.nonadmin@example.com"
+        )
+
+        response = client.get(
+            "/analytics/topic-pass-rates",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 403
+
+    def test_computes_pass_rate_across_students_for_a_topic(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        first_student = _login_a_fresh_student(
+            client, admin_token, email="topic.pass_rates.first@example.com"
+        )
+        second_student = _login_a_fresh_student(
+            client, admin_token, email="topic.pass_rates.second@example.com"
+        )
+        # A distinct, unlikely-to-collide topic so this test's own
+        # attempts are the only contributors to its rate.
+        topic = "topic-pass-rates-test-topic"
+        _record_attempt(
+            client, first_student, topic=topic, total_questions=4, correct_count=4
+        )
+        _record_attempt(
+            client, second_student, topic=topic, total_questions=4, correct_count=1
+        )
+
+        response = client.get(
+            "/analytics/topic-pass-rates", headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200, response.text
+        rows = [row for row in response.json()["topics"] if row["topic"] == topic]
+        assert len(rows) == 1
+        assert rows[0]["attempted"] == 2
+        assert rows[0]["passed"] == 1
+        assert rows[0]["failed"] == 1
+        assert rows[0]["pass_rate"] == 50.0

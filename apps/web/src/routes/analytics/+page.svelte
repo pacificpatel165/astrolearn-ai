@@ -14,10 +14,22 @@
 	// and is sent as query params on every (re)load; expand/collapse is
 	// still purely client-side (`expandedStudents`), since that's about
 	// how a page's own rows are *displayed*, not which rows are fetched.
-	import { onMount } from 'svelte';
+	//
+	// Session 3, Batch 15: a pass-rate-per-topic bar chart, backed by the
+	// new unpaginated GET /analytics/topic-pass-rates (confirmed via
+	// AskUserQuestion as the most actionable single visual for an Admin —
+	// "which topics are students struggling with?"). Chart.js is this
+	// project's first charting dependency (also confirmed via
+	// AskUserQuestion, over hand-rolled SVG/CSS bars) — it owns the
+	// <canvas> imperatively, so it's wired with $effect + onDestroy
+	// rather than templated like the rest of this page.
+	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
+	import { Chart, registerables } from 'chart.js';
 	import { authedFetch } from '$lib/api/authed-client';
 	import { ApiError } from '$lib/api/client';
+
+	Chart.register(...registerables);
 
 	type StudentTopicRollup = {
 		topic: string;
@@ -45,6 +57,16 @@
 
 	type SortField = 'student_email' | 'total_attempted' | 'total_passed' | 'total_failed';
 
+	type TopicPassRate = {
+		topic: string;
+		attempted: number;
+		passed: number;
+		failed: number;
+		pass_rate: number;
+	};
+
+	type TopicPassRatesResponse = { topics: TopicPassRate[] };
+
 	const PAGE_SIZE = 20;
 
 	let groups = $state<StudentProgressGroup[] | null>(null);
@@ -57,6 +79,11 @@
 	let sortDir = $state<'asc' | 'desc'>('asc');
 	let errorMessage = $state<string | null>(null);
 	let forbidden = $state(false);
+
+	let topicPassRates = $state<TopicPassRate[] | null>(null);
+	let chartErrorMessage = $state<string | null>(null);
+	let chartCanvas = $state<HTMLCanvasElement | null>(null);
+	let chartInstance: Chart | null = null;
 
 	let expandedStudents = new SvelteSet<string>();
 
@@ -127,7 +154,67 @@
 		loadProgress();
 	}
 
-	onMount(loadProgress);
+	async function loadTopicPassRates() {
+		chartErrorMessage = null;
+
+		try {
+			const result = await authedFetch<TopicPassRatesResponse>('/analytics/topic-pass-rates');
+			topicPassRates = result.topics;
+		} catch (error) {
+			// A 403 here is redundant with the table's own — both endpoints
+			// are require_admin, so if one 403s, so does the other. The
+			// table's `forbidden` state already covers the page-level
+			// message; this just quietly leaves the chart unrendered.
+			if (error instanceof ApiError && error.status !== 403) {
+				chartErrorMessage = error.message;
+			}
+		}
+	}
+
+	// Chart.js owns the <canvas> imperatively (it isn't a Svelte
+	// component), so it's built/rebuilt here rather than in the template.
+	// Re-runs whenever the canvas first mounts or the data changes;
+	// destroying the previous instance first avoids leaking one Chart.js
+	// instance per re-render.
+	$effect(() => {
+		if (chartCanvas === null || topicPassRates === null) return;
+
+		chartInstance?.destroy();
+		chartInstance = new Chart(chartCanvas, {
+			type: 'bar',
+			data: {
+				labels: topicPassRates.map((row) => row.topic),
+				datasets: [
+					{
+						label: 'Pass rate (%)',
+						data: topicPassRates.map((row) => row.pass_rate),
+						backgroundColor: 'rgba(59, 130, 246, 0.6)'
+					}
+				]
+			},
+			options: {
+				responsive: true,
+				maintainAspectRatio: false,
+				scales: {
+					y: {
+						beginAtZero: true,
+						max: 100,
+						ticks: { callback: (value: number | string) => `${value}%` }
+					}
+				},
+				plugins: { legend: { display: false } }
+			}
+		});
+	});
+
+	onDestroy(() => {
+		chartInstance?.destroy();
+	});
+
+	onMount(() => {
+		loadProgress();
+		loadTopicPassRates();
+	});
 </script>
 
 <div class="card stack">
@@ -136,6 +223,22 @@
 		Every student's quiz results, grouped by topic — accumulated across every attempt they've
 		recorded.
 	</p>
+
+	{#if !forbidden}
+		{#if chartErrorMessage}
+			<p class="alert alert-error" role="alert">{chartErrorMessage}</p>
+		{:else if topicPassRates === null}
+			<p>Loading chart…</p>
+		{:else if topicPassRates.length === 0}
+			<p class="muted">
+				No quiz attempts recorded yet — the chart will appear once there are some.
+			</p>
+		{:else}
+			<div class="analytics-chart" role="img" aria-label="Pass rate per topic, by topic">
+				<canvas bind:this={chartCanvas}></canvas>
+			</div>
+		{/if}
+	{/if}
 
 	<div class="analytics-filters">
 		<div class="field">
@@ -262,6 +365,14 @@
 </div>
 
 <style>
+	/* Chart.js needs a bounded, non-canvas-sized parent to size itself
+	   against (responsive: true alone isn't enough — an unconstrained
+	   canvas grows every time Chart.js redraws it). */
+	.analytics-chart {
+		position: relative;
+		height: 16rem;
+	}
+
 	.analytics-filters {
 		display: flex;
 		flex-wrap: wrap;

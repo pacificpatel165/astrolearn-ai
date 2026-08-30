@@ -14,10 +14,12 @@ if TYPE_CHECKING:
     from apps.analytics.use_cases import (
         GetAllStudentsProgressResult,
         GetMyProgressByTopicResult,
+        GetTopicPassRatesResult,
         ListAllQuizAttemptsResult,
         QuizAttemptRecord,
         StudentProgressGroup,
         StudentTopicRollup,
+        TopicPassRate,
         TopicProgress,
     )
     from domains.analytics.src.aggregates import QuizAttempt
@@ -141,6 +143,55 @@ class AllQuizAttemptsResponseSchema(BaseModel):
             page_size=result.page_size,
             total_items=result.total_items,
             total_pages=result.total_pages,
+        )
+
+
+class TopicPassRateResponseSchema(BaseModel):
+    """HTTP response body representing one topic's pass rate, across
+    every student — the data behind the Admin Analytics page's chart
+    (Session 3 Batch 15).
+    """
+
+    topic: str
+    attempted: int
+    passed: int
+    failed: int
+    pass_rate: float
+
+    @classmethod
+    def from_topic_pass_rate(cls, row: TopicPassRate) -> TopicPassRateResponseSchema:
+        """Build the response projection from a use-case-level TopicPassRate."""
+        return cls(
+            topic=row.topic,
+            attempted=row.attempted,
+            passed=row.passed,
+            failed=row.failed,
+            pass_rate=row.pass_rate,
+        )
+
+
+class TopicPassRatesResponseSchema(BaseModel):
+    """HTTP response body for `GET /analytics/topic-pass-rates`.
+
+    Unpaginated, unlike the other two Admin reads — see
+    `GetTopicPassRates`'s own docstring for why the number of topics
+    doesn't need paging the way students/attempts do.
+    """
+
+    topics: list[TopicPassRateResponseSchema]
+
+    @classmethod
+    def from_result(
+        cls, result: GetTopicPassRatesResult
+    ) -> TopicPassRatesResponseSchema:
+        """Build the response projection from a use-case-level
+        GetTopicPassRatesResult.
+        """
+        return cls(
+            topics=[
+                TopicPassRateResponseSchema.from_topic_pass_rate(row)
+                for row in result.topics
+            ]
         )
 
 

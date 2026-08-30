@@ -1155,6 +1155,60 @@ gained two new classes, `TestGetAllStudentsProgressPagingFilterSort`
 and `TestListAllQuizAttemptsPagingFilterSort` (filter narrowing, page
 totals, invalid `sort_by` / oversized `page_size` both returning 422).
 
+**Batch 15 — ✅ done 2026-08-26.** Chart/visualization on the Admin
+Analytics page — the fourth and last of the four Analytics standing
+items, confirmed via two rounds of AskUserQuestion: Chart.js over
+hand-rolled SVG/CSS bars (this project's first charting dependency —
+no existing library in `apps/web/package.json` to reuse), showing
+"pass rate per topic, across all students" (the most actionable single
+Admin visual — "which topics are students struggling with?") over
+per-student attempt counts or a single overall pass/fail split.
+
+New, deliberately simple `GetTopicPassRates` use case
+(`apps/analytics/use_cases/get_topic_pass_rates.py`) — the first read
+in this domain with **no** cross-domain dependency: it aggregates by
+topic only, across every student, so there's no `learner_id`/email to
+resolve. Also the first unpaginated Admin read, on purpose — the
+number of distinct topics is small and bounded by what exists in
+Knowledge, unlike student or attempt counts. `pass_rate` is a plain
+float percentage (`passed / attempted * 100`); a topic with zero
+attempts never appears, rather than showing a misleading 0%.
+
+New `GET /analytics/topic-pass-rates`, `require_admin`-gated for
+consistency with the rest of this page even though the payload itself
+(topic aggregates only) isn't personal data. `build_get_topic_pass_rates`
+in `apps/analytics/composition.py` is the only Analytics `build_*`
+function besides the two Batch 13/D ones with a docstring explicitly
+calling out *why* it has no cross-domain dependency, given the pattern
+the other two established.
+
+`apps/web/package.json` gained its first runtime dependency,
+`chart.js` — **`npm install` needs to be run locally** to actually
+fetch it and update `package-lock.json`; this session's shell can't
+reach the mounted repo to run it. GUI
+(`apps/web/src/routes/analytics/+page.svelte`): a bar chart above the
+existing filters/table, one bar per topic, y-axis 0-100%. Chart.js
+owns the `<canvas>` imperatively (it isn't a Svelte component), so
+it's built/rebuilt via `$effect` (re-running when the canvas mounts or
+the data changes, destroying the previous instance first) rather than
+templated, with `onDestroy` cleanup. The chart section is hidden
+entirely when the page is already showing its `forbidden` (403)
+message, so a non-Admin never sees a "Loading chart…" that hangs
+forever.
+
+Tests: `test_get_topic_pass_rates.py` (5 cases: single-topic
+computation, one-row-per-topic, 100%/0% edge cases, empty). New
+`TestGetTopicPassRatesEndpoint` in `test_analytics_endpoints.py` (401,
+403, 200-with-computed-rate — scoped to a throwaway topic name so the
+assertion isn't polluted by other tests' attempts against shared
+topics like "Mars").
+
+With this, 3 of the 4 Analytics items confirmed at Session 3's kickoff
+are done (raw attempt list, pagination/sorting/filtering, chart). The
+Identity `name` field remains — the biggest of the four (touches
+Identity, not just Analytics: migration, registration form, `/me`
+page) — before moving on to Integration Domain or Deployment.
+
 - **Identity has no `name` field.** Batch D's Admin Analytics table
   identifies students by email only — there is no first/last name
   anywhere on the `Identity` aggregate to show instead. Adding one is a
@@ -1168,9 +1222,8 @@ totals, invalid `sort_by` / oversized `page_size` both returning 422).
   Learning is still needed, and if so, what's left for it once it
   exists.
 - **Batch D (Admin Analytics), deferred sub-scope** — pagination/
-  sorting/filtering shipped in Batch 14 (2026-08-26); no
-  chart/visualization yet (table only). Not asked for yet, just noting
-  it was consciously left out, not missed.
+  sorting/filtering shipped in Batch 14, chart/visualization shipped in
+  Batch 15 (both 2026-08-26). Fully closed out.
 - **Docs sync (2026-08-14)** — root `README.md` and
   `docs/development/DEVELOPER_WORKFLOW.md` were both out of date
   (README had no run instructions at all; DEVELOPER_WORKFLOW.md's own
