@@ -13,7 +13,11 @@ from .get_my_progress_by_topic import (
     GetMyProgressByTopicResult,
     TopicProgress,
 )
-from .list_all_quiz_attempts import ListAllQuizAttempts, ListAllQuizAttemptsResult
+from .list_all_quiz_attempts import (
+    ListAllQuizAttempts,
+    ListAllQuizAttemptsResult,
+    QuizAttemptRecord,
+)
 from .list_my_quiz_attempts import (
     ListMyQuizAttempts,
     ListMyQuizAttemptsRequest,
@@ -36,6 +40,7 @@ __all__ = [
     "ListMyQuizAttempts",
     "ListMyQuizAttemptsRequest",
     "ListMyQuizAttemptsResult",
+    "QuizAttemptRecord",
     "RecordQuizAttempt",
     "RecordQuizAttemptRequest",
     "RecordQuizAttemptResult",

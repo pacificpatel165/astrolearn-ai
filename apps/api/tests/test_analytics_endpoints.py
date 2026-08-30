@@ -1,11 +1,12 @@
-"""Integration tests for POST /analytics/quiz-attempts against a real
-FastAPI app (Analytics Batch B). Same non-hermetic,
-skip-if-Postgres-unreachable pattern as the other apps/api integration
-tests; fixtures live in conftest.py.
+"""Integration tests for the Analytics endpoints against a real FastAPI
+app: `POST /analytics/quiz-attempts` (Batch B), the progress rollups
+(Batch C/D), and Session 3 Batch 13's raw `GET /analytics/quiz-attempts`
+list. Same non-hermetic, skip-if-Postgres-unreachable pattern as the
+other apps/api integration tests; fixtures live in conftest.py.
 
-Access: open to any authenticated identity, same rule Assessment's
-generation endpoints use — recording your own completed quiz is a
-learner-facing action, not curation.
+Access: recording an attempt is open to any authenticated identity
+(learner-facing, not curation); every Admin-facing read
+(`students-progress`, the Batch 13 raw list) is `require_admin`-gated.
 """
 
 from __future__ import annotations
@@ -179,6 +180,55 @@ class TestGetMyProgressEndpoint:
 
         assert response.status_code == 200, response.text
         assert response.json()["topics"] == []
+
+
+class TestListAllQuizAttemptsEndpoint:
+    def test_rejects_a_missing_token_with_401(self, client: TestClient) -> None:
+        response = client.get("/analytics/quiz-attempts")
+
+        assert response.status_code == 401
+
+    def test_rejects_a_non_admin_caller_with_403(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="quiz.attempts.list.nonadmin@example.com"
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+
+        assert response.status_code == 403
+
+    def test_returns_every_recorded_attempt_with_student_email(
+        self, client: TestClient, admin_token: str
+    ) -> None:
+        student_token = _login_a_fresh_student(
+            client, admin_token, email="quiz.attempts.list.admin_view@example.com"
+        )
+        _record_attempt(
+            client, student_token, topic="Mars", total_questions=4, correct_count=4
+        )
+
+        response = client.get(
+            "/analytics/quiz-attempts", headers=_admin_headers(admin_token)
+        )
+
+        assert response.status_code == 200, response.text
+        rows = [
+            row
+            for row in response.json()["attempts"]
+            if row["student_email"] == "quiz.attempts.list.admin_view@example.com"
+        ]
+        assert len(rows) == 1
+        assert rows[0]["topic"] == "Mars"
+        assert rows[0]["total_questions"] == 4
+        assert rows[0]["correct_count"] == 4
+        assert rows[0]["passed"] is True
+        assert "id" in rows[0]
+        assert "completed_at" in rows[0]
 
 
 class TestGetAllStudentsProgressEndpoint:

@@ -17,14 +17,14 @@ Intelligence. Batch D changes that for exactly one function,
 display email needs Identity's own `ListAllIdentities` use case, the
 same "depend on the other domain's composition root, never construct
 its adapters directly" pattern `apps/assessment/composition.py`
-established for Knowledge/AI Intelligence. Every other `build_*`
-function here is still self-contained.
+established for Knowledge/AI Intelligence.
 
-`build_list_all_quiz_attempts` was built ahead of Batch D since it cost
-nothing once the repository existed — `build_get_all_students_progress`
-supersedes it as Batch D's actual read path (grouped by student+topic,
-with an email attached), but `build_list_all_quiz_attempts` is left in
-place; a future need for the raw, ungrouped list still has it ready.
+Session 3, Batch 13: `build_list_all_quiz_attempts` joins
+`build_get_all_students_progress` in taking that same
+`ListAllIdentities` dependency — the raw attempt list now resolves
+emails too (confirmed via AskUserQuestion, 2026-08-26), so both Admin
+Analytics reads are consistent. Every other `build_*` function here is
+still self-contained.
 """
 
 from __future__ import annotations
@@ -56,11 +56,15 @@ def build_list_my_quiz_attempts(session: Session) -> ListMyQuizAttempts:
 def build_list_all_quiz_attempts(session: Session) -> ListAllQuizAttempts:
     """Wire a fully real ListAllQuizAttempts use case for one unit of work.
 
-    Not reachable through any HTTP endpoint yet — Batch D (Admin
-    Analytics tab) is deferred to the end of the project — but wired
-    ahead of time since it costs nothing once the repository exists.
+    Session 3, Batch 13: now reachable via `GET /analytics/quiz-attempts`
+    (Admin-only). Also reaches into Identity's composition root, same
+    as `build_get_all_students_progress` below — see this module's own
+    docstring for why.
     """
-    return ListAllQuizAttempts(repository=SqlAlchemyQuizAttemptRepository(session))
+    return ListAllQuizAttempts(
+        repository=SqlAlchemyQuizAttemptRepository(session),
+        list_all_identities=build_list_all_identities(session),
+    )
 
 
 def build_get_my_progress_by_topic(session: Session) -> GetMyProgressByTopic:

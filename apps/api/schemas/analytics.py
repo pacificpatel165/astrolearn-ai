@@ -1,5 +1,6 @@
 """Request/response schemas for Analytics (QuizAttempt) endpoints —
-Batch B, Batch C's progress rollup, and Batch D's Admin overview.
+Batch B, Batch C's progress rollup, Batch D's Admin overview, and
+Session 3 Batch 13's raw attempt-list endpoint.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ if TYPE_CHECKING:
     from apps.analytics.use_cases import (
         GetAllStudentsProgressResult,
         GetMyProgressByTopicResult,
+        ListAllQuizAttemptsResult,
+        QuizAttemptRecord,
         StudentTopicProgress,
         TopicProgress,
     )
@@ -66,6 +69,63 @@ class QuizAttemptResponseSchema(BaseModel):
             score_percentage=attempt.score_percentage,
             passed=attempt.passed,
             completed_at=attempt.completed_at,
+        )
+
+
+class QuizAttemptRecordResponseSchema(BaseModel):
+    """HTTP response body representing one QuizAttempt, with the
+    learner's display email attached — used by the raw, ungrouped
+    `GET /analytics/quiz-attempts` list (Batch 13), as opposed to
+    `QuizAttemptResponseSchema`, which has no `learner_id`/
+    `student_email` since it's only ever returned for the calling
+    identity's own attempt.
+    """
+
+    id: str
+    learner_id: str
+    student_email: str
+    quiz_id: str
+    topic: str
+    total_questions: int
+    correct_count: int
+    score_percentage: float
+    passed: bool
+    completed_at: datetime
+
+    @classmethod
+    def from_record(cls, record: QuizAttemptRecord) -> QuizAttemptRecordResponseSchema:
+        """Build the response projection from a use-case-level QuizAttemptRecord."""
+        return cls(
+            id=record.id,
+            learner_id=record.learner_id,
+            student_email=record.student_email,
+            quiz_id=record.quiz_id,
+            topic=record.topic,
+            total_questions=record.total_questions,
+            correct_count=record.correct_count,
+            score_percentage=record.score_percentage,
+            passed=record.passed,
+            completed_at=record.completed_at,
+        )
+
+
+class AllQuizAttemptsResponseSchema(BaseModel):
+    """HTTP response body for `GET /analytics/quiz-attempts`."""
+
+    attempts: list[QuizAttemptRecordResponseSchema]
+
+    @classmethod
+    def from_result(
+        cls, result: ListAllQuizAttemptsResult
+    ) -> AllQuizAttemptsResponseSchema:
+        """Build the response projection from a use-case-level
+        ListAllQuizAttemptsResult.
+        """
+        return cls(
+            attempts=[
+                QuizAttemptRecordResponseSchema.from_record(record)
+                for record in result.attempts
+            ]
         )
 
 

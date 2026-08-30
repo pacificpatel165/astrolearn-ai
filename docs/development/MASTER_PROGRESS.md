@@ -1044,16 +1044,45 @@ fully done.
 Whatever's still worth adding to Analytics once the above is live
 (candidates already on this list below), then Integration Domain
 (Milestone 9) and Deployment (Milestone 10), both still fully ⬜, no
-work started on either.
+work started on either. Scope confirmed via AskUserQuestion
+(2026-08-26): start with Analytics (Batch 13 — raw attempt-list
+endpoint — then pagination/sorting/filtering, then a chart, then the
+Identity `name` field), before touching Integration or Deployment.
 
-### Standing items (not session-assigned, pick up opportunistically)
+**Batch 13 — ✅ done 2026-08-26.** Raw attempt-list endpoint
+(`GET /analytics/quiz-attempts`), the first of the four Analytics
+standing items picked up this session. `ListAllQuizAttempts` existed at
+the composition-root level since Batch B but had never been reachable
+over HTTP.
 
-- **Analytics: raw attempt list has no HTTP endpoint.** `ListAllQuizAttempts`
-  (ungrouped, every attempt) has existed at the use-case/composition
-  level since Batch B, but only the *grouped* rollup
-  (`GET /analytics/students-progress`, Batch D) is reachable over HTTP.
-  Add an endpoint for the raw list if a future "attempt history"
-  drill-down needs it.
+Confirmed via AskUserQuestion: the raw list should resolve each
+`learner_id` to a display email, the same way Batch D's
+`GetAllStudentsProgress` already does — keeps the two Admin Analytics
+reads consistent, and an id-only table would be less useful to an
+Admin than one with an email. This changed the use case's own shape,
+not just its wiring: `ListAllQuizAttempts` now takes `ListAllIdentities`
+as a second dependency (mirroring `GetAllStudentsProgress`'s own
+constructor), and returns a new `QuizAttemptRecord` DTO (every
+`QuizAttempt` field, flattened, plus `student_email`) instead of the
+raw aggregate — same "attach an email, don't make the caller resolve
+it" reasoning, and the same fallback-to-raw-`learner_id` behavior for a
+deleted Identity.
+
+New `QuizAttemptRecordResponseSchema`/`AllQuizAttemptsResponseSchema`
+in `apps/api/schemas/analytics.py` (kept separate from the existing
+`QuizAttemptResponseSchema`, which has no `learner_id`/`student_email`
+since it's only ever returned for the calling identity's own attempt).
+New `GET /analytics/quiz-attempts` in `apps/api/routers/analytics.py`,
+`require_admin`-gated — an individual attempt row is more granular
+than the rollup, so the access rule is at least as strict, never
+looser. No new domain exceptions, no `errors.py` changes.
+
+Tests: `TestListAllQuizAttempts` rewritten for the new signature/return
+shape (email-resolution + fallback cases added, mirroring
+`test_get_all_students_progress.py`); `TestListAllQuizAttemptsEndpoint`
+(3 cases: 401 missing token, 403 non-admin, 200 happy path with email
++ attempt fields asserted) added to `test_analytics_endpoints.py`.
+
 - **Identity has no `name` field.** Batch D's Admin Analytics table
   identifies students by email only — there is no first/last name
   anywhere on the `Identity` aggregate to show instead. Adding one is a

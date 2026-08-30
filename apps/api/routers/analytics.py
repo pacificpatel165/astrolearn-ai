@@ -25,6 +25,14 @@ other Admin-only endpoint in this codebase uses (`GET /identities`,
 `POST /identities/{id}/activate`, etc.) — a 403, not a 401, for an
 authenticated non-Admin caller, same reasoning `require_admin`'s own
 docstring gives.
+
+Session 3, Batch 13 adds `GET /analytics/quiz-attempts` — the raw,
+ungrouped attempt list (`ListAllQuizAttempts`, wired ahead of time
+since Batch B but never reachable over HTTP until now), each row with
+a display email attached the same way `students-progress` already
+does. Also `require_admin`-gated: an individual attempt row (quiz_id,
+exact timestamp, exact score) is more granular than the rollup, so the
+access rule can only be at least as strict, never looser.
 """
 
 from __future__ import annotations
@@ -35,6 +43,7 @@ from sqlalchemy.orm import Session
 from apps.analytics.composition import (
     build_get_all_students_progress,
     build_get_my_progress_by_topic,
+    build_list_all_quiz_attempts,
     build_record_quiz_attempt,
 )
 from apps.analytics.use_cases import (
@@ -45,6 +54,7 @@ from domains.identity.src.aggregates import Identity
 
 from ..dependencies import get_current_identity, get_db_session, require_admin
 from ..schemas.analytics import (
+    AllQuizAttemptsResponseSchema,
     AllStudentsProgressResponseSchema,
     MyProgressResponseSchema,
     QuizAttemptResponseSchema,
@@ -135,3 +145,25 @@ def get_all_students_progress(
     result = use_case.execute()
 
     return AllStudentsProgressResponseSchema.from_result(result)
+
+
+@router.get(
+    "/quiz-attempts",
+    response_model=AllQuizAttemptsResponseSchema,
+    dependencies=[Depends(require_admin)],
+)
+def list_all_quiz_attempts(
+    session: Session = Depends(get_db_session),
+) -> AllQuizAttemptsResponseSchema:
+    """Return every recorded QuizAttempt across every learner, unsorted
+    and unpaginated — the raw list `students-progress` groups away.
+
+    Admin-only, same reasoning as `get_all_students_progress`. Computed
+    live off the repository, same no-caching convention every other
+    Analytics read in this router already follows.
+    """
+    use_case = build_list_all_quiz_attempts(session)
+
+    result = use_case.execute()
+
+    return AllQuizAttemptsResponseSchema.from_result(result)
