@@ -22,7 +22,9 @@ from .in_memory_document_repository import InMemoryDocumentRepository
 
 def _make_document(source_format: DocumentFormat = DocumentFormat.HTML) -> Document:
     return Document.create(
-        source_format=source_format, object_key="documents/test.html"
+        source_format=source_format,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
 
 

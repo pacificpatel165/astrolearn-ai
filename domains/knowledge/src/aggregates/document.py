@@ -33,6 +33,16 @@ class Document:
     asks for it" call ADR-009 made for Fact) and no direct reference to
     its Chunks — those are looked up via ChunkRepository.find_by_document_id,
     same reasoning ADR-012 gives for Message not living on Conversation.
+
+    `original_filename` (added in the batch that follows Integration
+    Domain's Batch 20) is the one piece of uploader-supplied metadata
+    that *is* kept, alongside `title`/`published_at` — not "uploader
+    attribution" in the sense the docstring above rules out (it says
+    nothing about who uploaded it), just the literal filename the
+    browser sent, since `title` is extracted best-effort and is
+    genuinely `None` for plain text and many PDFs (no `<title>`
+    equivalent to extract), leaving nothing human-readable to show for
+    those documents otherwise.
     """
 
     __slots__: Final = (
@@ -41,6 +51,7 @@ class Document:
         "_error_message",
         "_id",
         "_object_key",
+        "_original_filename",
         "_published_at",
         "_source_format",
         "_status",
@@ -56,6 +67,7 @@ class Document:
         status: DocumentStatus,
         created_at: datetime,
         title: str | None = None,
+        original_filename: str | None = None,
         published_at: datetime | None = None,
         error_message: str | None = None,
     ) -> None:
@@ -65,12 +77,18 @@ class Document:
         already establish: reconstructing a Document that already
         exists (e.g. loading it from a repository) must never re-fire
         `DocumentUploaded`.
+
+        `original_filename` defaults to `None`, unlike `create()` where
+        it's required — existing rows uploaded before this field existed
+        have no real value to reconstruct here, so `None` (not a fake
+        placeholder string) is the only honest default for this path.
         """
         self._id = id
         self._source_format = source_format
         self._object_key = object_key
         self._status = status
         self._title = title
+        self._original_filename = original_filename
         self._published_at = published_at
         self._error_message = error_message
         self._created_at = created_at
@@ -82,6 +100,7 @@ class Document:
         *,
         source_format: DocumentFormat,
         object_key: str,
+        original_filename: str,
         id: DocumentId | None = None,
     ) -> Document:
         """Create a newly uploaded Document.
@@ -100,11 +119,19 @@ class Document:
         than decoupling the MinIO key from the id entirely. Every
         existing caller that omits `id` gets the exact same behavior as
         before this parameter existed.
+
+        `original_filename` is required here (unlike the plain
+        constructor's `None` default) — same reasoning `display_name`
+        became required on `Identity.create()`: it is always known at
+        the moment of upload (the browser's multipart request always
+        carries one; `POST /documents` already 422s otherwise), so
+        there is no honest optional case to support for a *new* upload.
         """
         document = cls(
             id=id if id is not None else DocumentId.new(),
             source_format=source_format,
             object_key=object_key,
+            original_filename=original_filename,
             status=DocumentStatus.PENDING,
             created_at=datetime.now(UTC),
         )
@@ -145,6 +172,12 @@ class Document:
     def title(self) -> str | None:
         """Return the extracted title, set once processing reaches READY."""
         return self._title
+
+    @property
+    def original_filename(self) -> str | None:
+        """Return the filename the uploader's browser sent, or None for
+        a Document uploaded before this field existed."""
+        return self._original_filename
 
     @property
     def published_at(self) -> datetime | None:

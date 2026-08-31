@@ -130,7 +130,10 @@ class UploadDocument:
         )
 
         document = Document.create(
-            id=document_id, source_format=source_format, object_key=object_key
+            id=document_id,
+            source_format=source_format,
+            object_key=object_key,
+            original_filename=request.filename,
         )
 
         self._document_repository.save(document)

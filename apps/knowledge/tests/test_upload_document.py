@@ -54,6 +54,13 @@ class TestUploadDocument:
         assert result.document.source_format == DocumentFormat.HTML
         assert result.document.status == DocumentStatus.PENDING
 
+    def test_records_the_original_filename(self, upload_document) -> None:
+        result = upload_document.execute(
+            UploadDocumentRequest(filename="mars-notes.txt", content=b"content")
+        )
+
+        assert result.document.original_filename == "mars-notes.txt"
+
     def test_stores_the_raw_file_in_object_storage(
         self, upload_document, object_storage: FakeObjectStorage
     ) -> None:

@@ -34,6 +34,10 @@ class DocumentModel(Base):
     object_key: Mapped[str] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20))
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Batch 21: the filename the uploader's browser sent — nullable
+    # since Documents uploaded before this column existed have no real
+    # value to backfill it with (see migration 0015's own docstring).
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

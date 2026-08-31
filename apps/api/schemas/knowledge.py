@@ -121,12 +121,18 @@ class DocumentResponseSchema(BaseModel):
     `published_at` stays omitted: nothing in the Admin document-list
     screen surfaces it yet, same "add it when something asks for it"
     discipline as everywhere else in this codebase.
+
+    `original_filename` (Batch 21) is now included — the Admin
+    Documents GUI falls back to it when `title` is `None` (plain text
+    and many PDFs have no extractable title), instead of falling
+    straight through to the raw id.
     """
 
     id: str
     source_format: str
     status: str
     title: str | None = None
+    original_filename: str | None = None
     error_message: str | None = None
     created_at: datetime
 
@@ -138,6 +144,7 @@ class DocumentResponseSchema(BaseModel):
             source_format=document.source_format.value,
             status=document.status.value,
             title=document.title,
+            original_filename=document.original_filename,
             error_message=document.error_message,
             created_at=document.created_at,
         )

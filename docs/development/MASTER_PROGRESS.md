@@ -1651,6 +1651,60 @@ instead of attempting to embed a video player — no video-embedding
 requirement was ever part of this batch's scope, and a plain link degrades
 safely regardless of the video host's embedding policy.
 
+### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
+
+Small, single-batch fix, not part of Milestone 9 — raised by Prashant
+after noticing the Admin Documents GUI showed a real, readable title
+for HTML documents ("Black Holes - NASA Science") but a raw UUID for
+TEXT/PDF documents. Root cause (confirmed via investigation, not
+guessed): `Document.title` is genuinely `None` for those — it's
+best-effort extracted metadata (`infrastructure/extraction/multi_format_document_extractor.py`),
+and plain text has no metadata concept at all while many real-world
+PDFs simply lack a `/Title` field. HTML looks fine only because
+`trafilatura` reliably finds a `<title>`/JSON-LD title for real web
+pages — a coincidence of source richness, not a difference in upload
+method or a distinct code path. The GUI's `document.title ?? document.id`
+fallback was working exactly as written; there was just nothing better
+than `id` to fall back to.
+
+Fix: `Document` gains `original_filename` — the filename the
+uploader's browser actually sent, always known at upload time (`POST
+/documents` already 422s on a missing filename) and therefore required
+on `Document.create()`, same "always known at creation, so required"
+reasoning `display_name` becoming required on `Identity.create()`
+already established in Batch 16. The plain constructor keeps it
+optional (`None` default), for the same "nothing real to reconstruct"
+reason `title`'s own default already exists — a Document uploaded
+before this field existed has no original filename to recover.
+
+`UploadDocument.execute()` already received `request.filename` (used
+today only to resolve `source_format`/`object_key`'s extension, then
+discarded) — now also threads it into `Document.create()`. Migration
+`0015` adds a nullable `original_filename` column with **no backfill**:
+unlike `display_name`'s migration (which could derive a placeholder
+from `email`), there is no proxy data anywhere for a Document's real
+original filename, so existing rows stay `NULL` and keep falling back
+to `id`, exactly as before — only new uploads benefit going forward.
+`DocumentResponseSchema` exposes the field; the GUI's two `title ?? id`
+fallback sites (the table cell and the delete-confirmation label)
+became `title ?? original_filename ?? id`.
+
+Blast radius: 8 existing `Document.create()` call sites across 7 test
+files needed an `original_filename=` kwarg added (mechanical fix, same
+"expected fallout from a decision already made" pattern Batch 16's
+48-call-site `display_name` fix already established) —
+`tests/infrastructure/background/test_process_document_task.py`,
+`tests/infrastructure/persistence/test_sqlalchemy_document_repository.py`,
+`tests/infrastructure/persistence/test_sqlalchemy_chunk_repository.py`,
+`apps/knowledge/tests/test_delete_document.py` (two call sites),
+`apps/knowledge/tests/test_process_document.py`,
+`domains/knowledge/tests/aggregates/test_document_creation.py` (two
+call sites), `domains/knowledge/tests/repositories/test_document_repository_contract.py`.
+New tests added (not just fixed): `UploadDocument` records the
+original filename; a reconstructed Document (plain constructor)
+defaults it to `None`; the SQLAlchemy repository round-trips it; the
+`POST /documents` endpoint returns it.
+
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;

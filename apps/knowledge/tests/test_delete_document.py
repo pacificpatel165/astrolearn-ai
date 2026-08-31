@@ -61,7 +61,9 @@ def _save_document_with_chunks(
     chunk_count: int = 2,
 ) -> Document:
     document = Document.create(
-        source_format=DocumentFormat.HTML, object_key="documents/test.html"
+        source_format=DocumentFormat.HTML,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
     document_repository.save(document)
     object_storage.put_object(
@@ -163,7 +165,9 @@ class TestDeleteDocument:
         vector_store: FakeVectorStore,
     ) -> None:
         document = Document.create(
-            source_format=DocumentFormat.HTML, object_key="documents/empty.html"
+            source_format=DocumentFormat.HTML,
+            object_key="documents/empty.html",
+            original_filename="empty.html",
         )
         document_repository.save(document)
 

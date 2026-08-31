@@ -25,6 +25,7 @@ def to_model(document: Document) -> DocumentModel:
         object_key=document.object_key,
         status=document.status.value,
         title=document.title,
+        original_filename=document.original_filename,
         published_at=document.published_at,
         error_message=document.error_message,
         created_at=document.created_at,
@@ -36,9 +37,9 @@ def update_model(model: DocumentModel, document: Document) -> None:
     (for updates — a status transition, most commonly).
 
     Only the fields a status transition can actually change; `id`,
-    `source_format`, `object_key`, and `created_at` never change after
-    creation, same "id/created_at are set once" assumption `fact_mapper.py`
-    already makes for Fact.
+    `source_format`, `object_key`, `original_filename`, and `created_at`
+    never change after creation, same "id/created_at are set once"
+    assumption `fact_mapper.py` already makes for Fact.
     """
     model.status = document.status.value
     model.title = document.title
@@ -60,6 +61,7 @@ def to_domain(model: DocumentModel) -> Document:
         object_key=model.object_key,
         status=DocumentStatus(model.status),
         title=model.title,
+        original_filename=model.original_filename,
         published_at=model.published_at,
         error_message=model.error_message,
         created_at=model.created_at,

@@ -67,7 +67,9 @@ def _make_pending_document(
     source_format: DocumentFormat = DocumentFormat.HTML,
 ) -> Document:
     return Document.create(
-        source_format=source_format, object_key="documents/test.html"
+        source_format=source_format,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
 
 

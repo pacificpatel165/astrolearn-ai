@@ -117,6 +117,7 @@ def document(engine: Engine) -> Iterator[Document]:
     new_document = Document.create(
         source_format=DocumentFormat.TEXT,
         object_key="documents/process-document-task-test.txt",
+        original_filename="process-document-task-test.txt",
     )
     object_storage.put_object(
         new_document.object_key,

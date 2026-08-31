@@ -93,6 +93,7 @@ class TestUploadDocumentEndpoint:
         body = response.json()
         assert body["source_format"] == "HTML"
         assert body["status"] == "PENDING"
+        assert body["original_filename"] == "black-holes.html"
         assert "id" in body
         assert "created_at" in body
 

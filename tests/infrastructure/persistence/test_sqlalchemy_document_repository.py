@@ -26,7 +26,9 @@ from infrastructure.persistence import Base, DocumentModel, SqlAlchemyDocumentRe
 
 def _make_document(source_format: DocumentFormat = DocumentFormat.HTML) -> Document:
     return Document.create(
-        source_format=source_format, object_key="documents/test.html"
+        source_format=source_format,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
 
 
@@ -90,6 +92,7 @@ class TestSaveAndFindById:
         assert found.source_format == document.source_format
         assert found.object_key == document.object_key
         assert found.status == document.status
+        assert found.original_filename == document.original_filename
         assert found.created_at == document.created_at
 
     def test_find_by_id_returns_none_when_not_found(self, session: Session) -> None:

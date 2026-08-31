@@ -91,7 +91,9 @@ def session(engine: Engine) -> Iterator[Session]:
 
 def _save_document(session: Session) -> DocumentId:
     document = Document.create(
-        source_format=DocumentFormat.HTML, object_key="documents/test.html"
+        source_format=DocumentFormat.HTML,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
     SqlAlchemyDocumentRepository(session).save(document)
     return document.id

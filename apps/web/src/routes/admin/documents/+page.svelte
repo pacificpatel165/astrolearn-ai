@@ -25,6 +25,7 @@
 		source_format: string;
 		status: string;
 		title: string | null;
+		original_filename: string | null;
 		error_message: string | null;
 		created_at: string;
 	};
@@ -195,7 +196,7 @@
 					<tbody>
 						{#each documents as document (document.id)}
 							<tr>
-								<td>{document.title ?? document.id}</td>
+								<td>{document.title ?? document.original_filename ?? document.id}</td>
 								<td>{document.source_format}</td>
 								<td>
 									<span class={documentStatusBadgeClass(document.status)}>{document.status}</span>
@@ -207,7 +208,11 @@
 								<td>
 									<button
 										class="btn btn-danger btn-sm"
-										onclick={() => handleDelete(document.id, document.title ?? document.id)}
+										onclick={() =>
+											handleDelete(
+												document.id,
+												document.title ?? document.original_filename ?? document.id
+											)}
 										disabled={busyId === document.id}
 									>
 										{busyId === document.id ? 'Deleting…' : 'Delete'}

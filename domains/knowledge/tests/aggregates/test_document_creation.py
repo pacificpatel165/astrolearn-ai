@@ -23,7 +23,9 @@ from domains.knowledge.src.value_objects import (
 
 def _make_document(source_format: DocumentFormat = DocumentFormat.HTML) -> Document:
     return Document.create(
-        source_format=source_format, object_key="documents/test.html"
+        source_format=source_format,
+        object_key="documents/test.html",
+        original_filename="test.html",
     )
 
 
@@ -51,6 +53,26 @@ class TestDocumentCreate:
         assert document.title is None
         assert document.published_at is None
         assert document.error_message is None
+
+    def test_stores_original_filename(self) -> None:
+        document = _make_document()
+
+        assert document.original_filename == "test.html"
+
+    def test_reconstructed_document_defaults_original_filename_to_none(self) -> None:
+        """A Document reconstructed via the plain constructor (e.g. a row
+        persisted before this field existed) has no real value to
+        reconstruct here — None, not a fake placeholder, is correct.
+        """
+        document = Document(
+            id=DocumentId.new(),
+            source_format=DocumentFormat.HTML,
+            object_key="documents/legacy.html",
+            status=DocumentStatus.READY,
+            created_at=datetime.now(UTC),
+        )
+
+        assert document.original_filename is None
 
     def test_sets_created_at(self) -> None:
         document = _make_document()
@@ -89,6 +111,7 @@ class TestDocumentCreate:
             id=pre_generated_id,
             source_format=DocumentFormat.HTML,
             object_key="documents/test.html",
+            original_filename="test.html",
         )
 
         assert document.id == pre_generated_id
