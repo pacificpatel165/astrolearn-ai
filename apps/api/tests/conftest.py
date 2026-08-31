@@ -33,6 +33,7 @@ from domains.identity.src.entities.role import Role
 from domains.identity.src.value_objects import ActorType, Description, Email, RoleName
 from infrastructure.config import get_settings
 from infrastructure.persistence import (
+    ApodCacheModel,
     Base,
     ChunkModel,
     ConversationModel,
@@ -116,6 +117,13 @@ def session(engine: Engine) -> Iterator[Session]:
     # conversations.id).
     db_session.query(MessageModel).delete()
     db_session.query(ConversationModel).delete()
+    # Integration Batch 19: apod_cache now reachable over HTTP too — same
+    # leak-into-the-next-test risk as every other table above. Matters
+    # more than most: the table's business key is `entry_date`, i.e.
+    # "today," so a row left over from an earlier test would silently
+    # look like a legitimate cache hit to the very next test that calls
+    # GET /integration/apod, not just an unrelated leftover row.
+    db_session.query(ApodCacheModel).delete()
     db_session.commit()
     db_session.close()
 

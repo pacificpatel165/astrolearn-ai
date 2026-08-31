@@ -126,10 +126,18 @@ class IntegrationSettings(BaseModel):
     (~30-50 req/hour vs. a registered key's 1,000/hour). Swap in a real
     key from https://api.nasa.gov by setting `INTEGRATION__NASA_API_KEY`
     in `.env` — no code change needed either way.
+
+    `skip_apod_calls` — Batch 19, same `SKIP_LLM_CALLS=true` pattern
+    `AIProviderSettings` already has: `.env.test` forces this to `true`
+    so `pytest` never makes a real call to NASA's shared `DEMO_KEY`
+    (rate-limited to ~30-50 req/hour) on every test run. Defaults to
+    `false` — a developer's own `.env` gets the real client unless they
+    opt out.
     """
 
     nasa_api_key: str = "DEMO_KEY"
     request_timeout_seconds: float = 10.0
+    skip_apod_calls: bool = False
 
 
 class ConversationSettings(BaseModel):

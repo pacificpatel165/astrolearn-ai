@@ -62,6 +62,21 @@ services:
       - ./apps/integration:/app/apps/integration
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
+      # Batch 19 fix (2026-08-31): root conftest.py and .env.test are
+      # both checked-in files, but neither was ever mounted here — they
+      # were only ever baked into the image at build time, same gap
+      # every apps/<domain> line above already describes, just for two
+      # root-level files instead of a package. Root conftest.py's own
+      # docstring documents that it loads `.env.test`'s values as real
+      # OS env vars at collection time (via `os.environ.setdefault`) so
+      # `docker compose exec api uv run pytest` never touches the real
+      # dev database or a live external API by accident — without these
+      # two mounts, the container kept running whatever `.env.test`
+      # shipped with the last image build, silently ignoring live edits
+      # like Batch 19's own `INTEGRATION__SKIP_APOD_CALLS=true` until a
+      # full rebuild, not just a container recreate.
+      - ./conftest.py:/app/conftest.py
+      - ./.env.test:/app/.env.test
     # --reload-dir scopes uvicorn's file watcher to just the mounted
     # source directories. Without it, --reload watches the whole
     # working directory by default, including .venv/ — thousands of

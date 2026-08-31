@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from domains.integration.src.ports import ApodClient
 from domains.integration.src.repositories import ApodCacheRepository
 from infrastructure.config import get_settings
-from infrastructure.integration import NasaApodClient
+from infrastructure.integration import NasaApodClient, StubApodClient
 from infrastructure.persistence import SqlAlchemyApodCacheRepository
 
 from .use_cases import GetAstronomyPictureOfTheDay, RefreshAstronomyPictureOfTheDay
@@ -31,12 +31,19 @@ from .use_cases import GetAstronomyPictureOfTheDay, RefreshAstronomyPictureOfThe
 
 def build_apod_client() -> ApodClient:
     """Wire the real NasaApodClient adapter, configured from
-    `INTEGRATION__*` settings.
+    `INTEGRATION__*` settings — or the stub, if
+    `INTEGRATION__SKIP_APOD_CALLS=true`.
 
-    No provider switch — unlike `build_llm_client()`, there's only one
-    APOD source (NASA's own API), so no branch is needed here.
+    The stub check happens first and short-circuits, same
+    "skipping means don't call any provider" reasoning
+    `build_llm_client()` already documents for its own stub branch.
+    Unlike that function, there's still no *provider* switch here after
+    the stub check — only one real APOD source (NASA's own API) exists.
     """
     settings = get_settings().integration
+
+    if settings.skip_apod_calls:
+        return StubApodClient()
 
     return NasaApodClient(
         api_key=settings.nasa_api_key,

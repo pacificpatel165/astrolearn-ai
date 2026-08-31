@@ -72,6 +72,7 @@ from domains.conversation.src.exceptions import (
     MessageNotFoundError,
     MessageNotPromotableError,
 )
+from domains.integration.src.exceptions import ApodProviderError
 from domains.knowledge.src.exceptions import (
     DocumentNotFoundError,
     InvalidFactContentError,
@@ -321,6 +322,46 @@ async def conversation_domain_error_handler(
     four handlers in this module.
     """
     status_code = _CONVERSATION_STATUS_BY_EXCEPTION.get(
+        type(exc), status.HTTP_400_BAD_REQUEST
+    )
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(exc) or exc.__class__.__name__},
+    )
+
+
+# Integration Batch 19: separate hierarchy, separate handler + status
+# map, same "one seam per domain error hierarchy" reasoning as the
+# other five handlers.
+#
+# Status choices, and why:
+# - ApodProviderError -> 502 Bad Gateway: the caller's request to
+#   *this* API was perfectly well-formed — the failure is this
+#   service's own upstream call to NASA's API failing (network error,
+#   non-2xx status, malformed JSON; see `NasaApodClient`'s own
+#   docstring). 502 is the first non-4xx mapping in this codebase's
+#   error handlers — every prior mapped exception was a problem with
+#   the caller's own request; this one is the first case where the
+#   caller did nothing wrong and the fault is a downstream dependency,
+#   which is exactly what 502 means.
+# - Anything else under IntegrationDomainError -> 400 Bad Request: same
+#   safe-fallback reasoning as the other five handlers, though there is
+#   currently no other exception under this hierarchy.
+_INTEGRATION_STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
+    ApodProviderError: status.HTTP_502_BAD_GATEWAY,
+}
+
+
+async def integration_domain_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Translate any IntegrationDomainError into an HTTP response.
+
+    Same `Exception`-typed signature and same reasoning as the other
+    five handlers in this module.
+    """
+    status_code = _INTEGRATION_STATUS_BY_EXCEPTION.get(
         type(exc), status.HTTP_400_BAD_REQUEST
     )
 

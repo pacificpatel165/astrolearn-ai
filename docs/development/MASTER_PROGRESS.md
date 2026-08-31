@@ -1483,6 +1483,83 @@ because `mypy`/tests alone don't run ruff's lint rules — worth
 remembering to run `scripts.verify` (not just `pytest`) before calling
 a batch done, same lesson Batch 16's B008 catch already taught.
 
+**Batch 19 — ✅ done 2026-08-31.** `GET /integration/apod` +
+`POST /integration/apod/refresh` — the first time this domain is
+reachable over HTTP.
+
+Access rules, per the AskUserQuestion-confirmed design: the GET is open
+to any authenticated identity (`dependencies=[Depends(get_current_identity)]`,
+gate-only, same pattern `require_admin` already uses when an endpoint
+needs proof-of-login but not the caller's own identity value) — viewing
+the `/topics` card is a learner-facing action, same rule
+`GET /analytics/quiz-attempts/me/progress` already follows. The refresh
+POST is `require_admin`-gated, per the original scoping decision
+(forcing a live NASA fetch is an operational action, not something an
+ordinary learner needs).
+
+`ApodResponseSchema` (`apps/api/schemas/integration.py`) uses NASA's own
+field vocabulary (`date`/`title`/`explanation`/`url`/`media_type`), not
+`ApodEntry`'s internal names (`entry_date`/`image_url`) — same
+"the HTTP boundary has its own vocabulary" reasoning every other
+`*ResponseSchema` in this codebase already follows. Both endpoints
+return the same schema; they differ only in whether the cache is
+checked first.
+
+`ApodProviderError` mapped to `502 Bad Gateway` in `errors.py` — the
+first non-4xx mapping in this codebase's error handlers. Every prior
+mapped domain exception was the *caller's* request being wrong in some
+way (bad value, missing resource, wrong role); this is the first case
+where the caller's request to *this* API is fine and the fault is a
+downstream dependency (NASA's API) failing, which is exactly what 502
+means.
+
+**Disclosed fix — real network calls in tests (2026-08-31):** writing
+this batch's endpoint tests surfaced a real gap: unlike AI Intelligence
+(which already has `AI_PROVIDER__SKIP_LLM_CALLS` +`StubLLMClient` to
+keep `pytest` off live provider quota), Integration had no equivalent —
+every test run would have made a real call against NASA's shared,
+rate-limited `DEMO_KEY`. Fixed by mirroring that exact pattern:
+`IntegrationSettings.skip_apod_calls` (default `false`) +
+`StubApodClient` (`infrastructure/integration/`), wired into
+`build_apod_client()` the same way `build_llm_client()` wires in
+`StubLLMClient`. `.env.test` sets `INTEGRATION__SKIP_APOD_CALLS=true`;
+`.env.example` documents the flag, defaulted `false` for real manual
+use. Not part of the original Batch 17-20 plan — only became visible
+once there was an actual HTTP endpoint to write a real test against.
+
+**Disclosed fix — apps/api/tests/conftest.py's `session` teardown
+(2026-08-31):** the shared teardown that deletes every table's rows
+between tests (added incrementally, once per domain, as each one went
+live over HTTP) never gained an `ApodCacheModel` line — Batch 18 added
+the table but nothing yet exercised it over HTTP to expose the gap.
+Left unfixed, a cached row from one test would look like a legitimate
+cache hit to the very next test calling `GET /integration/apod` (the
+table's business key is `entry_date`, i.e. "today," so this leak would
+have been more consequential than most — silently changing test
+behavior, not just leaving harmless orphan rows). Fixed by adding
+`db_session.query(ApodCacheModel).delete()` alongside every other
+table's cleanup.
+
+**Disclosed fix — root `conftest.py`/`.env.test` not bind-mounted into
+`api` (2026-08-31):** running the new tests via `docker compose exec
+api uv run pytest ...` made real calls to NASA's live API (visible in
+the container logs, including a real 429 on the second call) despite
+`.env.test` setting `INTEGRATION__SKIP_APOD_CALLS=true` on the host.
+Root cause: `docker-compose.override.yml`'s `api` service never
+bind-mounted the root `conftest.py` (which loads `.env.test`'s values
+as real env vars at collection time) or `.env.test` itself — same
+"checked-in file, only ever baked into the image at build time" gap
+this file's own comments already describe for every `apps/<domain>/`
+addition, just for two root-level files instead of a package. Fixed by
+adding `./conftest.py:/app/conftest.py` and
+`./.env.test:/app/.env.test` to the `api` service's volumes. Worth
+remembering: this gap was silent for every prior batch because no
+earlier domain's tests made a real outbound network call that a
+stale `.env.test` could fail to suppress — Analytics/Assessment/
+Conversation's Postgres-only tests would have shown a *wrong database*
+symptom immediately (loud), while this one silently spent live API
+quota (quiet) until a human actually read the test output closely.
+
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;
