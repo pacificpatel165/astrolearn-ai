@@ -11,6 +11,12 @@ dependencies = [
     "colorlog>=6.11.0",
     "email-validator>=2.2.0",
     "fastapi>=0.115.0",
+    # Integration Domain Batch 17: NASA's APOD API is a plain REST
+    # endpoint with no official Python SDK (unlike Groq/Gemini above,
+    # which use their own SDKs). httpx, not the dev-only httpx2
+    # (FastAPI's TestClient dependency) — that one is a test tool, not
+    # meant for the app's own runtime outbound calls.
+    "httpx>=0.27.0",
     # AI Intelligence Batch-01: official SDKs, same choice LightYear-AI's
     # src/generation/{groq_client,gemini_client}.py already made — see
     # infrastructure/ai_provider/'s own docstrings for why SDKs over raw

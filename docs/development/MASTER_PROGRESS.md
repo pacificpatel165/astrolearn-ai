@@ -18,7 +18,7 @@
 | 6. Learning Domain | ⬜ |
 | 7. Assessment Domain | 🚧 |
 | 8. AI Intelligence | 🚧 |
-| 9. Integration Domain | ⬜ |
+| 9. Integration Domain | 🚧 |
 | 10. Deployment | ⬜ |
 | 11. Analytics Domain | 🚧 |
 | 12. Conversation Domain (ADR-012) | 🚧 |
@@ -1317,14 +1317,29 @@ column to a table (`identities`) that already existed in the test
 database from prior runs, so `create_all()` silently kept the stale
 schema and every Postgres-backed `apps/api` test failed with
 `UndefinedColumn: identities.display_name`. Fixed by dropping the
-stale `astrolearn_test` database once (`docker compose exec db psql -U
-postgres -c "DROP DATABASE astrolearn_test;"`) so `create_all()` builds
-it fresh; not a code change, since the fixture's create-all approach is
-still the right call for speed. Worth remembering for the *next* batch
-that adds a column to an existing table — the fix will be the same
-drop-and-recreate, not a code change to the fixture itself, unless this
-keeps recurring, at which point migrating the fixture to run Alembic
-becomes worth reconsidering.
+stale `astrolearn_test` database and letting `create_all()` build it
+fresh — not a code change, since the fixture's create-all approach is
+still the right call for speed. Two real snags along the way, both
+environment-specific, not code: (1) the Postgres service is named
+`astrolearn-postgres` in this project's `docker-compose.yml`, not
+`db` — `docker compose exec db ...` fails with "service is not
+running" and looks like a Postgres problem when it's actually a wrong
+service name; (2) `DROP DATABASE` alone left the suite with 261 skipped
+(not failed) tests, because dropping the database entirely (not just
+its stale schema) made the `engine` fixture's connection probe fail
+with `OperationalError`, which `conftest.py` deliberately treats as
+"Postgres isn't reachable, skip" rather than a hard failure — the fix
+needed a follow-up `CREATE DATABASE astrolearn_test;` (documented in
+the root `conftest.py`'s own docstring, which already called this out
+as a one-time manual step) before `create_all()` had anything to build
+tables into. Working command sequence:
+`docker exec astrolearn-postgres psql -U postgres -c "DROP DATABASE astrolearn_test WITH (FORCE);"`
+then `docker exec -it astrolearn-postgres psql -U postgres -c "CREATE DATABASE astrolearn_test;"`.
+Worth remembering for the *next* batch that adds a column to an
+existing table — the fix will be the same drop-and-recreate, not a
+code change to the fixture itself, unless this keeps recurring, at
+which point migrating the fixture to run Alembic becomes worth
+reconsidering.
 
 - **Identity has a `display_name` field**, as of Batch 16
   (2026-08-30) — required at registration, editable at `/me` and by an
@@ -1334,6 +1349,63 @@ becomes worth reconsidering.
   displays `student_email`, not `display_name` — revisit whether the
   Admin Analytics table should show the new field too, as a smaller
   follow-up, not part of this batch's scope.
+
+### Session 3 — Integration Domain (Milestone 9)
+
+With Analytics fully closed out (Batches 13-16), scope moved to
+Integration Domain next, per Session 3's own original ordering.
+Milestone 9 had never been scoped beyond `Domain Model.md`'s one-line
+description ("NASA APIs, external content, third-party integrations")
+— confirmed via three rounds of AskUserQuestion (2026-08-30): start
+with NASA's Astronomy Picture of the Day (APOD) API over the Image &
+Video Library search or Mars Rover Photos; embed it as a card on the
+existing `/topics` page rather than a new standalone route; cache the
+daily result in Postgres (refresh once/day) with an Admin-only manual
+refresh button, rather than calling NASA live on every page load; start
+on NASA's public `DEMO_KEY` (works with no signup, ~30-50 req/hour)
+rather than requiring a real registered key (1,000/hour,
+https://api.nasa.gov) up front. Batch plan: 17 (port + real adapter),
+18 (cache persistence + use cases), 19 (endpoints), 20 (GUI), each with
+its own three-part close per Prashant's preference (same rhythm as
+Analytics Batches 13-16, not one close at the end).
+
+**Batch 17 — ✅ done 2026-08-30.** `ApodClient` port + `NasaApodClient`
+real adapter — the first slice of this domain, mirroring
+`domains/ai_intelligence`'s lean shape (a `ports/` package and an
+`exceptions/` package only, no aggregates/value objects — there's no
+business invariant here beyond "did the call to NASA succeed," same
+reasoning `LLMClient`'s own docstring gives). `ApodEntry` is a plain
+frozen dataclass (`entry_date`, `title`, `explanation`, `image_url`,
+`media_type`) — `media_type` kept because NASA's APOD occasionally
+publishes a video for the day instead of an image, and a caller needs
+to know which one it got.
+
+New runtime dependency: `httpx` (not the existing dev-only `httpx2`,
+which is FastAPI's `TestClient` dependency, not meant for the app's own
+outbound calls) — confirmed via AskUserQuestion, since NASA's APOD API
+has no official Python SDK the way Groq/Gemini do, and no
+general-purpose HTTP client was already a runtime dependency.
+`NasaApodClient.fetch_today()` calls `GET
+https://api.nasa.gov/planetary/apod`, same "no retries, no rate-limit
+backoff" minimalism as `GroqLLMClient`, broad-catching whatever `httpx`
+raises (connection, timeout, HTTP status, malformed JSON) into one
+`ApodProviderError` so nothing above the adapter layer needs to import
+`httpx`'s own exception types.
+
+New `IntegrationSettings` (`infrastructure/config/settings.py`):
+`nasa_api_key` defaults to the literal string `"DEMO_KEY"` — unlike
+`AuthSettings.secret_key`, a missing value here has one obvious, safe,
+NASA-published fallback, so (unlike Groq/Gemini's required keys) this
+one doesn't need to fail loudly at startup if `.env` doesn't set it.
+`INTEGRATION__NASA_API_KEY` in `.env`/`.env.example` swaps in a real
+key later with no code change.
+
+`FakeApodClient` (`domains/integration/tests/fakes/`) mirrors
+`FakeLLMClient`'s queue-based shape for Batch 18's upcoming use-case
+tests. No dedicated unit test for `NasaApodClient` itself, matching
+this project's existing precedent — `GroqLLMClient`/`GeminiLLMClient`
+aren't unit-tested against a live network either; the fake is what
+downstream use-case tests exercise instead.
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;

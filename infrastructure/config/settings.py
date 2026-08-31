@@ -115,6 +115,23 @@ class AIProviderSettings(BaseModel):
     skip_llm_calls: bool = False
 
 
+class IntegrationSettings(BaseModel):
+    """Integration Domain Batch 17: NASA APOD config.
+
+    `nasa_api_key` is defaulted to NASA's own public `"DEMO_KEY"` —
+    unlike `AuthSettings.secret_key` (a missing value there is a
+    security hole), a missing NASA key here has one obvious, safe
+    fallback that NASA itself publishes for exactly this purpose: keep
+    working out of the box, just at DEMO_KEY's much lower rate limit
+    (~30-50 req/hour vs. a registered key's 1,000/hour). Swap in a real
+    key from https://api.nasa.gov by setting `INTEGRATION__NASA_API_KEY`
+    in `.env` — no code change needed either way.
+    """
+
+    nasa_api_key: str = "DEMO_KEY"
+    request_timeout_seconds: float = 10.0
+
+
 class ConversationSettings(BaseModel):
     """Conversation Batch 07 (ADR-013 point 7): the confidence guard's
     threshold — Qdrant's top-hit cosine similarity score must meet or
@@ -208,6 +225,7 @@ class ApplicationSettings(BaseSettings):
     vector_store: VectorStoreSettings
     celery: CelerySettings = CelerySettings()
     ai_provider: AIProviderSettings
+    integration: IntegrationSettings = IntegrationSettings()
     conversation: ConversationSettings
     logging: LoggingSettings
     auth: AuthSettings
