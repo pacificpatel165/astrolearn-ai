@@ -1406,6 +1406,83 @@ tests. No dedicated unit test for `NasaApodClient` itself, matching
 this project's existing precedent — `GroqLLMClient`/`GeminiLLMClient`
 aren't unit-tested against a live network either; the fake is what
 downstream use-case tests exercise instead.
+
+**Batch 18 — ✅ done 2026-08-31.** `ApodCacheRepository` port +
+Postgres persistence, plus the `GetAstronomyPictureOfTheDay`/
+`RefreshAstronomyPictureOfTheDay` use cases — the caching layer this
+domain needs so a page load doesn't call NASA's API on every request.
+
+`CachedApod` (`domains/integration/src/repositories/`) is a plain
+frozen dataclass (`entry: ApodEntry`, `cached_at: datetime`) —
+deliberately *not* a full aggregate with a synthetic id, unlike
+`CachedQuizQuestion`. That heavier shape earns its keep there because
+`CachedQuizQuestion` has a different lookup key (`source_fact_id`)
+than any synthetic identity concept would suggest; here, the natural
+key and the only lookup key are the same thing (`entry.entry_date`),
+so a synthetic id would exist only to satisfy convention, not to do
+anything real. Same lean-domain precedent Batch 17 already set for
+this domain (mirroring `domains/ai_intelligence`'s ports+exceptions-only
+shape).
+
+`ApodCacheRepository.save()` is a true upsert — look up by
+`entry_date`, insert if missing, overwrite in place if found — unlike
+`SqlAlchemyCachedQuizQuestionRepository.save()`'s insert-only,
+no-op-on-repeat contract. Necessary because `RefreshAstronomyPictureOfTheDay`
+must be able to overwrite an already-cached day's entry, which
+`CachedQuizQuestion`'s write-once-per-Fact semantics never needed to
+support. `ApodCacheModel` follows this project's usual synthetic-UUID-id
+convention anyway (`id` primary key alongside the real `entry_date`
+unique+indexed business key), same as `IdentityModel.email` and
+`CachedQuizQuestionModel.source_fact_id` — kept for stylistic
+consistency even where the domain layer itself has no use for it.
+`explanation` is `String(3000)`, matching `ChunkModel.content`'s
+existing precedent for this codebase's longest bounded text columns.
+Migration `0014` creates the table fresh (first batch for this domain
+to need one — Batch 17 had no persistence).
+
+`GetAstronomyPictureOfTheDay.execute()` — no Request dataclass, same
+convention `ListAllIdentities.execute(self)` already established for
+use cases with nothing for a caller to parameterize; "today" is
+computed internally (`datetime.now(UTC).date()`, not bare
+`date.today()` — see disclosed fix below), not passed in. Checks the cache
+first; on a hit, returns the cached entry without touching the client
+at all (verified in tests via `FakeApodClient.call_count == 0`); on a
+miss, calls `ApodClient.fetch_today()`, wraps the result in a new
+`CachedApod`, saves it, and returns it — same cache-check-then-fetch
+sequencing `GenerateQuiz`'s own cache lookup already uses.
+`RefreshAstronomyPictureOfTheDay.execute()` skips the cache check
+entirely — it always calls the client and always overwrites — since
+its whole reason to exist is the Admin's manual "get me a fresh one"
+action.
+
+Both use cases wired via `apps/integration/composition.py`, following
+`apps/ai_intelligence/composition.py`'s `build_llm_client()` pattern:
+`build_apod_client()` takes no `Session` (an outbound HTTP call has no
+database unit-of-work to join), reading `INTEGRATION__*` settings
+directly; `build_apod_cache_repository(session)` does take one, same
+as every other SQL repository in this codebase.
+
+Tests (`apps/integration/tests/`) cover: cache hit skips the client;
+cache miss calls the client and populates the cache; a cache entry for
+a *different* date (e.g. yesterday) is correctly treated as a miss for
+today; refresh always calls the client even with an existing cache
+entry; refresh overwrites both a stale and an already-fresh cached
+entry; refresh populates the cache from empty. All against
+`FakeApodClient`/`InMemoryApodCacheRepository` — no network, no
+database, no live NASA quota spent.
+
+**Disclosed fix (2026-08-31):** `scripts.verify`'s ruff check flagged
+9 real `DTZ011` errors — every `date.today()` call I'd written (the use
+case and both test files) uses the host machine's local timezone
+implicitly, which ruff flags because it can disagree with UTC around a
+day boundary. Fixed by switching every occurrence to
+`datetime.now(UTC).date()`, matching the explicit-UTC convention this
+project already uses everywhere else `datetime.now()` appears (e.g.
+`cached_at`, right next to the fixed line). Not caught before this
+because `mypy`/tests alone don't run ruff's lint rules — worth
+remembering to run `scripts.verify` (not just `pytest`) before calling
+a batch done, same lesson Batch 16's B008 catch already taught.
+
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;

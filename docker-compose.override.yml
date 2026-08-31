@@ -53,6 +53,13 @@ services:
       # was created, only caught once a real container actually failed
       # with ModuleNotFoundError: No module named 'apps.conversation'.
       - ./apps/conversation:/app/apps/conversation
+      # Integration Domain (Batch 17 onward) hits the exact same gap
+      # this file's own comments already describe above for every
+      # earlier domain — apps/api/routers/integration.py (Batch 19)
+      # will import apps.integration.composition, so it needs to be
+      # mounted here too, caught now rather than after a
+      # ModuleNotFoundError inside the container.
+      - ./apps/integration:/app/apps/integration
       - ./domains:/app/domains
       - ./infrastructure:/app/infrastructure
     # --reload-dir scopes uvicorn's file watcher to just the mounted

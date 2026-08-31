@@ -5,6 +5,7 @@ Public API — see ADR-007 (infrastructure capabilities expose a single
 package-level public API; internal modules are not imported directly).
 """
 
+from .apod_cache_model import ApodCacheModel
 from .base import Base
 from .cached_flashcard_front_model import CachedFlashcardFrontModel
 from .cached_quiz_question_model import CachedQuizQuestionModel
@@ -20,6 +21,7 @@ from .quiz_model import QuizModel
 from .role_model import RoleModel
 
 __all__ = [
+    "ApodCacheModel",
     "Base",
     "CachedFlashcardFrontModel",
     "CachedQuizQuestionModel",

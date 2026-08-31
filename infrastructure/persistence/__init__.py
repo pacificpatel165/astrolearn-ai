@@ -1,5 +1,6 @@
 from .lifecycle import initialize_persistence, shutdown_persistence
 from .models import (
+    ApodCacheModel,
     Base,
     CachedFlashcardFrontModel,
     CachedQuizQuestionModel,
@@ -15,6 +16,7 @@ from .models import (
     RoleModel,
 )
 from .session import get_session
+from .sqlalchemy_apod_cache_repository import SqlAlchemyApodCacheRepository
 from .sqlalchemy_cached_flashcard_front_repository import (
     SqlAlchemyCachedFlashcardFrontRepository,
 )
@@ -33,6 +35,7 @@ from .sqlalchemy_quiz_repository import SqlAlchemyQuizRepository
 from .sqlalchemy_role_repository import SqlAlchemyRoleRepository
 
 __all__ = [
+    "ApodCacheModel",
     "Base",
     "CachedFlashcardFrontModel",
     "CachedQuizQuestionModel",
@@ -46,6 +49,7 @@ __all__ = [
     "QuizAttemptModel",
     "QuizModel",
     "RoleModel",
+    "SqlAlchemyApodCacheRepository",
     "SqlAlchemyCachedFlashcardFrontRepository",
     "SqlAlchemyCachedQuizQuestionRepository",
     "SqlAlchemyChunkRepository",
