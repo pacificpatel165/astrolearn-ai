@@ -6,6 +6,72 @@
 > of this file. For the narrative behind each change (what we learned,
 > why we made a decision), see `LEARNING_LOG.md`.
 
+## ⚠️ Incident (2026-08-31): real dev database wiped by `pytest` run inside Docker
+
+Every `docker compose exec api uv run pytest ...` run this session
+(Batches 18-19's verification, including the "13 passed" run that
+looked clean) actually ran the full suite — teardown included —
+against the **real** `astrolearn` database, not the isolated
+`astrolearn_test` one. Root cause and fix are documented in full in the
+root `conftest.py`'s own docstring (search that file for "Second
+critical fix"); short version: `docker-compose.yml`'s `api` service
+injects `.env`'s `PERSISTENCE__DATABASE=astrolearn` as a real OS env
+var before Python starts, which silently defeated the
+`os.environ.setdefault(...)` override this file relied on to point
+tests at `astrolearn_test` instead — that override only ever worked by
+accident, for host-run `pytest`, never for `docker compose exec`.
+
+Confirmed real impact: `identities` (and by the same mechanism, every
+other table this suite's various teardowns clear — `roles`, `facts`,
+`quizzes`, `flashcards`, `quiz_attempts`, `chunks`, `documents`,
+`messages`, `conversations`, `apod_cache`) was emptied for real. This
+is data loss, not just a scare — the seeded Admin, any real Student
+accounts, and any Facts/Documents added through the GUI are gone unless
+Prashant has an out-of-band backup. Recovery (re-run migrations,
+re-seed Admin, manually re-add any Facts/Documents/accounts that
+mattered) is Prashant's own call on how much to reconstruct.
+
+Fixed in `conftest.py` two ways: direct env-var assignment instead of
+`setdefault` (this file's override must always win, unconditionally),
+plus a fail-fast assertion right after it — if `PERSISTENCE__DATABASE`
+doesn't resolve to `astrolearn_test`, `pytest` now refuses to collect a
+single test rather than silently running against whatever it actually
+resolved to.
+
+**Same incident, second discovery:** the identical mechanism also
+affected `AI_PROVIDER__SKIP_LLM_CALLS` (`.env` hardcodes it to `false`,
+same `env_file` pre-injection) — meaning every `docker compose exec api
+uv run pytest ...` run of the Assessment/AI Intelligence tests was
+*also* silently calling the real Groq API instead of `StubLLMClient`,
+confirmed when `test_skips_every_fact_under_the_stub_llm_client` came
+back with a real generated flashcard even after the direct-assignment
+fix above. Added a `get_settings.cache_clear()` call right after the
+override loop (in case `@lru_cache`d `get_settings()` had already been
+called, and therefore cached, before the override ran) plus a matching
+fail-fast assertion for this key too. **Real Groq quota impact:**
+every Assessment/AI Intelligence test run via `docker compose exec`
+this session burned real `1,000 req/day` Groq quota instead of using
+the stub — worth checking your Groq dashboard if you're near the daily
+cap unexpectedly.
+
+Going forward, `docker compose exec api uv run pytest` and `uv run
+pytest` (host) should both be safe on every override this file makes.
+
+**Confirmed fixed (2026-08-31), via a temporary diagnostic log line at
+the exact `build_llm_client()` decision point:** after the
+direct-assignment + `cache_clear()` fix, `skip_llm_calls` correctly
+resolved to `True` and `StubLLMClient` was used —
+`test_skips_every_fact_under_the_stub_llm_client` passed. It took one
+extra `docker compose exec` cycle after the fix landed before this was
+visible, most likely explained by Python's timestamp-based bytecode
+cache invalidation being coarser than back-to-back edits on this
+repo's WSL2 bind-mounted path — not fully confirmed as the exact
+mechanism, but consistent with everything observed. The temporary
+diagnostic logging (in `apps/ai_intelligence/composition.py` and this
+file) has been removed now that the fix is confirmed; the permanent
+fix (direct assignment + `cache_clear()` + the `get_settings()`-based
+fail-fast assertions) remains.
+
 ## Overall Progress
 
 | Milestone | Status |
@@ -1559,6 +1625,31 @@ stale `.env.test` could fail to suppress — Analytics/Assessment/
 Conversation's Postgres-only tests would have shown a *wrong database*
 symptom immediately (loud), while this one silently spent live API
 quota (quiet) until a human actually read the test output closely.
+
+**Batch 20 — ✅ done 2026-08-31.** APOD card on `/topics`, closing out
+Milestone 9's four-batch plan — GUI only, no backend changes.
+
+Placed as its own `card stack` above the existing "Browse by topic"
+card, per the AskUserQuestion-confirmed design (embedded on an existing
+page, not a new route). Loads independently via its own `loadApod()` +
+`apodErrorMessage` state, the same "each section fails on its own,
+never blanks the whole page" pattern this page's topics/facts split
+already established — now applied a third time.
+
+The Admin-only "Refresh" button checks
+`getCurrentIdentity()?.roles.includes('Admin')`, the exact same
+client-side check `Nav.svelte` and `ask/+page.svelte`'s own
+Promote-to-Fact button already use — a client-side convenience only
+("don't show a button a non-Admin would just get a 403 from"), never
+the real access control, which stays server-side
+(`require_admin` on `POST /integration/apod/refresh`).
+
+`media_type` branches the display: an `image` renders directly
+(`<img>`, with `alt={apod.title}`); anything else (NASA's APOD
+occasionally publishes a video for the day) renders a plain link
+instead of attempting to embed a video player — no video-embedding
+requirement was ever part of this batch's scope, and a plain link degrades
+safely regardless of the video host's embedding policy.
 
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
