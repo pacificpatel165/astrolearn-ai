@@ -84,7 +84,7 @@ fail-fast assertions) remains.
 | 6. Learning Domain | ⬜ |
 | 7. Assessment Domain | 🚧 |
 | 8. AI Intelligence | 🚧 |
-| 9. Integration Domain | 🚧 |
+| 9. Integration Domain | ✅ |
 | 10. Deployment | ⬜ |
 | 11. Analytics Domain | 🚧 |
 | 12. Conversation Domain (ADR-012) | 🚧 |
@@ -1650,6 +1650,26 @@ occasionally publishes a video for the day) renders a plain link
 instead of attempting to embed a video player — no video-embedding
 requirement was ever part of this batch's scope, and a plain link degrades
 safely regardless of the video host's embedding policy.
+
+**Milestone 9 (Integration Domain) — ✅ fully closed 2026-08-31.**
+Batches 17-20 each got their own three-part close per Prashant's
+confirmed preference for this domain. End-to-end vertical slice: NASA
+APOD port + adapter (17) → Postgres cache + use cases (18) → HTTP
+endpoints (19) → GUI card with Admin refresh (20). Two real
+infrastructure gaps surfaced and were fixed along the way, both
+disclosed at the time and left permanently fixed rather than worked
+around: `docker-compose.override.yml` was missing bind mounts for
+`apps/integration`, root `conftest.py`, and `.env.test` (same
+"add the next `apps/<domain>/` here too" gap this file's own comments
+already describe for every earlier domain); and root `conftest.py`'s
+`.env.test` override used `setdefault` instead of direct assignment,
+which silently failed to protect the real dev database and real Groq
+quota when tests ran inside Docker (see this milestone's own incident
+writeup near the top of this file for the full story — a real,
+consequential bug, not a footnote). `INTEGRATION__NASA_API_KEY` stays
+on NASA's public `DEMO_KEY` per Prashant's explicit choice to keep it
+rather than register a real key, accepting the shared ~30-50 req/hour
+rate limit as a known, expected condition rather than something to fix.
 
 ### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
 
