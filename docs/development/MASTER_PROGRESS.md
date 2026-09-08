@@ -1725,6 +1725,86 @@ original filename; a reconstructed Document (plain constructor)
 defaults it to `None`; the SQLAlchemy repository round-trips it; the
 `POST /documents` endpoint returns it.
 
+### Pre-Deployment Dockerfile audit — ✅ done 2026-09-08
+
+Prashant asked to close out anything genuinely pending before starting
+Milestone 10 (Deployment). Auditing `Dockerfile.api` against every
+domain/script it's supposed to ship surfaced two real bugs, both hidden
+by dev mode (`docker-compose.override.yml`'s bind mounts paper over
+both) and only visible on a plain, non-override build — exactly the
+build Deployment will actually use.
+
+**Bug 1 — `apps/integration/` was never added to `Dockerfile.api`'s
+`COPY` list.** Every other domain (Knowledge, AI Intelligence,
+Assessment, Analytics) got its own `COPY apps/<domain>/ apps/<domain>/`
+line when it started being imported by `apps/api`; Conversation and
+Integration both missed it — same gap
+`docker-compose.override.yml`'s own comments already call out
+repeatedly for its bind mounts, just never carried over to this file.
+A production build would have failed with `ModuleNotFoundError: No
+module named 'apps.integration'` the moment
+`apps/api/routers/integration.py` imported it. Fixed: both missing
+`COPY` lines added, with a comment pointing at this write-up.
+
+**Bug 2 — `scripts/` was deliberately excluded from the image**, per
+this file's own original comment ("not scripts/, tests/, or
+apps/web"). That decision was wrong in practice: `README.md`'s
+documented step 4 (seed the first Admin) is `docker compose exec api
+uv run python -m scripts.seed_admin` — a command that, per this audit,
+has likely never actually worked inside Docker, dev or prod, since
+`scripts/` existed nowhere the container could see it. Confirmed live
+by Prashant running exactly that command and getting
+`ModuleNotFoundError: No module named 'scripts'`. His current real
+Admin account already exists and logs in fine (seeded before this bug
+was discovered, or recovered separately after the 2026-08-31 data-loss
+incident) — so this wasn't an active outage, but any *fresh*
+deployment (new database, no existing Admin) would hit this
+immediately with no way to create its first account. Confirmed via
+AskUserQuestion: bake `scripts/` into the image (matches the README as
+documented) over rewriting the README to say "run on the host
+instead" — `COPY scripts/ scripts/` added. Deliberately *not* added to
+`docker-compose.override.yml`'s bind mounts alongside it:
+`seed_admin.py` is a one-shot operational script, not something edited
+in the live-reload loop the way `apps/`/`domains/`/`infrastructure/`
+are, so the image copy is the only place it needs to exist.
+
+**Verified end-to-end 2026-09-08** — Prashant ran the plain,
+non-override build against both fixes: `astrolearn-ai-api` built clean
+(300.9s, full rebuild since Dockerfile.api changed), `alembic upgrade
+head` ran with no `ModuleNotFoundError` on `apps.integration`, and
+`uv run python -m scripts.seed_admin` ran and correctly reported
+"Admin identity already exists for admin@example.com; nothing to do"
+— the idempotent no-op path, proving `scripts/` now resolves inside
+the container and the command is safe to re-run against a database
+that already has an Admin. Both Dockerfile bugs are confirmed fixed,
+not just theoretically patched. **How to test (for reference / a
+future fresh environment):**
+
+```
+docker compose -f docker-compose.yml up -d --build api
+docker compose exec api uv run alembic upgrade head
+docker compose exec -e SEED_ADMIN_EMAIL=admin@example.com \
+  -e SEED_ADMIN_PASSWORD=change-me -e SEED_ADMIN_NAME=Admin \
+  api uv run python -m scripts.seed_admin
+```
+
+All three should succeed with no `ModuleNotFoundError` — confirms both
+fixes hold in the actual build Deployment will ship.
+
+**Git commit hint:**
+
+```
+git add Dockerfile.api docs/development/MASTER_PROGRESS.md
+git commit -m "fix(docker): add missing apps/integration and scripts/ to Dockerfile.api
+
+Two real gaps found auditing the image before Milestone 10:
+- apps/integration/ was never added to the COPY list (only bind-mounted
+  in dev override) - a plain build would ModuleNotFoundError on it.
+- scripts/ was deliberately excluded, but README's documented
+  seed_admin workflow depends on it existing inside the container -
+  that workflow has likely never worked as written until now."
+```
+
 - **Learning Domain (Milestone 6)** — not started. `Domain
   Interactions.md`'s own Example 2 sketch ("Assessment → Learning →
   Analytics") assumed this domain would exist before Analytics did;

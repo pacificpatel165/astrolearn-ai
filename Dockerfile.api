@@ -58,9 +58,9 @@ ENV PYTHONPATH=/app
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev
 
-# Only what the running API actually needs — not scripts/, tests/, or
-# apps/web (the frontend has its own Dockerfile later; bundling it here
-# would bloat this image with an entirely unrelated toolchain).
+# Only what the running API actually needs — not tests/ or apps/web
+# (the frontend has its own Dockerfile later; bundling it here would
+# bloat this image with an entirely unrelated toolchain).
 COPY apps/api/ apps/api/
 COPY apps/identity/ apps/identity/
 # Knowledge/AI Intelligence/Assessment added after this list was first
@@ -73,11 +73,35 @@ COPY apps/knowledge/ apps/knowledge/
 COPY apps/ai_intelligence/ apps/ai_intelligence/
 COPY apps/assessment/ apps/assessment/
 COPY apps/analytics/ apps/analytics/
+# Conversation and Integration hit the exact same gap as the block
+# above — both were added to docker-compose.override.yml's dev bind
+# mounts at the time, which hid the omission here until someone tried
+# a plain, non-override build. Found 2026-09-08, alongside the
+# scripts/ fix below, while auditing what's really needed before
+# Milestone 10 (Deployment) — a production build (no override active)
+# would otherwise fail with `ModuleNotFoundError: No module named
+# 'apps.integration'` the first time apps/api/routers/integration.py's
+# import ran.
+COPY apps/conversation/ apps/conversation/
+COPY apps/integration/ apps/integration/
 COPY apps/__init__.py apps/__init__.py
 COPY domains/ domains/
 COPY infrastructure/ infrastructure/
 COPY alembic/ alembic/
 COPY alembic.ini ./
+# scripts/ was deliberately left out of this image originally (see this
+# file's git history) on the theory the API container would never need
+# it. That was wrong: README.md's own documented first-run step is
+# `docker compose exec api uv run python -m scripts.seed_admin` —
+# without this line, that command has never actually been able to
+# work inside Docker (dev or prod), failing with `ModuleNotFoundError:
+# No module named 'scripts'`. Baking it in trades a few KB of image
+# size for the documented workflow actually being true. Deliberately
+# NOT added to docker-compose.override.yml's bind mounts alongside
+# this — seed_admin.py is a one-shot operational script, not something
+# edited in the live-reload loop the way apps/domains/infrastructure
+# are, so the image copy is the only place it needs to exist.
+COPY scripts/ scripts/
 
 EXPOSE 8000
 
