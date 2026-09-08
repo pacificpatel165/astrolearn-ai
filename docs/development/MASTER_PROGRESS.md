@@ -1813,10 +1813,28 @@ neither. Not a workaround to skip the `client` project: if a real
 `*.svelte.test.ts` file gets added later, CI should already be able to
 run it, same as local dev can.
 
-**Not yet re-verified** — none of this session's three fixes (frontend
-lint, MinIO, Playwright browsers) have had a CI run yet to confirm they
-resolve everything together. **How to test:** push again and confirm
-all steps across both jobs go green, start to finish.
+**Fourth disclosed fix, next CI run:** `backend` job's `alembic
+upgrade head` step failed — `pydantic_core.ValidationError: 2
+validation errors for ApplicationSettings: ai_provider.groq_api_key /
+ai_provider.gemini_api_key — Field required`. Both are required fields
+on `AIProviderSettings` with no default (`infrastructure/config/
+settings.py`); `.env.example` ships them as empty strings, which
+`pydantic-settings` accepts as a real (if empty) value — but this
+workflow's `env:` block was hand-built from `.env.example`'s shape
+rather than copied from it, and simply never set either key at all.
+Pydantic treats "key never set" as a genuine validation failure, not a
+falsy default. Fixed by adding both as empty strings; harmless since
+`AI_PROVIDER__SKIP_LLM_CALLS=true` means neither is ever actually read.
+Checked every other settings section
+(`app`/`persistence`/`ai_provider.provider`/`conversation.
+confidence_threshold`/`auth.secret_key`) for the same class of gap
+before pushing again — no other required field is missing.
+
+**Not yet re-verified** — none of this session's four fixes (frontend
+lint, MinIO, Playwright browsers, missing AI provider keys) have had a
+CI run yet to confirm they resolve everything together. **How to
+test:** push again and confirm all steps across both jobs go green,
+start to finish.
 
 ### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
 
