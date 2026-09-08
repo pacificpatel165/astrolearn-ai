@@ -1,0 +1,206 @@
+# Milestone 10 (Deployment), Batch 01 — CI only, no hosting (Prashant's
+# explicit call, 2026-09-08: "drop the hosting idea, just do GitHub
+# Actions integration"). Two independent jobs, backend and frontend,
+# mirroring this repo's own two-toolchain split (Dockerfile.api /
+# Dockerfile.web never share a build).
+#
+# Backend job spins up real Postgres/Redis/MinIO/Qdrant service
+# containers (confirmed via AskUserQuestion) rather than letting the
+# suite's own skip-if-unreachable fixtures skip everything — the whole
+# point of this job is to catch the class of bug those fixtures would
+# otherwise hide from CI entirely (schema drift, real endpoint
+# behavior, persistence round-trips).
+#
+# Deliberately three separate steps (ruff / mypy / pytest) instead of
+# one `uv run python -m scripts.verify` call: that script aggregates
+# ruff+mypy+pytest+six infra verifiers into a single pass/fail, which
+# is convenient locally but would hide *which* gate failed behind one
+# job status here. Splitting them gives a distinct red X per failure
+# type in the Actions UI — worth the extra YAML.
+#
+# All service ports/credentials below match docker-compose.yml's own
+# values exactly, so this workflow is provably the same stack local
+# dev already runs, not a parallel definition that could drift.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (ruff, mypy, pytest)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # Created directly as astrolearn_test, not astrolearn —
+          # conftest.py's own fail-fast assertion requires
+          # PERSISTENCE__DATABASE to resolve to astrolearn_test before
+          # it will collect a single test (see that file's docstring
+          # for why, following the 2026-08-31 data-loss incident). A
+          # CI runner is ephemeral and has no "real" database to
+          # protect, but satisfying the same assertion local dev
+          # relies on keeps this workflow honest about what it's
+          # actually running against.
+          POSTGRES_DB: astrolearn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d astrolearn_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+      minio:
+        image: minio/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin
+        ports:
+          - 9000:9000
+        # docker-compose.yml's own minio service runs `server /data
+        # --console-address ":9001"` as its command — GitHub Actions'
+        # `services:` block has no equivalent override, only `image`.
+        # The image's own default entrypoint already starts the S3 API
+        # on :9000 with no extra args needed, so this is the one place
+        # this workflow doesn't mirror docker-compose.yml line-for-line
+        # (no console on :9001 here — nothing in CI needs it).
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      qdrant:
+        image: qdrant/qdrant:latest
+        ports:
+          - 6333:6333
+          - 6334:6334
+
+    env:
+      # Mirrors .env.example's shape exactly, with every *_HOST/PORT
+      # pointed at localhost (GitHub Actions service containers are
+      # reachable there, same as docker-compose.yml's own comment
+      # explains for a host-run, non-containerized process).
+      APP__NAME: AstroLearn AI
+      APP__VERSION: 0.1.0
+      APP__ENVIRONMENT: test
+      APP__DEBUG: "false"
+      PERSISTENCE__HOST: localhost
+      PERSISTENCE__PORT: "5432"
+      PERSISTENCE__DATABASE: astrolearn_test
+      PERSISTENCE__USERNAME: postgres
+      PERSISTENCE__PASSWORD: postgres
+      CACHE__HOST: localhost
+      CACHE__PORT: "6379"
+      CELERY__BROKER_DB: "1"
+      CELERY__RESULT_BACKEND_DB: "2"
+      OBJECT_STORAGE__ENDPOINT: localhost:9000
+      OBJECT_STORAGE__ACCESS_KEY: minioadmin
+      OBJECT_STORAGE__SECRET_KEY: minioadmin
+      OBJECT_STORAGE__BUCKET: astrolearn
+      VECTOR_STORE__HOST: localhost
+      VECTOR_STORE__PORT: "6333"
+      # .env.test's own override value, not .env's default
+      # (astrolearn_knowledge) — same isolation-from-real-data
+      # reasoning that file's docstring already gives, kept true here
+      # even though a CI runner has no real data to isolate from.
+      VECTOR_STORE__COLLECTION_NAME: astrolearn_test_knowledge
+      VECTOR_STORE__VECTOR_SIZE: "384"
+      AI_PROVIDER__PROVIDER: groq
+      AI_PROVIDER__GROQ_MODEL: openai/gpt-oss-20b
+      AI_PROVIDER__GEMINI_MODEL: gemini-3.5-flash-lite
+      AI_PROVIDER__REQUEST_TIMEOUT_SECONDS: "120"
+      # .env.test's own override — no LLM call should ever leave this
+      # runner, same reasoning that file's docstring gives for a
+      # developer's own machine.
+      AI_PROVIDER__SKIP_LLM_CALLS: "true"
+      INTEGRATION__NASA_API_KEY: DEMO_KEY
+      INTEGRATION__REQUEST_TIMEOUT_SECONDS: "10"
+      # .env.test's own override — same reasoning, for NASA's shared
+      # DEMO_KEY quota instead of Groq's.
+      INTEGRATION__SKIP_APOD_CALLS: "true"
+      CONVERSATION__CONFIDENCE_THRESHOLD: "0.5"
+      LOGGING__LEVEL: INFO
+      AUTH__SECRET_KEY: ci-only-secret-not-a-real-credential
+      AUTH__ALGORITHM: HS256
+      AUTH__ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+      CORS__ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff check
+        run: uv run ruff check .
+
+      - name: MyPy
+        run: uv run mypy .
+
+      - name: Run Alembic migrations
+        run: uv run alembic upgrade head
+
+      - name: Pytest
+        run: uv run pytest -v
+
+  frontend:
+    name: Frontend (prettier, eslint, svelte-check, vitest)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy .env.example
+        # svelte-check statically resolves $env/static/public at check
+        # time (not just at runtime) — without a real apps/web/.env
+        # present, PUBLIC_API_BASE_URL is undefined and svelte-check
+        # fails on every file that imports it, unrelated to any real
+        # type error. The example file's placeholder value is enough;
+        # nothing in this job actually calls the API.
+        run: cp .env.example .env
+
+      - name: Prettier + ESLint
+        run: npm run lint
+
+      - name: svelte-check
+        run: npm run check
+
+      - name: Vitest
+        run: npm run test

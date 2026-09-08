@@ -85,7 +85,7 @@ fail-fast assertions) remains.
 | 7. Assessment Domain | 🚧 |
 | 8. AI Intelligence | 🚧 |
 | 9. Integration Domain | ✅ |
-| 10. Deployment | ⬜ |
+| 10. Deployment | ✅ (CI only — live hosting deliberately descoped, 2026-09-08) |
 | 11. Analytics Domain | 🚧 |
 | 12. Conversation Domain (ADR-012) | 🚧 |
 
@@ -1670,6 +1670,109 @@ consequential bug, not a footnote). `INTEGRATION__NASA_API_KEY` stays
 on NASA's public `DEMO_KEY` per Prashant's explicit choice to keep it
 rather than register a real key, accepting the shared ~30-50 req/hour
 rate limit as a known, expected condition rather than something to fix.
+
+### Session 3 — Deployment (Milestone 10)
+
+With Milestone 9 closed and the Dockerfile audit's two real bugs fixed
+(see "Pre-Deployment Dockerfile audit" above), scope moved to
+Deployment itself. Same "never scoped beyond a one-line description"
+starting point Integration was in before Batch 17 — settled via two
+rounds of AskUserQuestion (2026-09-08).
+
+**Round 1 — what does "Deployment" mean here.** Initial answer: a live
+public demo, $0/month budget (same constraint LightYear-AI's own
+CLAUDE.md already holds). Real free-tier research done for every piece
+of the stack (Render/Fly.io for compute, Neon/Supabase for Postgres,
+Upstash/Redis Cloud for Redis, Cloudflare R2/Backblaze B2 for object
+storage, Qdrant Cloud vs. `pgvector`-on-Neon for vectors) — confirmed
+via live web search, not assumed from training data, given how fast
+free-tier terms change (Fly.io dropped its free tier entirely in
+October 2024; Supabase tightened its pause-after-inactivity window in
+February 2026). Two real code gaps surfaced by actually reading the
+adapters, not guessed: `QdrantVectorStoreClient.__init__` only accepts
+bare `host`/`port` (no `api_key`/HTTPS — Qdrant Cloud requires both),
+and `CacheSettings` is bare `host`/`port` too (no TLS/password —
+Upstash requires `rediss://` + a token). `MinioObjectStorageClient`
+needed no equivalent fix — it already takes an arbitrary
+`endpoint`/`access_key`/`secret_key`/`secure`, so swapping MinIO for
+R2 would have been config-only.
+
+**Round 2 — Prashant pulled back from live hosting entirely**, across
+all four remaining provider-choice questions: "Let's drop the hosting
+idea. Just we do integration with Git Action." Scope narrowed to CI
+only — no hosting, no live URL, none of the Qdrant/Redis auth code
+changes above (those were only needed for hosted providers). The
+research above stays here for whenever hosting is picked back up, but
+nothing from it was acted on.
+
+**Batch 01 — ✅ done 2026-09-08.** `.github/workflows/ci.yml` — this
+repo's first CI pipeline, ever. Confirmed via AskUserQuestion: real
+Postgres/Redis/MinIO/Qdrant service containers in the backend job
+(GitHub Actions `services:`), not just letting the suite's own
+skip-if-unreachable fixtures skip everything the way a bare `pytest`
+run does without Docker — the whole point of adding CI is to catch the
+class of bug those fixtures otherwise hide (schema drift, real
+persistence round-trips, real endpoint behavior), the same class of
+bug this project has hit for real more than once (Batch 16's
+`display_name` column, this session's `original_filename` column).
+
+Two jobs, mirroring the repo's own two-toolchain split
+(`Dockerfile.api`/`Dockerfile.web` never share a build): `backend`
+(ruff → mypy → `alembic upgrade head` → pytest, against real service
+containers) and `frontend` (prettier + eslint → svelte-check →
+vitest, in `apps/web`). Every service image/port/credential in the
+backend job's `services:` block matches `docker-compose.yml`'s own
+values exactly — provably the same stack local dev runs, not a
+parallel definition that could quietly drift from it.
+
+Deliberately **three separate steps** (ruff / mypy / pytest) instead
+of one `uv run python -m scripts.verify` call, even though that script
+already aggregates ruff+mypy+pytest+six infra verifiers into a single
+local command — wrapping them here would hide *which* gate failed
+behind one job status in the Actions UI. Postgres's `POSTGRES_DB` is
+created directly as `astrolearn_test`, not `astrolearn` — a CI runner
+has no real database to protect, but this still satisfies root
+`conftest.py`'s own fail-fast assertion (added after the 2026-08-31
+data-loss incident), keeping this workflow honest about running
+against the same guarded path local dev does. `apps/web/.env` is
+generated from `.env.example` at job start, since `svelte-check`
+statically resolves `$env/static/public` at check time — without a
+real file present, `PUBLIC_API_BASE_URL` reads as undefined and every
+file importing it fails, unrelated to any real type error.
+
+**Not yet verified end-to-end** — this workflow has not run on GitHub
+yet (needs a push to trigger it). **How to test:**
+
+```
+git add .github/workflows/ci.yml docs/development/MASTER_PROGRESS.md
+git commit -m "ci: add GitHub Actions workflow (backend + frontend)"
+git push
+```
+
+Then check the Actions tab on GitHub for both jobs going green. Locally,
+the closest equivalent is `uv run python -m scripts.verify` (backend)
+plus `npm run lint && npm run check && npm run test` from `apps/web`
+(frontend) — not identical (that script includes six infra verifiers
+this workflow doesn't run), but the closest single local command to
+what CI now checks on every push.
+
+**Git commit hint:** given above.
+
+**Disclosed fix, found running this workflow's `frontend` job for
+real (2026-09-08):** `npm run lint` failed with one real error —
+`svelte/no-navigation-without-resolve` on `apps/web/src/routes/topics/
++page.svelte`'s APOD "Watch today's video" link (Batch 20). Not a bug
+in that batch's own code — this rule (part of `eslint-plugin-svelte`'s
+recommended config, already enabled in `eslint.config.js` before this
+session) had simply never been run against this file until CI's
+`npm run lint` step ran for the first time; `svelte-check`/`vitest`
+both passed cleanly. False positive, confirmed: `resolve()` only
+type-checks this app's own internal SvelteKit routes and can't wrap an
+arbitrary external URL, and `apod.url` is NASA's own external video
+link, not a route in this app. Fixed with a scoped
+`eslint-disable-next-line` plus an explanatory comment on that one
+line — not a blanket rule disable, since the rule is doing its job
+correctly everywhere else.
 
 ### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
 

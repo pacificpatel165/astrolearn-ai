@@ -145,6 +145,15 @@
 				<img class="apod-image" src={apod.url} alt={apod.title} />
 			{:else if apod.url}
 				<p>
+					<!--
+						apod.url is NASA's own external video URL, not an internal
+						SvelteKit route — resolve() only type-checks this app's own
+						route params and doesn't accept an arbitrary external URL,
+						so there's nothing for it to wrap here. Found only now
+						because CI's `npm run lint` (Milestone 10, Batch 01) is the
+						first time this rule has ever actually run against this file.
+					-->
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 					<a href={apod.url} target="_blank" rel="noopener noreferrer">Watch today's video</a>
 				</p>
 			{/if}
