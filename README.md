@@ -2,7 +2,9 @@
 
 An astronomy learning platform built as a hands-on Domain-Driven Design + Clean Architecture teaching project — a FastAPI backend and a SvelteKit frontend, built one small, discussed-before-coded batch at a time.
 
-Learners can browse curated astronomy content, ask open-ended questions answered by a retrieval-augmented chatbot, generate quizzes and flashcards, and track their own progress. Admins curate the knowledge base (Facts and uploaded Documents), moderate accounts, and promote good chatbot answers into permanent, curated Facts.
+Learners can browse curated astronomy content, ask open-ended questions answered by a retrieval-augmented chatbot, generate quizzes and flashcards, track their own progress, and check NASA's daily Astronomy Picture of the Day. Admins curate the knowledge base (Facts and uploaded Documents), moderate accounts, and promote good chatbot answers into permanent, curated Facts.
+
+**Status: feature-complete for its teaching scope, with CI on every push.** See [Project status](#project-status) below for exactly what that means and what's deliberately out of scope.
 
 > For the detailed, batch-by-batch history of *why* things are built the way they are, see [`docs/development/MASTER_PROGRESS.md`](docs/development/MASTER_PROGRESS.md) — the single source of truth for what's done, in progress, and next. For the full architecture library (vision, ADRs, domain model, principles), start at [`docs/README.md`](docs/README.md).
 
@@ -36,7 +38,7 @@ Both diagrams are plain SVG files under [`docs/diagrams/`](docs/diagrams/) — o
 - **API** (`apps/api/`): one FastAPI app composing every domain's routers, with a per-domain exception-to-HTTP-status translation layer (`apps/api/errors.py`) rather than routers handling their own errors.
 - **Web** (`apps/web/`): a SvelteKit 5 (runes) frontend — server-rendered pages, a thin `authedFetch` wrapper around the API, no client-side route guards (every Admin-only action is enforced by the API itself; the GUI only hides links a caller's role wouldn't pass anyway).
 
-Five bounded contexts exist today: **Identity** (accounts, roles, auth), **Knowledge** (Facts, Documents, Chunks), **AI Intelligence** (embedding, vector search, LLM generation), **Conversation** (multi-turn chat with stored history), **Assessment** (generated quizzes/flashcards), and **Analytics** (quiz-attempt tracking and progress rollups).
+Seven bounded contexts exist today: **Identity** (accounts, roles, auth), **Knowledge** (Facts, Documents, Chunks), **AI Intelligence** (embedding, vector search, LLM generation), **Conversation** (multi-turn chat with stored history), **Assessment** (generated quizzes/flashcards), **Analytics** (quiz-attempt tracking and progress rollups), and **Integration** (NASA's Astronomy Picture of the Day, cached and Admin-refreshable).
 
 Full rationale for every non-trivial architectural choice lives in [`docs/architecture/adr/`](docs/architecture/adr/) (ADR-001 through ADR-013 so far).
 
@@ -54,7 +56,9 @@ Full rationale for every non-trivial architectural choice lives in [`docs/archit
 | Embeddings | `sentence-transformers`, local/CPU, no hosted-API cost |
 | LLM generation | Groq (default) / Gemini, both pluggable via a single `LLMClient` port |
 | Frontend | SvelteKit 5 (runes), TypeScript, Vite, Vitest |
+| External data | NASA Astronomy Picture of the Day API |
 | Package management | `uv` (Python), `npm` (frontend) |
+| CI | GitHub Actions — [`.github/workflows/ci.yml`](.github/workflows/ci.yml), backend + frontend, on every push/PR to `main` |
 
 ---
 
@@ -199,6 +203,22 @@ cd apps/web && npm run check && npm run lint && npm test && cd -
 | A specific architectural decision | [`docs/architecture/adr/`](docs/architecture/adr/) |
 | The domain model / bounded-context map | [`docs/architecture/domains/`](docs/architecture/domains/) |
 | Coding/engineering standards | [`docs/engineering/`](docs/engineering/) |
+
+---
+
+## Project status
+
+All ten roadmap milestones have been touched; the platform is feature-complete for what this project set out to teach — DDD/Clean Architecture across a real multi-domain system, with genuine infrastructure (Postgres, Redis, MinIO, Qdrant, Celery) rather than mocks, and now CI enforcing it on every push. What that does and doesn't include:
+
+**Delivered and working end to end:** account registration/approval/roles (Identity), Fact and Document curation with async processing into searchable Chunks (Knowledge), embeddings + vector search + pluggable Groq/Gemini generation (AI Intelligence), a retrieval-augmented chatbot with a confidence guard, stored multi-turn history, and promoting good answers into Facts (Conversation), generated quizzes/flashcards with caching (Assessment), Admin-facing progress/pass-rate analytics with pagination, filtering, and a chart (Analytics), NASA's Astronomy Picture of the Day cached and Admin-refreshable (Integration), and a GitHub Actions pipeline running the real test suite against real service containers on every push (Deployment, scoped to CI — see below).
+
+**Deliberately out of scope, not forgotten:**
+- **Live hosting.** Milestone 10 (Deployment) was explicitly narrowed to CI only, by choice, on 2026-09-08 — no public URL exists. Free-tier hosting research (Render/Neon/Upstash/Cloudflare R2/Qdrant Cloud, plus a `pgvector`-on-Postgres alternative to a separate vector service) is preserved in `docs/development/MASTER_PROGRESS.md`'s Deployment section if this gets picked back up later.
+- **Learning Domain (Milestone 6).** Never started — the original domain sketch assumed it would exist before Analytics did; Analytics ended up built first and reports directly instead. Revisit only if a real need for a distinct Learning bounded context shows up.
+- **Identity's Verify Identity / Reset Password use cases (UC-002/UC-005).** Both need a token-generation-and-redemption capability that was never built, tracked since Batch-07. Reasonable to leave deferred for a $0-budget project with no email provider wired up.
+- **Milestone 4 (Infrastructure) as its own tracked milestone** never got dedicated batches — its scope was absorbed into each domain's own persistence/Docker work as it came up, rather than done as a separate up-front phase.
+
+The full batch-by-batch history — including two real incidents (a 2026-08-31 data-loss bug in the test-database safety net, and a Dockerfile audit that found two real gaps before Deployment) and how each was found, disclosed, and fixed — lives in [`docs/development/MASTER_PROGRESS.md`](docs/development/MASTER_PROGRESS.md).
 
 ---
 

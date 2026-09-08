@@ -89,6 +89,58 @@ fail-fast assertions) remains.
 | 11. Analytics Domain | 🚧 |
 | 12. Conversation Domain (ADR-012) | 🚧 |
 
+## Project Status — Closed 2026-09-08
+
+Prashant asked to close out the project with notes, once CI (Milestone
+10, Batch 01) went fully green. This section is the closing summary;
+everything below it (Session 1 onward) is the full batch-by-batch
+history that got here — kept, not replaced, since the "why" behind
+each decision is most of this project's actual teaching value.
+
+**What's delivered, end to end:** Identity (accounts, roles,
+approval, auth), Knowledge (Facts + Documents processed async into
+searchable Chunks), AI Intelligence (embeddings, vector search,
+pluggable Groq/Gemini generation), Conversation (a retrieval-augmented
+chatbot with a confidence guard, stored multi-turn history, promoting
+good answers into Facts), Assessment (generated, cached
+quizzes/flashcards), Analytics (Admin progress/pass-rate reporting
+with pagination, filtering, a chart), Integration (NASA's Astronomy
+Picture of the Day, cached, Admin-refreshable), and Deployment
+(GitHub Actions CI — ruff/mypy/alembic/pytest against real service
+containers, plus prettier/eslint/svelte-check/vitest — on every push).
+`README.md` carries the same summary for anyone opening the repo cold,
+not just this internal tracking doc.
+
+**Deliberately out of scope, not forgotten** (full reasoning for each
+lives inline further down this file, at the batch that raised it):
+live hosting (Milestone 10 was explicitly narrowed to CI only,
+2026-09-08 — the free-tier hosting research done that session is
+preserved in this file's "Session 3 — Deployment" section below in
+case it's picked back up later); the Learning Domain (Milestone 6,
+never started — Analytics absorbed its intended role); Identity's
+Verify Identity / Reset Password use cases (UC-002/UC-005, both
+blocked on a token capability never built, reasonable to defer for a
+$0-budget project with no email provider); Milestone 4 (Infrastructure)
+as a standalone tracked milestone (its scope was absorbed into each
+domain's own persistence/Docker work as it came up, never done as a
+separate up-front phase — which is why it's still shown `⬜` in the
+table above despite the infrastructure it describes very much
+existing).
+
+**Two real incidents happened and are documented in full, not
+glossed over:** a 2026-08-31 bug in the test-database safety net that
+caused real pytest runs to silently target the real dev database
+(this file's own opening section, above the Overall Progress table);
+and a pre-Deployment Dockerfile audit that found two real gaps
+(`apps/integration`/`scripts/` both missing from the production image)
+before they could have broken a real deployment. Both were found,
+disclosed, fixed, and verified — the pattern held for the CI work
+too: four real, disclosed bugs (a stale eslint rule never run before,
+a GitHub Actions platform limitation with MinIO, missing Playwright
+browsers, missing required settings fields) surfaced and fixed across
+this session's first few real CI runs, all documented at the
+Deployment Batch 01 write-up below.
+
 ## Pending / Next Steps
 
 Read this before picking up new work. Confirmed with Prashant
@@ -1830,11 +1882,11 @@ Checked every other settings section
 confidence_threshold`/`auth.secret_key`) for the same class of gap
 before pushing again — no other required field is missing.
 
-**Not yet re-verified** — none of this session's four fixes (frontend
-lint, MinIO, Playwright browsers, missing AI provider keys) have had a
-CI run yet to confirm they resolve everything together. **How to
-test:** push again and confirm all steps across both jobs go green,
-start to finish.
+**Verified end-to-end 2026-09-08** — both jobs (`backend`: ruff, mypy,
+alembic, pytest against real Postgres/Redis/MinIO/Qdrant containers;
+`frontend`: prettier, eslint, svelte-check, vitest) went green on the
+next push, all four disclosed fixes holding together. This repo's
+first working CI pipeline.
 
 ### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
 
