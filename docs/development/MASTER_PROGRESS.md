@@ -1774,6 +1774,50 @@ link, not a route in this app. Fixed with a scoped
 line — not a blanket rule disable, since the rule is doing its job
 correctly everywhere else.
 
+**Second disclosed fix, found on the same first real CI run
+(2026-09-08):** the `backend` job's `Initialize containers` step
+failed outright — `minio/minio:latest` printed its own CLI help text
+and exited instead of starting, producing `Error: Failed to initialize
+container minio/minio:latest`. Root cause: GitHub Actions' `services:`
+block has no `command:` key (only `image`/`env`/`ports`/`options`),
+and the official MinIO image does nothing useful without an explicit
+`server /data` command — unlike `docker-compose.yml`'s own `minio`
+service, which works today only because Compose's `command:` key has
+no such gap. Confirmed as a known, longstanding GitHub Actions
+limitation (community discussion #26688, still open as of this
+writing), not a mistake in how this workflow was written. Fixed by
+moving MinIO out of `services:` entirely and starting it as a plain
+`docker run -d ... minio/minio:latest server /data --console-address
+":9001"` step instead, followed by a `curl`-based wait-loop step (30
+retries, 2s apart) before anything else in the job runs — a normal
+`docker run` accepts a command like any other, `services:` containers
+don't. Postgres/Redis/Qdrant stayed as real `services:` entries; none
+of their images need a runtime command argument the way MinIO's does.
+
+**Third disclosed fix, same first real CI run:** `frontend` job's
+`npm run test` step failed too, separately from the MinIO issue —
+`vitest --run` reported all 14 real tests passing (4 test files, the
+`server` project) but then crashed with an "Unhandled Error":
+`browserType.launch: Executable doesn't exist ... chrome-headless-shell`.
+Root cause: `vite.config.ts` defines a second Vitest project, `client`
+(`vitest-browser-svelte`-driven Svelte component tests, running through
+a real Chromium via Playwright) — even though zero files currently
+match that project's `src/**/*.svelte.{test,spec}.ts` glob, Vitest
+still spins up the browser pool to check for matches, which requires
+Chromium's binary to actually be present. A dev machine that's run
+this before has it cached; a fresh GitHub Actions runner doesn't.
+Fixed by adding an `npx playwright install --with-deps chromium` step
+before `npm run test` — `--with-deps` also pulls in the OS-level
+libraries Chromium needs, which a bare `ubuntu-latest` runner has
+neither. Not a workaround to skip the `client` project: if a real
+`*.svelte.test.ts` file gets added later, CI should already be able to
+run it, same as local dev can.
+
+**Not yet re-verified** — none of this session's three fixes (frontend
+lint, MinIO, Playwright browsers) have had a CI run yet to confirm they
+resolve everything together. **How to test:** push again and confirm
+all steps across both jobs go green, start to finish.
+
 ### Batch 21 (Knowledge Domain) — Document.original_filename ✅ done 2026-08-31
 
 Small, single-batch fix, not part of Milestone 9 — raised by Prashant

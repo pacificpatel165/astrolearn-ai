@@ -64,26 +64,21 @@ jobs:
         ports:
           - 6379:6379
 
-      minio:
-        image: minio/minio:latest
-        env:
-          MINIO_ROOT_USER: minioadmin
-          MINIO_ROOT_PASSWORD: minioadmin
-        ports:
-          - 9000:9000
-        # docker-compose.yml's own minio service runs `server /data
-        # --console-address ":9001"` as its command — GitHub Actions'
-        # `services:` block has no equivalent override, only `image`.
-        # The image's own default entrypoint already starts the S3 API
-        # on :9000 with no extra args needed, so this is the one place
-        # this workflow doesn't mirror docker-compose.yml line-for-line
-        # (no console on :9001 here — nothing in CI needs it).
-        options: >-
-          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-
+      # MinIO is deliberately NOT a `services:` entry, unlike the three
+      # above — found the hard way (first real CI run, 2026-09-08):
+      # GitHub Actions' `services:` schema has no `command:` key, only
+      # `image`/`env`/`ports`/`options`, and the official `minio/minio`
+      # image does nothing useful without an explicit `server /data`
+      # command — it just prints its help text and exits, which is
+      # exactly the "Error: Failed to initialize container" this
+      # workflow hit. docker-compose.yml's own `minio` service works
+      # today only because Compose's `command:` key has no such gap.
+      # Confirmed this is a known, longstanding GitHub Actions
+      # limitation (community discussion #26688, still open), not a
+      # config mistake on this workflow's part — the documented
+      # workaround is to run it as a plain step instead, below, which
+      # is a normal `docker run` and therefore accepts a command like
+      # any other.
       qdrant:
         image: qdrant/qdrant:latest
         ports:
@@ -143,6 +138,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Start MinIO
+        # Plain `docker run`, not a `services:` entry — see this job's
+        # `qdrant:` comment above for why. `-d` backgrounds it so this
+        # step returns immediately; the next step waits for it to
+        # actually be ready before anything tries to use it.
+        run: |
+          docker run -d \
+            --name minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=minioadmin \
+            minio/minio:latest server /data --console-address ":9001"
+
+      - name: Wait for MinIO
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:9000/minio/health/live > /dev/null; then
+              echo "MinIO is up."
+              exit 0
+            fi
+            echo "Waiting for MinIO... ($i/30)"
+            sleep 2
+          done
+          echo "MinIO did not become healthy in time." >&2
+          docker logs minio
+          exit 1
+
       - name: Install uv
         uses: astral-sh/setup-uv@v3
         with:
@@ -186,6 +208,22 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install Playwright browsers
+        # vite.config.ts defines a `client` Vitest project (component
+        # tests via vitest-browser-svelte) that runs through a real
+        # Chromium, driven by Playwright. Found on the first real CI
+        # run (2026-09-08): even with zero files currently matching
+        # that project's `src/**/*.svelte.{test,spec}.ts` glob, Vitest
+        # still spins up the browser pool to check for matches, which
+        # requires Chromium to actually be present — a fresh CI runner
+        # has no cached Playwright browsers the way a dev machine that's
+        # run this before does, so `npm run test` failed with
+        # "Executable doesn't exist" before it could determine there
+        # was nothing to run. `--with-deps` also installs the OS-level
+        # libraries Chromium needs, which a bare `ubuntu-latest` runner
+        # doesn't have preinstalled either.
+        run: npx playwright install --with-deps chromium
 
       - name: Copy .env.example
         # svelte-check statically resolves $env/static/public at check
